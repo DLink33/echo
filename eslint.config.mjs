@@ -20,11 +20,8 @@ export default defineConfig([
   {
     files: ['tests/**/*.js'],
     languageOptions: {
-      sourceType: 'commonjs',
-      globals: {
-        ...globals.node,
-        ...globals.jest,
-      },
+      sourceType: 'module',
+      globals: globals.nodeBuiltin,
     },
     rules: {
       'no-unused-vars': 'warn',

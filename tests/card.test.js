@@ -1,25 +1,18 @@
-const Card = require("../src/components/Card");
+import { expect, test } from 'vitest';
+import { Card } from '../src/components/card.js';
 
-test("Instantiating card with specific properties should create instance of card with those properties.", () => {
-  // Arrange
-  const input = { type: "number", color: "blue", symbol: "3" };
+test('creates a card with the supplied properties', () => {
+  const properties = { type: 'number', color: 'blue', symbol: '3', value: 3 };
+  const card = new Card(properties);
 
-  // Act
-  const card = new Card(input.type, input.color, input.symbol);
-
-  // Assert
-  expect(card.type).toBe("number");
-  expect(card.color).toBe("blue");
-  expect(card.symbol).toBe("3");
+  expect(card).toMatchObject(properties);
 });
 
-// test("Template Test", () => {
-//   // Arrange
-//   const input = { a: 1, b: 2, c: 3 };
-
-//   // Act
-//   const output = input;
-
-//   // Assert
-//   expect(output).toBe(input);
-// });
+test('a card starts face down and flips in both directions', () => {
+  const card = new Card();
+  expect(card.faceUp).toBe(false);
+  card.flip();
+  expect(card.faceUp).toBe(true);
+  card.flip();
+  expect(card.faceUp).toBe(false);
+});

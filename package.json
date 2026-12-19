@@ -7,7 +7,12 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "jest"
+    "test": "vitest run",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"{src,tests}/**/*.js\"",
+    "format:check": "prettier --check \"{src,tests}/**/*.js\"",
+    "test:watch": "vitest"
   },
   "repository": {
     "type": "git",
@@ -28,7 +33,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
-    "jest": "^30.5.2",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "vitest": "^5.1.2"
   }
 }
