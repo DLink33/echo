@@ -50,14 +50,14 @@ export class Echo {
   }
   createPlayers(numPlayers) {
     // Calculate the position of each player's hand
-    const calcPlayerPos = (playerNum) => {
+    const calcPlayerPos = playerNum => {
       let canvasWidth = getCanvasDimensions().width;
       let canvasHeight = getCanvasDimensions().height;
       //let cardWidth = 71;
       let cardHeight = 100;
-      let x = 0;
-      let y = 0;
-      let theta = 0;
+      let x;
+      let y;
+      let theta;
       switch (playerNum) {
         case 0:
           x = canvasWidth / 2;

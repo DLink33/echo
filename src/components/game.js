@@ -56,11 +56,11 @@ export class Game {
     }
     this.echo.deck.adjustCardPositions();
     this.initActors();
-    let dealMethod = undefined;
-    randInt(0, 1) === 0
-      ? (dealMethod = this.echo.roundRobinDeal())
-      : (dealMethod = this.echo.batchDeal());
-    dealMethod;
+    if (randInt(0, 1) === 0) {
+      this.echo.roundRobinDeal();
+    } else {
+      this.echo.batchDeal();
+    }
     await delay(1250);
     this.echo.players[0].sortHandByColor(false);
     // Move top card from draw pile to discard pile
