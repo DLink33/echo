@@ -91,18 +91,18 @@ export class Deck extends Actor {
       }
     }
     // Add the wilds
-    this.drawPile.cards.push(
-      new Card({
-        value: 13,
-        type: 'wild',
-        color: 'all',
-        symbol: '~',
-        pos: this.pos,
-        vel: this.vel,
-        id: ++id,
-      })
-    );
     for (j = 0; j < 4; j++) {
+      this.drawPile.cards.push(
+        new Card({
+          value: 13,
+          type: 'wild',
+          color: 'all',
+          symbol: '~',
+          pos: this.pos,
+          vel: this.vel,
+          id: ++id,
+        })
+      );
       this.drawPile.cards.push(
         new Card({
           value: 14,

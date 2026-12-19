@@ -25,9 +25,7 @@ test('starts with 100 colored cards, four wild draws and unique IDs', () => {
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-// createDeck currently adds one regular wild instead of four (105 cards).
-// Remove .fails when the original deck composition is restored.
-test.fails('a complete deck contains 108 cards', () => {
+test('a complete deck contains 108 cards', () => {
   expect(deck.drawPile.cards).toHaveLength(108);
 });
 
