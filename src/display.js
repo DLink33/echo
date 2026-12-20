@@ -138,7 +138,7 @@ function drawEdgeGlow(ctx, edge, depth, start, end, adjoiningLength = 0) {
 }
 
 export class TurnGlow {
-  moveTo(player, now = performance.now()) {
+  moveTo(player, now = performance.now(), clockwise = false) {
     if (!player) {
       this.transition = null;
       return;
@@ -150,10 +150,10 @@ export class TurnGlow {
     const previous = this.transition
       ? this.frameAt(now)
       : { angle: heading, opacity: 1 };
-    // Seat order moves counterclockwise, including when an empty seat is skipped.
+    const turns = (heading - previous.angle) / FULL_TURN;
     const target =
-      heading - FULL_TURN * Math.ceil((heading - previous.angle) / FULL_TURN);
-    const distance = previous.angle - target;
+      heading - FULL_TURN * (clockwise ? Math.floor(turns) : Math.ceil(turns));
+    const distance = Math.abs(previous.angle - target);
     this.transition = {
       heading,
       from: previous.angle,

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="styles/deal-tester.css" />
-    <title>Echo Deal Tester</title>
+    <title>Echo Game Debugger</title>
   </head>
   <body>
     <main class="deal-tester">
@@ -16,7 +16,7 @@
         aria-label="Echo card table"
       ></canvas>
       <section class="controls">
-        <h1>Deal tester</h1>
+        <h1>Game debugger</h1>
         <form id="deal-form">
           <label class="wide">
             Deck
@@ -52,7 +52,7 @@
               type="number"
               min="1"
               max="108"
-              value="8"
+              value="7"
               required
             />
           </label>
@@ -63,9 +63,20 @@
               <option value="batch">One hand at a time</option>
             </select>
           </label>
+          <label class="wide">
+            Turn direction
+            <select id="turn-direction">
+              <option value="ccw">Counterclockwise</option>
+              <option value="cw">Clockwise</option>
+            </select>
+          </label>
           <label class="wide checkbox">
             <input id="show-faces" type="checkbox" checked />
             Show other card faces
+          </label>
+          <label class="wide checkbox">
+            <input id="auto-opponents" type="checkbox" checked />
+            Play opponent turns automatically
           </label>
           <div class="wide actions">
             <button type="submit" value="hands" disabled>Deal hands</button>
@@ -92,6 +103,30 @@
           </div>
         </form>
         <p id="deal-status" role="status">Loading card art…</p>
+        <section class="debug-state" aria-labelledby="table-state-heading">
+          <h2 id="table-state-heading">Table state</h2>
+          <dl>
+            <dt>Current player</dt>
+            <dd id="current-player">—</dd>
+            <dt>Next player</dt>
+            <dd id="next-player">—</dd>
+            <dt>Draw pile</dt>
+            <dd id="draw-pile-count">—</dd>
+            <dt>Discard pile</dt>
+            <dd id="discard-pile-count">—</dd>
+            <dt>Top discard</dt>
+            <dd id="top-discard">—</dd>
+            <dt>Wild color</dt>
+            <dd id="wild-color">—</dd>
+            <dt>Draw penalty</dt>
+            <dd id="draw-penalty">—</dd>
+            <dt>Cards in hand</dt>
+            <dd id="cards-in-hand">—</dd>
+          </dl>
+          <button type="button" id="step-opponent" disabled>
+            Step opponent action
+          </button>
+        </section>
         <p class="hand-sort-hint"><kbd>S</kbd> Switch hand sort</p>
       </section>
     </main>

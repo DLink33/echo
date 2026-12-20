@@ -65,7 +65,8 @@ test('wash-shuffles within 80 pixels of the pile and keeps the same draw order t
   const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
   await vi.runAllTimersAsync();
   await deal;
-  expect(new Set(player.hand.cards)).toEqual(new Set(shuffled.slice(-3)));
+  expect(new Set(player.hand.cards)).toEqual(new Set(shuffled.slice(-7)));
+  expect(deck.discardPile.cards).toEqual([shuffled.at(-8)]);
   expect(await game.shuffleDeck()).toBe(false);
 });
 
@@ -87,6 +88,7 @@ test('reset cancels a shuffle and restores the original order for the next deal'
   await deal;
 
   expect(await shuffle).toBe(false);
-  expect(new Set(player.hand.cards)).toEqual(new Set(original.slice(-3)));
-  expect(deck.drawPile.cards).toEqual(original.slice(0, -3));
+  expect(new Set(player.hand.cards)).toEqual(new Set(original.slice(-7)));
+  expect(deck.discardPile.cards).toEqual([original.at(-8)]);
+  expect(deck.drawPile.cards).toEqual(original.slice(0, -8));
 });

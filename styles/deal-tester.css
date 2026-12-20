@@ -41,7 +41,7 @@ h1 {
   font-size: 1.4rem;
 }
 
-form {
+#deal-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -118,6 +118,34 @@ button:disabled {
   margin: 12px 0 0;
   color: #c0cbda;
   font-size: 0.875rem;
+}
+
+.debug-state {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #364152;
+  font-size: 0.875rem;
+}
+
+.debug-state h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.debug-state dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 8px 0 12px;
+}
+
+.debug-state dt {
+  color: #c0cbda;
+}
+
+.debug-state dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 700px) {

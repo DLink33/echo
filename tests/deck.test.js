@@ -54,14 +54,18 @@ test('draws the remaining cards before refilling from discards', async () => {
   const original = [...deck.drawPile.cards];
   await deck.discardCards(deck.drawPile, original.length - 3);
   expect(deck.discardPile.cards).toHaveLength(original.length - 3);
+  const top = deck.discardPile.cards.at(-1);
+  for (const card of deck.discardPile.cards) card.faceUp = true;
 
-  await deck.drawCards(hand, 4);
+  expect(await deck.drawCards(hand, 4)).toBe(4);
 
   expect(hand.cards.slice(0, 3)).toEqual(original.slice(0, 3).reverse());
   expect(hand.cards).toHaveLength(4);
-  expect(deck.drawPile.cards).toHaveLength(original.length - 4);
-  expect(deck.discardPile.cards).toHaveLength(0);
-  expect(new Set([...hand.cards, ...deck.drawPile.cards])).toEqual(
+  expect(deck.drawPile.cards).toHaveLength(original.length - 5);
+  expect(deck.drawPile.cards.every(card => !card.faceUp)).toBe(true);
+  expect(deck.discardPile.cards).toEqual([top]);
+  expect(top.faceUp).toBe(true);
+  expect(new Set([...hand.cards, ...deck.drawPile.cards, top])).toEqual(
     new Set(original)
   );
 });
@@ -71,9 +75,9 @@ test('draws only available cards when both piles together fall short', async () 
   deck.drawPile.cards = [...cards];
   await deck.discardCards(deck.drawPile, 1);
 
-  await deck.drawCards(hand, 3);
+  expect(await deck.drawCards(hand, 3)).toBe(1);
 
-  expect(hand.cards).toEqual(cards);
+  expect(hand.cards).toEqual([cards[0]]);
   expect(deck.drawPile.cards).toHaveLength(0);
-  expect(deck.discardPile.cards).toHaveLength(0);
+  expect(deck.discardPile.cards).toEqual([cards[1]]);
 });

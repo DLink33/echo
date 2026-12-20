@@ -34,3 +34,12 @@ test('keeps traveling in turn order when a new turn interrupts the glow', () => 
   expect(glow.frameAt(arrival - 1).angle).toBeGreaterThan(0);
   expect(glow.frameAt(arrival + 1).angle).toBe(0);
 });
+
+test('travels clockwise when the turn order is reversed', () => {
+  const glow = new TurnGlow();
+  glow.moveTo(bottom, 0);
+  glow.moveTo(left, 1200, true);
+  const midpoint = 1200 + glow.transition.duration / 2;
+  expect(glow.frameAt(midpoint).angle).toBeCloseTo((Math.PI * 3) / 4);
+  expect(glow.frameAt(1200 + glow.transition.duration).angle).toBe(Math.PI);
+});

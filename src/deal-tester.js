@@ -1,5 +1,6 @@
 import { Game } from './components/game.js';
 import { loadGameArt } from './display.js';
+import { turnMessage } from './turn-message.js';
 
 const canvas = document.querySelector('#display');
 const form = document.querySelector('#deal-form');
@@ -9,12 +10,16 @@ const playerCount = document.querySelector('#player-count');
 const handSize = document.querySelector('#hand-size');
 const dealOrder = document.querySelector('#deal-order');
 const showFaces = document.querySelector('#show-faces');
+const turnDirection = document.querySelector('#turn-direction');
+const autoOpponents = document.querySelector('#auto-opponents');
+const stepOpponent = document.querySelector('#step-opponent');
 const status = document.querySelector('#deal-status');
 const dealButtons = form.querySelectorAll('button[type="submit"]');
 const shuffleButton = document.querySelector('#shuffle-deck');
 const resetButton = document.querySelector('#reset-deck');
 let game;
 let pendingShuffle;
+let startingDirection = turnDirection.value === 'cw';
 
 deckType.addEventListener('change', () => {
   const { size } = deckType.selectedOptions[0].dataset;
@@ -25,6 +30,33 @@ deckType.addEventListener('change', () => {
 
 showFaces.addEventListener('change', () => {
   if (game) game.showFaces = showFaces.checked;
+});
+
+turnDirection.addEventListener('change', () => {
+  startingDirection = turnDirection.value === 'cw';
+  if (!game) return;
+  game.echo.direction = startingDirection;
+  refreshDebugState();
+});
+
+autoOpponents.addEventListener('change', () => {
+  if (!game) return;
+  game.setOpponentAutoPlay(autoOpponents.checked);
+  refreshDebugState();
+});
+
+stepOpponent.addEventListener('click', async () => {
+  const table = game;
+  stepOpponent.disabled = true;
+  try {
+    await table.playOpponentTurn();
+  } catch (error) {
+    console.error(error);
+    if (game === table)
+      status.textContent = 'The opponent turn could not finish.';
+  } finally {
+    if (game === table) refreshDebugState();
+  }
 });
 
 form.addEventListener('submit', event => {
@@ -53,7 +85,7 @@ document.addEventListener('keydown', event => {
 
   if (
     event.key === 'Enter' &&
-    !event.target?.closest?.('#deal-form') &&
+    !event.target?.closest?.('#deal-form, dialog, button') &&
     !dealButtons[0].disabled
   ) {
     form.requestSubmit(dealButtons[0]);
@@ -66,6 +98,7 @@ shuffleButton.addEventListener('click', shuffleDeck);
 function resetDeck() {
   pendingShuffle = null;
   game.resetDeck();
+  game.echo.direction = startingDirection;
   showReadyDeck();
   if (document.activeElement === resetButton) {
     canvas.focus({ preventScroll: true });
@@ -90,14 +123,51 @@ function prepareTable() {
     deckSize: cardCount,
     showFaces: showFaces.checked,
   });
+  game.echo.direction = startingDirection;
+  game.setOpponentAutoPlay(autoOpponents.checked);
+  game.onTurnChange = () => {
+    status.textContent = turnMessage(game);
+    refreshDebugState();
+  };
   window.game = game;
   game.run();
+  refreshDebugState();
   return game;
 }
 
 function showReadyDeck() {
   status.textContent = `${game.startingCards.length} cards ready to deal.`;
   setDeckControlsBusy(false);
+  refreshDebugState();
+}
+
+function refreshDebugState() {
+  const { players, nextPlayer, deck, direction } = game.echo;
+  turnDirection.value = direction ? 'cw' : 'ccw';
+  const active = game.activePlayer;
+  const topDiscard = deck.discardPile.cards.at(-1);
+  const values = {
+    'current-player': active?.name,
+    'next-player': players[nextPlayer]?.name,
+    'draw-pile-count': deck.drawPile.cards.length,
+    'discard-pile-count': deck.discardPile.cards.length,
+    'top-discard':
+      topDiscard?.color === 'all'
+        ? topDiscard.type === 'wild4'
+          ? 'Wild +4'
+          : 'Wild'
+        : topDiscard?.toString(),
+    'wild-color': game.wildColor,
+    'draw-penalty': game.pendingDraw || null,
+    'cards-in-hand': players
+      .map((player, index) => `P${index + 1} ${player.hand.cards.length}`)
+      .join(' · '),
+  };
+  for (const [id, value] of Object.entries(values)) {
+    document.getElementById(id).textContent = value ?? '—';
+  }
+  stepOpponent.disabled =
+    !active || active.isUser || game.autoPlayOpponents || game.playInProgress;
 }
 
 function setDeckControlsBusy(busy) {
@@ -156,6 +226,8 @@ async function deal(dealAll) {
 
   const table = prepareTable();
   if (table.dealFinished) table.resetDeck();
+  table.echo.direction = startingDirection;
+  refreshDebugState();
   const pendingDeal = table.deal({
     handSize: cardsPerPlayer,
     dealAll,
@@ -165,11 +237,6 @@ async function deal(dealAll) {
 
   try {
     await pendingDeal;
-    if (game !== table || table.dealFinished !== pendingDeal) return;
-
-    const hands = table.echo.players.map(player => player.hand.cards.length);
-    const remaining = table.echo.deck.drawPile.cards.length;
-    status.textContent = `Dealt ${hands.join(' / ')} · ${remaining} in draw pile. Click a card on your turn.`;
   } catch (error) {
     console.error(error);
     if (game === table && table.dealFinished === pendingDeal) {

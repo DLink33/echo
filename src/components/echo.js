@@ -36,6 +36,21 @@ export class Echo {
     this.winner = null;
     this.gameOver = false;
   }
+  get nextPlayer() {
+    return this.nextSeat();
+  }
+  nextSeat(from = this.currentPlayer, direction = this.direction) {
+    const { players, gameOver } = this;
+    if (from === null || gameOver) return null;
+
+    const step = direction ? -1 : 1;
+    for (let offset = 1; offset <= players.length; offset++) {
+      const seat = (from + step * offset + players.length) % players.length;
+      if (players[seat].hand.cards.length > 0) return seat;
+    }
+
+    return null;
+  }
   createPlayers(numPlayers) {
     // Calculate the position of each player's hand
     const calcPlayerPos = playerNum => {

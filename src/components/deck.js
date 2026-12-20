@@ -1,7 +1,7 @@
 import { Actor } from './actor.js';
 import { Card } from './card.js';
 
-var colors = ['red', 'yellow', 'blue', 'green'];
+export const COLORS = ['red', 'yellow', 'blue', 'green'];
 const DRAW_STACK_LAYERS = 5;
 const DRAW_STACK_OFFSET = 4;
 
@@ -13,6 +13,7 @@ export class Deck extends Actor {
     this.drawPile = { cards: [], pos: pos, parent: this };
     this.discardPile = { cards: [], pos: pos, parent: this };
     this.onCardTransferred = null;
+    this.animateRefill = null;
     this.createDeck();
   }
   createDeck() {
@@ -24,7 +25,7 @@ export class Deck extends Actor {
         new Card({
           value: 0,
           type: 'number',
-          color: colors[i],
+          color: COLORS[i],
           symbol: '0',
           pos: this.pos,
           vel: this.vel,
@@ -37,7 +38,7 @@ export class Deck extends Actor {
           new Card({
             value: j,
             type: 'number',
-            color: colors[i],
+            color: COLORS[i],
             symbol: j.toString(),
             pos: this.pos,
             vel: this.vel,
@@ -48,7 +49,7 @@ export class Deck extends Actor {
           new Card({
             value: j,
             type: 'number',
-            color: colors[i],
+            color: COLORS[i],
             symbol: j.toString(),
             pos: this.pos,
             vel: this.vel,
@@ -62,7 +63,7 @@ export class Deck extends Actor {
           new Card({
             value: 10,
             type: 'reverse',
-            color: colors[i],
+            color: COLORS[i],
             symbol: '<->',
             pos: this.pos,
             vel: this.vel,
@@ -73,7 +74,7 @@ export class Deck extends Actor {
           new Card({
             value: 11,
             type: 'skip',
-            color: colors[i],
+            color: COLORS[i],
             symbol: 'X',
             pos: this.pos,
             vel: this.vel,
@@ -84,7 +85,7 @@ export class Deck extends Actor {
           new Card({
             value: 12,
             type: 'draw2',
-            color: colors[i],
+            color: COLORS[i],
             symbol: '+2',
             pos: this.pos,
             vel: this.vel,
@@ -120,13 +121,9 @@ export class Deck extends Actor {
     }
   }
   shuffleCards(cards) {
-    let size = cards.length;
-    for (let i = size - 1; i > 0; i--) {
+    for (let i = cards.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [this.drawPile.cards[i], this.drawPile.cards[j]] = [
-        this.drawPile.cards[j],
-        this.drawPile.cards[i],
-      ];
+      [cards[i], cards[j]] = [cards[j], cards[i]];
     }
   }
   resetDeck(cards) {
@@ -136,7 +133,7 @@ export class Deck extends Actor {
   }
   async transferCards(src, dest, numCards, ms, signal) {
     signal?.throwIfAborted();
-    if (src.length < numCards) {
+    if (src.cards.length < numCards) {
       console.log('Not enough cards in source to transfer to destination.');
       return;
     }
@@ -154,73 +151,63 @@ export class Deck extends Actor {
     this.onCardTransferred?.(card);
     return card.moveTo(pile.pos, ms, 'easeOutCubic');
   }
-  async discardCard(hand, card, ms, signal) {
+  async discardCard(source, card, ms, signal) {
     signal?.throwIfAborted();
-    const index = hand.cards.indexOf(card);
+    const index = source.cards.indexOf(card);
     if (index === -1) return false;
 
-    hand.cards.splice(index, 1);
+    source.cards.splice(index, 1);
     card.faceUp = true;
     await this.moveCardToPile(card, this.discardPile, ms);
     signal?.throwIfAborted();
 
     card.setPosition(this.discardPile.pos);
     card.transform.resetMove();
-    await hand.parent.adjustCardPositions();
+    await source.parent.adjustCardPositions();
     return true;
   }
+  get drawableCount() {
+    return (
+      this.drawPile.cards.length +
+      Math.max(0, this.discardPile.cards.length - 1)
+    );
+  }
   async drawCards(hand, numCards = 1, ms, signal) {
-    let totalDrawableCards =
-      this.discardPile.cards.length + this.drawPile.cards.length;
-    if (totalDrawableCards >= numCards) {
-      if (this.drawPile.cards.length >= numCards) {
-        await this.transferCards(this.drawPile, hand, numCards, ms, signal);
-        return;
-      } else {
-        let numRemainingCards = numCards - this.drawPile.cards.length;
-        await this.transferCards(
-          this.drawPile,
-          hand,
-          this.drawPile.cards.length,
-          ms,
-          signal
-        );
-        await this.transferCards(
-          this.discardPile,
-          this.drawPile,
-          this.discardPile.cards.length,
-          ms,
-          signal
-        );
-        signal?.throwIfAborted();
-        this.shuffleCards(this.drawPile);
-        await this.transferCards(
-          this.drawPile,
-          hand,
-          numRemainingCards,
-          ms,
-          signal
-        );
-        return;
-      }
-    } else {
+    signal?.throwIfAborted();
+    const count = Math.min(numCards, this.drawableCount);
+    const fromDrawPile = Math.min(count, this.drawPile.cards.length);
+    if (fromDrawPile > 0) {
+      await this.transferCards(this.drawPile, hand, fromDrawPile, ms, signal);
+    }
+    if (count > fromDrawPile) {
+      signal?.throwIfAborted();
+      await this.refillDrawPile(signal);
       await this.transferCards(
         this.drawPile,
         hand,
-        this.drawPile.cards.length,
+        count - fromDrawPile,
         ms,
         signal
       );
-      signal?.throwIfAborted();
-      this.shuffleCards(this.discardPile);
-      await this.transferCards(
-        this.discardPile,
-        hand,
-        this.discardPile.cards.length,
-        ms,
-        signal
-      );
-      return;
+    }
+    return count;
+  }
+  async refillDrawPile(signal) {
+    const discards = this.discardPile.cards;
+    const { cards } = this.drawPile;
+    cards.push(...discards.splice(0, Math.max(0, discards.length - 1)));
+    this.shuffleCards(cards);
+    for (const card of cards) {
+      card.faceUp = false;
+      this.onCardTransferred?.(card);
+    }
+    if (this.animateRefill) {
+      await this.animateRefill(signal);
+    } else {
+      for (const [index, card] of cards.entries()) {
+        card.setPosition(this.drawPileCardPosition(index));
+        card.transform.resetMove();
+      }
     }
   }
   drawPileCardPosition(index) {

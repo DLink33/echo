@@ -1,5 +1,6 @@
 import { Game } from './components/game.js';
 import { loadGameArt } from './display.js';
+import { turnMessage } from './turn-message.js';
 
 const status = document.querySelector('#game-status');
 const readyMessage = 'Press Enter to deal.';
@@ -8,6 +9,13 @@ try {
   await loadGameArt();
   const game = new Game();
   window.game = game;
+  game.onTurnChange = () => {
+    const color =
+      game.activePlayer && game.wildColor
+        ? ` Wild color is ${game.wildColor}.`
+        : '';
+    status.textContent = `${turnMessage(game)}${color} Press R to reset.`;
+  };
   game.run();
   status.textContent = readyMessage;
 
@@ -33,9 +41,6 @@ try {
     const deal = game.deal();
     try {
       await deal;
-      if (game.dealFinished === deal) {
-        status.textContent = 'Click a card on your turn. Press R to reset.';
-      }
     } catch (error) {
       console.error(error);
       if (game.dealFinished === deal) {
