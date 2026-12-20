@@ -11,8 +11,10 @@ const dealOrder = document.querySelector('#deal-order');
 const showFaces = document.querySelector('#show-faces');
 const status = document.querySelector('#deal-status');
 const dealButtons = form.querySelectorAll('button[type="submit"]');
+const shuffleButton = document.querySelector('#shuffle-deck');
 const resetButton = document.querySelector('#reset-deck');
 let game;
+let pendingShuffle;
 
 deckType.addEventListener('change', () => {
   const { size } = deckType.selectedOptions[0].dataset;
@@ -59,8 +61,10 @@ document.addEventListener('keydown', event => {
 });
 
 resetButton.addEventListener('click', resetDeck);
+shuffleButton.addEventListener('click', shuffleDeck);
 
 function resetDeck() {
+  pendingShuffle = null;
   game.resetDeck();
   showReadyDeck();
   if (document.activeElement === resetButton) {
@@ -93,7 +97,45 @@ function prepareTable() {
 
 function showReadyDeck() {
   status.textContent = `${game.startingCards.length} cards ready to deal.`;
-  for (const button of dealButtons) button.disabled = false;
+  setDeckControlsBusy(false);
+}
+
+function setDeckControlsBusy(busy) {
+  for (const button of dealButtons) button.disabled = busy;
+  shuffleButton.disabled = busy || Boolean(game.dealFinished);
+}
+
+async function shuffleDeck() {
+  if (!deckSize.reportValidity()) return;
+
+  const table = prepareTable();
+  if (table.startingCards.length < 2) {
+    status.textContent = 'Choose at least two cards to shuffle.';
+    return;
+  }
+
+  const shuffle = table.shuffleDeck();
+  pendingShuffle = shuffle;
+  setDeckControlsBusy(true);
+  status.textContent = 'Shuffling the deck…';
+
+  try {
+    const completed = await shuffle;
+    if (pendingShuffle === shuffle && completed) {
+      status.textContent = `Shuffled ${table.startingCards.length} cards. Ready to deal.`;
+    }
+  } catch (error) {
+    console.error(error);
+    if (pendingShuffle === shuffle) {
+      status.textContent =
+        'The shuffle could not finish. Reset the deck to retry.';
+    }
+  } finally {
+    if (pendingShuffle === shuffle) {
+      pendingShuffle = null;
+      setDeckControlsBusy(false);
+    }
+  }
 }
 
 async function deal(dealAll) {
@@ -109,7 +151,7 @@ async function deal(dealAll) {
     return;
   }
 
-  for (const button of dealButtons) button.disabled = true;
+  setDeckControlsBusy(true);
   status.textContent = `Dealing ${total} cards to ${numPlayers} ${numPlayers === 1 ? 'player' : 'players'}…`;
 
   const table = prepareTable();
@@ -135,7 +177,7 @@ async function deal(dealAll) {
     }
   } finally {
     if (game === table && table.dealFinished === pendingDeal) {
-      for (const button of dealButtons) button.disabled = false;
+      setDeckControlsBusy(false);
     }
   }
 }

@@ -13,19 +13,20 @@ test('travels through the corner and pulses after reaching the next seat', () =>
 
   glow.moveTo(right, 1200);
   expect(glow.frameAt(1200)).toEqual(beforePass);
-  expect(glow.frameAt(1435).angle).toBeCloseTo(Math.PI / 4);
-  expect(glow.frameAt(1670)).toEqual({ angle: 0, opacity: 1 });
-  expect(glow.frameAt(2870).opacity).toBeCloseTo(0.84);
+  expect(glow.frameAt(1388).angle).toBeCloseTo(Math.PI / 4);
+  expect(glow.frameAt(1576)).toEqual({ angle: 0, opacity: 1 });
+  expect(glow.frameAt(2776).opacity).toBeCloseTo(0.84);
 });
 
 test('keeps traveling in turn order when a new turn interrupts the glow', () => {
   const glow = new TurnGlow();
   glow.moveTo(left, 0);
   glow.moveTo(bottom, 1000);
-  expect(glow.frameAt(1235).angle).toBeCloseTo((Math.PI * 3) / 4);
+  expect(glow.frameAt(1188).angle).toBeCloseTo((Math.PI * 3) / 4);
 
-  const beforePass = glow.frameAt(1235);
-  glow.moveTo(right, 1235);
-  expect(glow.frameAt(1235)).toEqual(beforePass);
-  expect(glow.frameAt(2000).angle).toBeCloseTo(0);
+  const beforePass = glow.frameAt(1188);
+  glow.moveTo(right, 1188);
+  expect(glow.frameAt(1188)).toEqual(beforePass);
+  expect(glow.frameAt(1623).angle).toBeGreaterThan(0);
+  expect(glow.frameAt(1624).angle).toBe(0);
 });

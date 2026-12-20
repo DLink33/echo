@@ -86,13 +86,12 @@ select {
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 button {
-  flex: 1;
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 650;
@@ -102,10 +101,6 @@ button.primary {
   border-color: #8ad8bd;
   background: #8ad8bd;
   color: #102820;
-}
-
-button.reset-deck {
-  flex-basis: 100%;
 }
 
 button:disabled {

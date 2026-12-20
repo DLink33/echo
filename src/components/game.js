@@ -6,13 +6,35 @@ import {
   TurnGlow,
 } from '../display.js';
 import { Echo } from './echo.js';
-import { interpolationFuncs, randInt } from '../utils.js';
+import { getCanvasDimensions, interpolationFuncs, randInt } from '../utils.js';
 
 const FPS = 60;
 const HOVER_LIFT = 22;
 const HOVER_DURATION = 140;
 const PLAY_DURATION = 300;
 const OPPONENT_DELAY = 650;
+const SHUFFLE_SPREAD_MS = 490;
+const SHUFFLE_WASH_MS = 620;
+const SHUFFLE_GATHER_MS = 470;
+
+function spreadPositions(count, width, height) {
+  const inset = Math.min(64, width / 2, height / 2);
+  const columns = Math.ceil(Math.sqrt((count * width) / height));
+  const rows = Math.ceil(count / columns);
+  const rowHeight = (height - 2 * inset) / rows;
+
+  return Array.from({ length: count }, (_, index) => {
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    const rowLength = Math.min(columns, count - row * columns);
+    const columnWidth = (width - 2 * inset) / rowLength;
+    return {
+      x: inset + (column + 0.1 + Math.random() * 0.8) * columnWidth,
+      y: inset + (row + 0.1 + Math.random() * 0.8) * rowHeight,
+      theta: randInt(-170, 170),
+    };
+  });
+}
 
 export class Game {
   constructor(
@@ -173,7 +195,7 @@ export class Game {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
       player.game = this;
-      player.onHandLayout = cards => this.reorderHandActors(cards);
+      player.onHandLayout = cards => this.reorderCardActors(cards);
     }
     const cards = this.echo.deck.drawPile.cards;
     if (!this.test) {
@@ -209,14 +231,86 @@ export class Game {
     clearTimeout(this.opponentTimer);
     this.roundController?.abort();
     this.roundController = null;
+    this.shuffleController?.abort();
+    this.shuffleController = null;
+    this.shuffleFinished = null;
     this.echo.currentPlayer = null;
     this.turnGlow.moveTo(null);
     this.playInProgress = false;
     this.setHoveredCard(null);
   }
 
+  shuffleDeck() {
+    if (this.shuffleFinished) return this.shuffleFinished;
+    if (this.dealFinished || this.echo.deck.drawPile.cards.length < 2) {
+      return Promise.resolve(false);
+    }
+
+    const controller = new AbortController();
+    this.shuffleController = controller;
+    this.shuffleFinished = this.washShuffle(controller.signal)
+      .catch(error => {
+        if (!controller.signal.aborted) throw error;
+        return false;
+      })
+      .finally(() => {
+        if (this.shuffleController === controller) {
+          this.shuffleController = null;
+          this.shuffleFinished = null;
+        }
+      });
+    return this.shuffleFinished;
+  }
+
+  async washShuffle(signal) {
+    const { deck } = this.echo;
+    const { cards } = deck.drawPile;
+    const { width, height } = getCanvasDimensions();
+
+    await this.moveShuffleCards(
+      cards,
+      spreadPositions(cards.length, width, height),
+      SHUFFLE_SPREAD_MS,
+      'easeOutCubic',
+      signal
+    );
+    signal.throwIfAborted();
+    deck.shuffleCards(cards);
+    this.reorderCardActors(cards);
+    await this.moveShuffleCards(
+      cards,
+      spreadPositions(cards.length, width, height),
+      SHUFFLE_WASH_MS,
+      'easeInOutCubic',
+      signal
+    );
+    signal.throwIfAborted();
+    await this.moveShuffleCards(
+      cards,
+      cards.map((_, index) => deck.drawPileCardPosition(index)),
+      SHUFFLE_GATHER_MS,
+      'easeInOutCubic',
+      signal
+    );
+    return !signal.aborted;
+  }
+
+  async moveShuffleCards(cards, positions, duration, easing, signal) {
+    await Promise.all(
+      cards.map((card, index) =>
+        card.moveTo(positions[index], duration, easing)
+      )
+    );
+    signal.throwIfAborted();
+    for (const [index, card] of cards.entries()) {
+      card.setPosition(positions[index]);
+      card.transform.resetMove();
+    }
+  }
+
   deal(options = {}) {
     if (this.dealFinished) return this.dealFinished;
+    if (this.shuffleFinished) return Promise.resolve(false);
 
     this.roundController = new AbortController();
     const { signal } = this.roundController;
@@ -276,12 +370,17 @@ export class Game {
     this.setHoveredCard(null);
 
     try {
-      await this.echo.deck.discardCard(
+      const discard = this.echo.deck.discardCard(
         player.hand,
         card,
         PLAY_DURATION,
         signal
       );
+      // The card leaves the hand before its flight, so empty seats can be skipped now.
+      const nextSeat = this.nextPlayerSeat();
+      if (nextSeat !== null) this.turnGlow.moveTo(this.echo.players[nextSeat]);
+
+      if (!(await discard)) return false;
       signal.throwIfAborted();
     } catch (error) {
       if (signal.aborted) return false;
@@ -293,19 +392,19 @@ export class Game {
     this.advanceTurn(signal);
     return true;
   }
-  advanceTurn(signal) {
+  nextPlayerSeat() {
     const { players, currentPlayer } = this.echo;
     const previous = currentPlayer ?? -1;
-    this.echo.currentPlayer = null;
 
     for (let step = 1; step <= players.length; step++) {
       const seat = (previous + step) % players.length;
-      if (players[seat].hand.cards.length > 0) {
-        this.echo.currentPlayer = seat;
-        break;
-      }
+      if (players[seat].hand.cards.length > 0) return seat;
     }
 
+    return null;
+  }
+  advanceTurn(signal) {
+    this.echo.currentPlayer = this.nextPlayerSeat();
     const player = this.activePlayer;
     this.turnGlow.moveTo(player);
     if (player && !player.isUser) {
@@ -325,7 +424,7 @@ export class Game {
     this.actors.splice(index, 1);
     this.actors.push(card);
   }
-  reorderHandActors(cards) {
+  reorderCardActors(cards) {
     if (cards.includes(this.hoveredCard)) {
       this.setHoveredCard(null);
     }
@@ -335,7 +434,7 @@ export class Game {
     const handActors = new Set(orderedHand);
     let nextCard = 0;
 
-    // Reuse the hand's draw slots so other actors keep their layers.
+    // Reuse the cards' draw slots so other actors keep their layers.
     for (const [index, actor] of this.actors.entries()) {
       if (handActors.has(actor)) {
         this.actors[index] = orderedHand[nextCard];

@@ -2,6 +2,8 @@ import { Actor } from './actor.js';
 import { Card } from './card.js';
 
 var colors = ['red', 'yellow', 'blue', 'green'];
+const DRAW_STACK_LAYERS = 5;
+const DRAW_STACK_OFFSET = 4;
 
 export class Deck extends Actor {
   constructor(params = {}) {
@@ -221,22 +223,15 @@ export class Deck extends Actor {
       return;
     }
   }
+  drawPileCardPosition(index) {
+    const { pos } = this.drawPile;
+    const offset = index < DRAW_STACK_LAYERS ? index * DRAW_STACK_OFFSET : 0;
+    return { ...pos, x: pos.x - offset };
+  }
   async adjustCardPositions() {
-    let numCards = 5;
-    let currCard;
-    let pos;
-    if (this.drawPile.cards.length < numCards) {
-      numCards = this.drawPile.cards.length;
-    }
+    const numCards = Math.min(DRAW_STACK_LAYERS, this.drawPile.cards.length);
     for (let i = 0; i < numCards; i++) {
-      //currCard = this.drawPile.cards[this.drawPile.cards.length - 1 - i];
-      currCard = this.drawPile.cards[i];
-      pos = {
-        x: this.drawPile.pos.x - i * 4,
-        y: this.drawPile.pos.y,
-        theta: this.drawPile.pos.theta,
-      };
-      currCard.moveTo(pos, 0, 'linear');
+      this.drawPile.cards[i].moveTo(this.drawPileCardPosition(i), 0, 'linear');
     }
   }
   async discardCards(hand, numCards = 1) {

@@ -2,6 +2,7 @@ import { degToRads, interpolationFuncs } from './utils.js';
 
 const TURN_GLOW_COLOR = '#7adac1';
 const TURN_GLOW_PULSE_MS = 2400;
+const TURN_GLOW_TRAVEL_SPEED = 1.25;
 const FULL_TURN = Math.PI * 2;
 
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
@@ -162,7 +163,8 @@ export class TurnGlow {
       fromOpacity: previous.opacity,
       start: now,
       duration: distance
-        ? Math.min(570, 320 + (150 * distance) / (Math.PI / 2))
+        ? Math.min(570, 320 + (150 * distance) / (Math.PI / 2)) /
+          TURN_GLOW_TRAVEL_SPEED
         : 0,
     };
   }

@@ -36,7 +36,7 @@ test.each(['batch', 'round-robin'])(
   }
 );
 
-test('plays the selected duplicate and passes the turn only after it lands', async () => {
+test('starts the glow on play and passes the turn only after the card lands', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('document', {
     getElementById: () => ({ width: 500, height: 500 }),
@@ -60,7 +60,10 @@ test('plays the selected duplicate and passes the turn only after it lands', asy
   expect(await opponent.playCard(opponentCard)).toBe(false);
   expect(await player.playCard(opponentCard)).toBe(false);
 
+  const moveGlow = vi.spyOn(game.turnGlow, 'moveTo');
   const play = player.playCard(selected);
+  expect(moveGlow).toHaveBeenCalledWith(opponent);
+  expect(player.hasTurn).toBe(true);
   expect(await player.playCard(firstCopy)).toBe(false);
   expect(deck.discardPile.cards[0]).toBe(selected);
   expect(player.hand.cards).toEqual([firstCopy]);
