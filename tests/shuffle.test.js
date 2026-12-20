@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('spreads before shuffling and deals from the same reassembled order', async () => {
+test('wash-shuffles within 80 pixels of the pile and keeps the same draw order throughout', async () => {
   const game = new Game(true, { numPlayers: 1 });
   const {
     deck,
@@ -27,20 +27,36 @@ test('spreads before shuffling and deals from the same reassembled order', async
   expect(game.shuffleDeck()).toBe(shuffle);
   expect(await game.deal()).toBe(false);
   expect(player.hand.cards).toHaveLength(0);
-  await vi.advanceTimersByTimeAsync(489);
-  expect(deck.drawPile.cards).toEqual(original);
-  await vi.advanceTimersByTimeAsync(1);
-
   const shuffled = [...deck.drawPile.cards];
   expect(shuffled.map(String)).not.toEqual(original.map(String));
   expect(new Set(shuffled)).toEqual(new Set(original));
   expect(game.actors).toEqual(shuffled);
-  expect(new Set(shuffled.map(card => card.pos.x)).size).toBeGreaterThan(2);
-  expect(new Set(shuffled.map(card => card.pos.y)).size).toBeGreaterThan(2);
+  const stack = shuffled.map(card => card.getPosition());
+  const spread = shuffled.map(card => card.transform.dest);
+  const staysNearPile = positions =>
+    positions.every(
+      pos =>
+        Math.hypot(pos.x - deck.drawPile.pos.x, pos.y - deck.drawPile.pos.y) <
+        80
+    );
+  expect(staysNearPile(spread)).toBe(true);
+
+  await vi.advanceTimersByTimeAsync(490);
+  const washed = shuffled.map(card => card.transform.dest);
+  expect(staysNearPile(washed)).toBe(true);
+  expect(washed).not.toEqual(spread);
+  expect(deck.drawPile.cards).toEqual(shuffled);
+  expect(game.actors).toEqual(shuffled);
+  expect(shuffled.map(card => card.pos)).toEqual(spread);
+  await vi.advanceTimersByTimeAsync(620);
+  expect(game.actors).toEqual(shuffled);
+  expect(shuffled.map(card => card.pos)).toEqual(washed);
+  expect(shuffled.map(card => card.transform.dest)).toEqual(stack);
 
   await vi.runAllTimersAsync();
   expect(await shuffle).toBe(true);
   expect(deck.drawPile.cards).toEqual(shuffled);
+  expect(shuffled.map(card => card.pos)).toEqual(stack);
   for (const [index, card] of shuffled.entries()) {
     expect(card.pos).toEqual(deck.drawPileCardPosition(index));
     expect(card.transform.dest).toBeNull();

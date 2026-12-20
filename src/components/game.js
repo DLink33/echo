@@ -6,7 +6,7 @@ import {
   TurnGlow,
 } from '../display.js';
 import { Echo } from './echo.js';
-import { getCanvasDimensions, interpolationFuncs, randInt } from '../utils.js';
+import { interpolationFuncs, randInt } from '../utils.js';
 
 const FPS = 60;
 const HOVER_LIFT = 22;
@@ -16,21 +16,17 @@ const OPPONENT_DELAY = 650;
 const SHUFFLE_SPREAD_MS = 490;
 const SHUFFLE_WASH_MS = 620;
 const SHUFFLE_GATHER_MS = 470;
+const SHUFFLE_WASH_RADIUS = 80;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-function spreadPositions(count, width, height) {
-  const inset = Math.min(64, width / 2, height / 2);
-  const columns = Math.ceil(Math.sqrt((count * width) / height));
-  const rows = Math.ceil(count / columns);
-  const rowHeight = (height - 2 * inset) / rows;
-
+function washPositions(count, center, rotation) {
   return Array.from({ length: count }, (_, index) => {
-    const row = Math.floor(index / columns);
-    const column = index % columns;
-    const rowLength = Math.min(columns, count - row * columns);
-    const columnWidth = (width - 2 * inset) / rowLength;
+    const radius =
+      SHUFFLE_WASH_RADIUS * Math.sqrt((index + Math.random()) / count);
+    const angle = rotation + index * GOLDEN_ANGLE + (Math.random() - 0.5) * 0.8;
     return {
-      x: inset + (column + 0.1 + Math.random() * 0.8) * columnWidth,
-      y: inset + (row + 0.1 + Math.random() * 0.8) * rowHeight,
+      x: center.x + radius * Math.cos(angle),
+      y: center.y + radius * Math.sin(angle),
       theta: randInt(-170, 170),
     };
   });
@@ -264,22 +260,24 @@ export class Game {
 
   async washShuffle(signal) {
     const { deck } = this.echo;
-    const { cards } = deck.drawPile;
-    const { width, height } = getCanvasDimensions();
+    const { cards, pos } = deck.drawPile;
+    deck.shuffleCards(cards);
+    this.reorderCardActors(cards);
+    const stack = cards.map((_, index) => deck.drawPileCardPosition(index));
+    this.setShuffleCardPositions(cards, stack);
 
+    const rotation = Math.random() * Math.PI * 2;
     await this.moveShuffleCards(
       cards,
-      spreadPositions(cards.length, width, height),
+      washPositions(cards.length, pos, rotation),
       SHUFFLE_SPREAD_MS,
       'easeOutCubic',
       signal
     );
     signal.throwIfAborted();
-    deck.shuffleCards(cards);
-    this.reorderCardActors(cards);
     await this.moveShuffleCards(
       cards,
-      spreadPositions(cards.length, width, height),
+      washPositions(cards.length, pos, rotation + Math.PI / 2).reverse(),
       SHUFFLE_WASH_MS,
       'easeInOutCubic',
       signal
@@ -287,7 +285,7 @@ export class Game {
     signal.throwIfAborted();
     await this.moveShuffleCards(
       cards,
-      cards.map((_, index) => deck.drawPileCardPosition(index)),
+      stack,
       SHUFFLE_GATHER_MS,
       'easeInOutCubic',
       signal
@@ -302,6 +300,10 @@ export class Game {
       )
     );
     signal.throwIfAborted();
+    this.setShuffleCardPositions(cards, positions);
+  }
+
+  setShuffleCardPositions(cards, positions) {
     for (const [index, card] of cards.entries()) {
       card.setPosition(positions[index]);
       card.transform.resetMove();

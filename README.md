@@ -13,6 +13,6 @@ In the game, press **Enter** to deal. In the tester, use **Deal hands** or **Dea
 
 Press **S** on either page to switch your hand between color-first and number-first sorting.
 
-In the tester, use **Shuffle deck** before dealing to wash-shuffle the selected deck. The next deal uses that order.
+In the tester, use **Shuffle deck** before dealing. The cards wash around the draw pile and return to their shuffled slots. The next deal uses that order.
 
 After dealing, click a card in your hand when your edge of the table glows. The other players play automatically.

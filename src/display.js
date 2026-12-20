@@ -1,8 +1,10 @@
 import { degToRads, interpolationFuncs } from './utils.js';
 
-const TURN_GLOW_COLOR = '#7adac1';
+const TURN_GLOW_COLOR = '#66d4c4';
 const TURN_GLOW_PULSE_MS = 2400;
-const TURN_GLOW_TRAVEL_SPEED = 1.25;
+const TURN_GLOW_DEPTH_RATIO = 0.09;
+const TURN_GLOW_MIN_OPACITY = 0.92;
+const TURN_GLOW_TRAVEL_SPEED = 1.55;
 const FULL_TURN = Math.PI * 2;
 
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
@@ -106,37 +108,33 @@ export async function drawBg() {
   ctx.drawImage(BG_IMG, 0, 0);
 }
 
-function createEdgeGlow(width, height) {
-  const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext('2d');
-  const depth = Math.min(width, height) * 0.22;
-  const edges = [
-    [0, height, 0, width],
-    [width, height, -Math.PI / 2, height],
-    [width, 0, Math.PI, width],
-    [0, 0, Math.PI / 2, height],
-  ];
+function drawEdgeGlow(ctx, edge, depth, start, end, adjoiningLength = 0) {
+  const [x, y, angle, length] = edge;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
 
-  for (const [x, y, angle, length] of edges) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    const glow = ctx.createLinearGradient(0, 0, 0, -depth);
-    glow.addColorStop(0, `${TURN_GLOW_COLOR}47`);
-    glow.addColorStop(0.45, `${TURN_GLOW_COLOR}1a`);
-    glow.addColorStop(1, `${TURN_GLOW_COLOR}00`);
-    ctx.fillStyle = glow;
-    // Meet the neighboring edge on a diagonal to keep the corners from doubling up.
+  if (adjoiningLength > 0) {
+    // Split the overlap at the shared corner so the two strips do not brighten it.
+    const overlap = Math.min(adjoiningLength, depth);
+    const corner = start === 0 ? 0 : length;
+    const innerX = corner === 0 ? overlap : length - overlap;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(length, 0);
-    ctx.lineTo(length - depth, -depth);
-    ctx.lineTo(depth, -depth);
+    ctx.rect(start, -depth, end - start, depth);
+    ctx.moveTo(corner, 0);
+    ctx.lineTo(corner, -overlap);
+    ctx.lineTo(innerX, -overlap);
     ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    ctx.clip('evenodd');
   }
-  return canvas;
+
+  const glow = ctx.createLinearGradient(0, 0, 0, -depth);
+  glow.addColorStop(0, `${TURN_GLOW_COLOR}47`);
+  glow.addColorStop(0.45, `${TURN_GLOW_COLOR}1a`);
+  glow.addColorStop(1, `${TURN_GLOW_COLOR}00`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(start, -depth, end - start, depth);
+  ctx.restore();
 }
 
 export class TurnGlow {
@@ -181,37 +179,48 @@ export class TurnGlow {
     }
 
     const pulse = ((elapsed - duration) / TURN_GLOW_PULSE_MS) * FULL_TURN;
-    return { angle: to, opacity: 1 - 0.08 * (1 - Math.cos(pulse)) };
+    const pulseAmount = (1 - Math.cos(pulse)) / 2;
+    return {
+      angle: to,
+      opacity: 1 - (1 - TURN_GLOW_MIN_OPACITY) * pulseAmount,
+    };
   }
 
   draw(ctx) {
     if (!this.transition) return;
 
     const { width, height } = ctx.canvas;
-    if (this.edgeGlow?.width !== width || this.edgeGlow.height !== height) {
-      this.edgeGlow = createEdgeGlow(width, height);
-      this.layer = new OffscreenCanvas(width, height).getContext('2d');
-    }
-
+    const depth = Math.min(width, height) * TURN_GLOW_DEPTH_RATIO;
+    const edges = [
+      [0, height, 0, width],
+      [width, height, -Math.PI / 2, height],
+      [width, 0, Math.PI, width],
+      [0, 0, Math.PI / 2, height],
+    ];
     const { angle, opacity } = this.frameAt(performance.now());
-    const mask = this.layer.createConicGradient(
-      angle - Math.PI,
-      width / 2,
-      height / 2
-    );
-    mask.addColorStop(0.375, '#0000');
-    mask.addColorStop(0.416, '#000');
-    mask.addColorStop(0.584, '#000');
-    mask.addColorStop(0.625, '#0000');
-    this.layer.globalCompositeOperation = 'copy';
-    this.layer.fillStyle = mask;
-    this.layer.fillRect(0, 0, width, height);
-    this.layer.globalCompositeOperation = 'source-in';
-    this.layer.drawImage(this.edgeGlow, 0, 0);
+    // Each quarter-turn advances the strip by one side of the perimeter.
+    const position = (Math.PI / 2 - angle) / (Math.PI / 2);
+    const index = Math.floor(position);
+    const progress = position - index;
+    const edgeIndex = ((index % edges.length) + edges.length) % edges.length;
+    const edge = edges[edgeIndex];
+    const nextEdge = edges[(edgeIndex + 1) % edges.length];
 
     ctx.save();
     ctx.globalAlpha *= opacity;
-    ctx.drawImage(this.layer.canvas, 0, 0);
+    const leavingLength = edge[3] * (1 - progress);
+    const enteringLength = nextEdge[3] * progress;
+    drawEdgeGlow(
+      ctx,
+      edge,
+      depth,
+      edge[3] - leavingLength,
+      edge[3],
+      enteringLength
+    );
+    if (enteringLength > 0) {
+      drawEdgeGlow(ctx, nextEdge, depth, 0, enteringLength, leavingLength);
+    }
     ctx.restore();
   }
 }
