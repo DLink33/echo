@@ -101,6 +101,27 @@ export async function drawBg() {
   ctx.drawImage(BG_IMG, 0, 0);
 }
 
+export function drawTurnIndicator(ctx, player) {
+  const { width, height } = ctx.canvas;
+  const depth = Math.min(width, height) * 0.22;
+  const angle = degToRads(player.pos.theta);
+  const inwardX = Math.round(Math.sin(angle));
+  const inwardY = -Math.round(Math.cos(angle));
+  const edgeX = inwardX < 0 ? width : 0;
+  const edgeY = inwardY < 0 ? height : 0;
+  const glow = ctx.createLinearGradient(
+    edgeX,
+    edgeY,
+    edgeX + inwardX * depth,
+    edgeY + inwardY * depth
+  );
+  glow.addColorStop(0, 'rgba(122, 218, 193, 0.28)');
+  glow.addColorStop(0.45, 'rgba(122, 218, 193, 0.10)');
+  glow.addColorStop(1, 'rgba(122, 218, 193, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+}
+
 export function cardContainsPoint(card, x, y, lift = 0) {
   const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
   const dx = x - card.pos.x;

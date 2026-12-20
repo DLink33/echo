@@ -27,6 +27,12 @@ export class Player extends Actor {
     this.onHandLayout = null;
     this.adjacentPlayers = [player2Left, player2Right];
   }
+  get hasTurn() {
+    return this.game?.activePlayer === this;
+  }
+  async playCard(card) {
+    return this.game?.playCard(this, card) ?? false;
+  }
   calculateCardPositions() {
     let handPos = this.hand.parent.getPosition();
     let numCards = this.hand.cards.length;

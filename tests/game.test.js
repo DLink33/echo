@@ -3,6 +3,7 @@ import { Game } from '../src/components/game.js';
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -32,6 +33,121 @@ test.each(['batch', 'round-robin'])(
     expect(cards).toHaveLength(10);
     expect(String(cards.at(-1))).toBe('green 3');
     expect(paintedHand.map(String)).toEqual(cards.map(String));
+  }
+);
+
+test('plays the selected duplicate and passes the turn only after it lands', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('document', {
+    getElementById: () => ({ width: 500, height: 500 }),
+  });
+  vi.spyOn(Math, 'random').mockReturnValue(0.9999);
+  const game = new Game(false, { numPlayers: 2, deckSize: 8, handSize: 2 });
+  const {
+    deck,
+    players: [player, opponent],
+  } = game.echo;
+  const deal = game.deal({ dealMethod: 'round-robin', dealDuration: 20 });
+
+  expect(player.hasTurn).toBe(false);
+  expect(await player.playCard(player.hand.cards[0])).toBe(false);
+  await vi.runAllTimersAsync();
+  await deal;
+
+  const [firstCopy, selected] = player.hand.cards;
+  const [opponentCard] = opponent.hand.cards;
+  expect(String(firstCopy)).toBe(String(selected));
+  expect(await opponent.playCard(opponentCard)).toBe(false);
+  expect(await player.playCard(opponentCard)).toBe(false);
+
+  const play = player.playCard(selected);
+  expect(await player.playCard(firstCopy)).toBe(false);
+  expect(deck.discardPile.cards[0]).toBe(selected);
+  expect(player.hand.cards).toEqual([firstCopy]);
+  expect(opponent.hand.cards).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(299);
+  expect(player.hasTurn).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await play).toBe(true);
+  expect(selected.pos).toEqual(deck.discardPile.pos);
+  expect(opponent.hasTurn).toBe(true);
+
+  await vi.advanceTimersByTimeAsync(649);
+  expect(deck.discardPile.cards).toHaveLength(1);
+  await vi.runAllTimersAsync();
+  expect(deck.discardPile.cards.at(-1)).toBe(opponentCard);
+  expect(opponentCard.faceUp).toBe(true);
+  expect(player.hasTurn).toBe(true);
+  expect(opponent.hasTurn).toBe(false);
+});
+
+test.each([1, 4])(
+  'skips empty seats and ends play with %i players',
+  async numPlayers => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(true, { numPlayers, deckSize: 2 });
+    const [player] = game.echo.players;
+    const deal = game.deal({ dealAll: true, dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    await deal;
+
+    const play = player.playCard(player.hand.cards[0]);
+    await vi.runAllTimersAsync();
+    expect(await play).toBe(true);
+
+    if (numPlayers === 1) {
+      expect(player.hasTurn).toBe(true);
+      const lastPlay = player.playCard(player.hand.cards[0]);
+      await vi.runAllTimersAsync();
+      expect(await lastPlay).toBe(true);
+    }
+
+    expect(game.activePlayer).toBeNull();
+    expect(game.echo.deck.discardPile.cards).toHaveLength(2);
+    expect(game.echo.players.every(seat => !seat.hasTurn)).toBe(true);
+  }
+);
+
+test.each([0, 650])(
+  'resets and redeals %i ms into the opponent turn',
+  async opponentTime => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(true, { numPlayers: 2, deckSize: 4 });
+    const {
+      deck,
+      players: [player, opponent],
+    } = game.echo;
+    const original = [...deck.drawPile.cards];
+    const options = { dealAll: true, dealDuration: 20 };
+    const deal = game.deal(options);
+    await vi.runAllTimersAsync();
+    await deal;
+
+    const play = player.playCard(player.hand.cards[0]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await play).toBe(true);
+    expect(opponent.hasTurn).toBe(true);
+    await vi.advanceTimersByTimeAsync(opponentTime);
+    expect(deck.discardPile.cards).toHaveLength(opponentTime === 0 ? 1 : 2);
+
+    game.resetDeck();
+    expect(game.activePlayer).toBeNull();
+    expect(deck.drawPile.cards).toEqual(original);
+    expect(deck.discardPile.cards).toHaveLength(0);
+    const newDeal = game.deal(options);
+    await vi.runAllTimersAsync();
+    await newDeal;
+
+    expect(player.hasTurn).toBe(true);
+    expect(player.hand.cards).toHaveLength(2);
+    expect(opponent.hand.cards).toHaveLength(2);
+    expect(deck.discardPile.cards).toHaveLength(0);
   }
 );
 

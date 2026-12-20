@@ -25,16 +25,6 @@ showFaces.addEventListener('change', () => {
   if (game) game.showFaces = showFaces.checked;
 });
 
-canvas.addEventListener('mousemove', event => {
-  const x = (event.offsetX * canvas.width) / canvas.clientWidth;
-  const y = (event.offsetY * canvas.height) / canvas.clientHeight;
-  game?.hoverUserCardAt(x, y);
-});
-
-canvas.addEventListener('mouseleave', () => {
-  game?.setHoveredCard(null);
-});
-
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (!dealButtons[0].disabled) deal(event.submitter?.value === 'full');
@@ -42,12 +32,25 @@ form.addEventListener('submit', event => {
 
 document.addEventListener('keydown', event => {
   if (
+    !game ||
+    event.defaultPrevented ||
+    event.repeat ||
+    event.isComposing ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey
+  ) {
+    return;
+  }
+
+  if (event.key.toLowerCase() === 'r') {
+    event.preventDefault();
+    resetDeck();
+    return;
+  }
+
+  if (
     event.key === 'Enter' &&
-    !event.repeat &&
-    !event.isComposing &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
     !event.target?.closest?.('#deal-form') &&
     !dealButtons[0].disabled
   ) {
@@ -55,13 +58,15 @@ document.addEventListener('keydown', event => {
   }
 });
 
-resetButton.addEventListener('click', () => {
+resetButton.addEventListener('click', resetDeck);
+
+function resetDeck() {
   game.resetDeck();
   showReadyDeck();
   if (document.activeElement === resetButton) {
     canvas.focus({ preventScroll: true });
   }
-});
+}
 
 function prepareTable() {
   const test = deckType.value === 'test';
@@ -122,7 +127,7 @@ async function deal(dealAll) {
 
     const hands = table.echo.players.map(player => player.hand.cards.length);
     const remaining = table.echo.deck.drawPile.cards.length;
-    status.textContent = `Hand sizes ${hands.join(' / ')} · ${remaining} in draw pile`;
+    status.textContent = `Dealt ${hands.join(' / ')} · ${remaining} in draw pile. Click a card on your turn.`;
   } catch (error) {
     console.error(error);
     if (game === table && table.dealFinished === pendingDeal) {

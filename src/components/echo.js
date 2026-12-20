@@ -17,33 +17,21 @@ export class Echo {
       trackScore = false,
       test = false,
     } = params || {};
-    if (test) {
-      this.deck = new TestDeck({
-        pos: {
-          x: Math.ceil(
-            (getCanvasDimensions().width - CARD_WIDTH - DECK_SPACING) / 2
-          ),
-          y: getCanvasDimensions().height / 2,
-          theta: 0,
-        },
-      });
-    } else {
-      this.deck = new Deck({
-        pos: {
-          x: Math.ceil(
-            (getCanvasDimensions().width - CARD_WIDTH - DECK_SPACING) / 2
-          ),
-          y: getCanvasDimensions().height / 2,
-          theta: 0,
-        },
-      });
-    }
+    const { width, height } = getCanvasDimensions();
+    const DeckType = test ? TestDeck : Deck;
+    const drawPosition = {
+      x: Math.ceil((width - CARD_WIDTH - DECK_SPACING) / 2),
+      y: height / 2,
+      theta: 0,
+    };
+    this.deck = new DeckType({ pos: drawPosition });
+    this.deck.discardPile.pos = { ...drawPosition, x: width - drawPosition.x };
     this.players = [];
     this.numPlayers = numPlayers;
     this.handSize = handSize;
     this.rounds = rounds;
     this.trackScore = trackScore;
-    this.currentPlayer = 0;
+    this.currentPlayer = null;
     this.direction = false; // true will mean CW, false will mean CCW
     this.winner = null;
     this.gameOver = false;

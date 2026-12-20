@@ -139,17 +139,33 @@ export class Deck extends Actor {
       return;
     }
     for (let i = 0; i < numCards; i++) {
-      let card = src.cards.pop();
-      dest.cards.push(card);
-      this.onCardTransferred?.(card);
-      await card.moveTo(dest.pos, ms, 'easeOutCubic');
+      await this.moveCardToPile(src.cards.pop(), dest, ms);
       signal?.throwIfAborted();
-      //console.log(`The ${card} card was moved to ${dest.parent.name}'s hand`); //DEBUG
     }
     await src.parent.adjustCardPositions();
     signal?.throwIfAborted();
     await dest.parent.adjustCardPositions();
     return;
+  }
+  moveCardToPile(card, pile, ms) {
+    pile.cards.push(card);
+    this.onCardTransferred?.(card);
+    return card.moveTo(pile.pos, ms, 'easeOutCubic');
+  }
+  async discardCard(hand, card, ms, signal) {
+    signal?.throwIfAborted();
+    const index = hand.cards.indexOf(card);
+    if (index === -1) return false;
+
+    hand.cards.splice(index, 1);
+    card.faceUp = true;
+    await this.moveCardToPile(card, this.discardPile, ms);
+    signal?.throwIfAborted();
+
+    card.setPosition(this.discardPile.pos);
+    card.transform.resetMove();
+    await hand.parent.adjustCardPositions();
+    return true;
   }
   async drawCards(hand, numCards = 1, ms, signal) {
     let totalDrawableCards =

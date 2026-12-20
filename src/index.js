@@ -34,7 +34,7 @@ try {
     try {
       await deal;
       if (game.dealFinished === deal) {
-        status.textContent = 'Cards dealt. Press R to reset.';
+        status.textContent = 'Click a card on your turn. Press R to reset.';
       }
     } catch (error) {
       console.error(error);

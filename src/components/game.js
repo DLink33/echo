@@ -3,6 +3,7 @@ import {
   clearCanvas,
   getCanvasCtx,
   drawBg,
+  drawTurnIndicator,
 } from '../display.js';
 import { Echo } from './echo.js';
 import { interpolationFuncs, randInt } from '../utils.js';
@@ -10,6 +11,8 @@ import { interpolationFuncs, randInt } from '../utils.js';
 const FPS = 60;
 const HOVER_LIFT = 22;
 const HOVER_DURATION = 140;
+const PLAY_DURATION = 300;
+const OPPONENT_DELAY = 650;
 
 export class Game {
   constructor(
@@ -22,23 +25,47 @@ export class Game {
     this.showFaces = showFaces;
     this.hoveredCard = null;
     this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handleMouseMove = this.handleMouseMove.bind(this);
+    this.handleMouseLeave = () => this.setHoveredCard(null);
+    this.handleBoardClick = this.handleBoardClick.bind(this);
     this.echo = new Echo({ numPlayers, handSize, test });
     this.actors = [];
     this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
     this.prepareDeck(deckSize);
   }
 
+  get activePlayer() {
+    return this.echo.players[this.echo.currentPlayer] ?? null;
+  }
+
   run() {
     if (this.isRunning) return;
 
     this.isRunning = true;
+    this.canvas = document.getElementById('display');
+    this.canvas.addEventListener('mousemove', this.handleMouseMove);
+    this.canvas.addEventListener('mouseleave', this.handleMouseLeave);
+    this.canvas.addEventListener('click', this.handleBoardClick);
     document.addEventListener('keydown', this.handleKeyDown);
     this.loop();
   }
   stop() {
+    this.cancelRound();
+    this.canvas?.removeEventListener('mousemove', this.handleMouseMove);
+    this.canvas?.removeEventListener('mouseleave', this.handleMouseLeave);
+    this.canvas?.removeEventListener('click', this.handleBoardClick);
     document.removeEventListener('keydown', this.handleKeyDown);
     clearInterval(this.intervalId);
     this.isRunning = false;
+  }
+  handleMouseMove(event) {
+    this.setHoveredCard(this.userCardAt(event, true));
+  }
+  handleBoardClick(event) {
+    const card = this.userCardAt(event);
+    if (card) {
+      this.echo.players[0].playCard(card).catch(console.error);
+    }
   }
   async handleKeyDown(event) {
     if (
@@ -79,30 +106,44 @@ export class Game {
     const ctx = getCanvasCtx();
     ctx.save();
     drawBg();
-    const userCards = this.echo.players[0].hand.cards;
+    const player = this.activePlayer;
+    if (player) drawTurnIndicator(ctx, player);
+
+    const { deck, players } = this.echo;
+    const userCards = players[0].hand.cards;
     const lift = this.getHoverLift();
     for (const currentActor of this.actors) {
       const faceUp =
-        this.showFaces === false && userCards.includes(currentActor)
+        this.showFaces === false &&
+        (userCards.includes(currentActor) ||
+          deck.discardPile.cards.includes(currentActor))
           ? true
           : this.showFaces;
       currentActor.draw(faceUp, currentActor === this.hoveredCard ? lift : 0);
     }
     ctx.restore();
   }
-  hoverUserCardAt(x, y) {
-    const { cards } = this.echo.players[0].hand;
-    const lift = this.getHoverLift();
-    const card = this.actors.findLast(actor => {
-      if (!cards.includes(actor) || actor.transform.dest) return false;
+  userCardAt(event, keepRestingSlot = false) {
+    const player = this.echo.players[0];
+    if (!player.hasTurn || this.playInProgress) return null;
 
-      // Keep the resting slot active as the card lifts away from the pointer.
-      return (
-        cardContainsPoint(actor, x, y) ||
-        (actor === this.hoveredCard && cardContainsPoint(actor, x, y, lift))
-      );
-    });
-    this.setHoveredCard(card ?? null);
+    const canvas = event.currentTarget;
+    const x = (event.offsetX * canvas.width) / canvas.clientWidth;
+    const y = (event.offsetY * canvas.height) / canvas.clientHeight;
+    const { cards } = player.hand;
+    const lift = this.getHoverLift();
+    return (
+      this.actors.findLast(actor => {
+        if (!cards.includes(actor)) return false;
+
+        // Keep the resting slot active as the card lifts away from the pointer.
+        const offset = actor === this.hoveredCard ? lift : 0;
+        return (
+          cardContainsPoint(actor, x, y, offset) ||
+          (keepRestingSlot && offset > 0 && cardContainsPoint(actor, x, y))
+        );
+      }) ?? null
+    );
   }
   setHoveredCard(card) {
     if (this.hoveredCard === card) return;
@@ -131,6 +172,7 @@ export class Game {
   prepareDeck(deckSize) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
+      player.game = this;
       player.onHandLayout = cards => this.reorderHandActors(cards);
     }
     const cards = this.echo.deck.drawPile.cards;
@@ -145,10 +187,8 @@ export class Game {
   }
 
   resetDeck() {
-    this.dealController?.abort();
-    this.dealController = null;
+    this.cancelRound();
     this.dealFinished = null;
-    this.setHoveredCard(null);
 
     const { deck, players } = this.echo;
     for (const player of players) {
@@ -165,11 +205,20 @@ export class Game {
     deck.adjustCardPositions();
   }
 
+  cancelRound() {
+    clearTimeout(this.opponentTimer);
+    this.roundController?.abort();
+    this.roundController = null;
+    this.echo.currentPlayer = null;
+    this.playInProgress = false;
+    this.setHoveredCard(null);
+  }
+
   deal(options = {}) {
     if (this.dealFinished) return this.dealFinished;
 
-    this.dealController = new AbortController();
-    const { signal } = this.dealController;
+    this.roundController = new AbortController();
+    const { signal } = this.roundController;
     this.dealFinished = this.dealCards(options, signal).catch(error => {
       if (!signal.aborted) throw error;
     });
@@ -203,8 +252,67 @@ export class Game {
     } else {
       await this.echo.roundRobinDeal(handSizes, dealDuration, signal);
     }
-    // Move top card from draw pile to discard pile
-    // Determine who goes first
+    signal.throwIfAborted();
+    this.advanceTurn(signal);
+  }
+  async playCard(player, card) {
+    if (
+      !player ||
+      this.activePlayer !== player ||
+      this.playInProgress ||
+      !player.hand.cards.includes(card)
+    ) {
+      return false;
+    }
+
+    const { signal } = this.roundController;
+    clearTimeout(this.opponentTimer);
+    this.playInProgress = true;
+    if (card === this.hoveredCard) {
+      const pos = card.getPosition();
+      card.setPosition({ ...pos, y: pos.y - this.getHoverLift() });
+    }
+    this.setHoveredCard(null);
+
+    try {
+      await this.echo.deck.discardCard(
+        player.hand,
+        card,
+        PLAY_DURATION,
+        signal
+      );
+      signal.throwIfAborted();
+    } catch (error) {
+      if (signal.aborted) return false;
+      throw error;
+    } finally {
+      if (!signal.aborted) this.playInProgress = false;
+    }
+
+    this.advanceTurn(signal);
+    return true;
+  }
+  advanceTurn(signal) {
+    const { players, currentPlayer } = this.echo;
+    const previous = currentPlayer ?? -1;
+    this.echo.currentPlayer = null;
+
+    for (let step = 1; step <= players.length; step++) {
+      const seat = (previous + step) % players.length;
+      if (players[seat].hand.cards.length > 0) {
+        this.echo.currentPlayer = seat;
+        break;
+      }
+    }
+
+    const player = this.activePlayer;
+    if (player && !player.isUser) {
+      this.opponentTimer = setTimeout(() => {
+        if (!signal.aborted) {
+          player.playCard(player.hand.cards[0]).catch(console.error);
+        }
+      }, OPPONENT_DELAY);
+    }
   }
   bringActorToFront(card) {
     const index = this.actors.indexOf(card);
