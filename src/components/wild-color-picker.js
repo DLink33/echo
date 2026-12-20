@@ -1,23 +1,34 @@
-import { COLORS } from './deck.js';
+import { WILD_COLOR_SWATCHES } from '../display.js';
 
 export async function chooseWildColor(signal) {
   const dialog = document.createElement('dialog');
-  dialog.setAttribute('aria-label', 'Choose a wild card color');
+  dialog.className = 'wild-color-picker';
+  dialog.setAttribute('aria-labelledby', 'wild-color-heading');
 
   const form = document.createElement('form');
   form.method = 'dialog';
-  const heading = document.createElement('p');
+  const heading = document.createElement('h2');
+  heading.id = 'wild-color-heading';
   heading.textContent = 'Choose a color';
-  form.append(heading);
-  for (const value of [...COLORS, '']) {
+
+  const wheel = document.createElement('div');
+  wheel.className = 'wild-color-wheel';
+  for (const [color, swatch] of Object.entries(WILD_COLOR_SWATCHES)) {
     const button = document.createElement('button');
     button.type = 'submit';
-    button.value = value;
-    button.textContent = value
-      ? value[0].toUpperCase() + value.slice(1)
-      : 'Cancel';
-    form.append(button, ' ');
+    button.value = color;
+    button.textContent = color[0].toUpperCase() + color.slice(1);
+    button.style.setProperty('--wild-swatch', swatch);
+    wheel.append(button);
   }
+
+  const cancel = document.createElement('button');
+  cancel.type = 'submit';
+  cancel.value = '';
+  cancel.className = 'wild-color-cancel';
+  cancel.textContent = 'Cancel';
+
+  form.append(heading, wheel, cancel);
   dialog.append(form);
   document.body.append(dialog);
 

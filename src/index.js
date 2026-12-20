@@ -2,7 +2,8 @@ import { Game } from './components/game.js';
 import { loadGameArt } from './display.js';
 import { turnMessage } from './turn-message.js';
 
-const status = document.querySelector('#game-status');
+const status = document.querySelector('#game-status-text');
+const wildColorStatus = document.querySelector('#wild-color-status');
 const readyMessage = 'Press Enter to deal.';
 
 try {
@@ -10,11 +11,11 @@ try {
   const game = new Game();
   window.game = game;
   game.onTurnChange = () => {
-    const color =
+    status.textContent = `${turnMessage(game)} Press R to reset.`;
+    wildColorStatus.textContent =
       game.activePlayer && game.wildColor
-        ? ` Wild color is ${game.wildColor}.`
+        ? `Wild color is ${game.wildColor}.`
         : '';
-    status.textContent = `${turnMessage(game)}${color} Press R to reset.`;
   };
   game.run();
   status.textContent = readyMessage;
@@ -33,6 +34,7 @@ try {
     if (event.key.toLowerCase() === 'r') {
       game.resetDeck();
       status.textContent = readyMessage;
+      wildColorStatus.textContent = '';
       return;
     }
     if (event.key !== 'Enter' || game.dealFinished) return;

@@ -3,6 +3,7 @@ import {
   clearCanvas,
   getCanvasCtx,
   drawBg,
+  drawWildColorGlow,
   TurnGlow,
 } from '../display.js';
 import { COLORS } from './deck.js';
@@ -162,6 +163,7 @@ export class Game {
     this.turnGlow.draw(ctx);
 
     const { deck, players } = this.echo;
+    drawWildColorGlow(ctx, deck.discardPile.pos, this.wildColor);
     const userCards = players[0].hand.cards;
     const lift = this.getHoverLift();
     for (const currentActor of this.actors) {
@@ -172,13 +174,6 @@ export class Game {
           ? true
           : this.showFaces;
       currentActor.draw(faceUp, currentActor === this.hoveredCard ? lift : 0);
-    }
-    if (this.wildColor) {
-      const { x, y } = deck.discardPile.pos;
-      ctx.fillStyle = 'white';
-      ctx.font = 'bold 14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`Wild color is ${this.wildColor}`, x, y + 68);
     }
     if (this.canDraw(players[0])) {
       const drawCount = this.drawCountFor(players[0]);
@@ -306,7 +301,9 @@ export class Game {
     this.shuffleController = controller;
     deck.shuffleCards(cards);
     this.reorderCardActors(cards);
-    this.shuffleFinished = this.washShuffle(controller.signal, { startStacked: true })
+    this.shuffleFinished = this.washShuffle(controller.signal, {
+      startStacked: true,
+    })
       .catch(error => {
         if (!controller.signal.aborted) throw error;
         return false;

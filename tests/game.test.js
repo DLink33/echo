@@ -343,7 +343,7 @@ test.each([false, true])(
     expect(deck.discardPile.cards).toHaveLength(2);
     expect(deck.discardPile.cards.at(-1)).toBe(selected);
     const [wild] = deck.discardPile.cards;
-    await vi.advanceTimersByTimeAsync(650 + 165);
+    await vi.advanceTimersByTimeAsync(650 + 300 + 165);
     expect(opponent.hand.cards).toContain(wild);
     expect(opponent.hasTurn).toBe(true);
     expect(deck.discardPile.cards).toEqual([selected]);

@@ -1,11 +1,18 @@
 import { degToRads, interpolationFuncs } from './utils.js';
 
 const TURN_GLOW_COLOR = '#66d4c4';
-const TURN_GLOW_PULSE_MS = 2400;
+const GLOW_PULSE_MS = 2400;
 const TURN_GLOW_DEPTH_RATIO = 0.09;
 const TURN_GLOW_MIN_OPACITY = 0.92;
 const TURN_GLOW_TRAVEL_SPEED = 1.55;
 const FULL_TURN = Math.PI * 2;
+
+export const WILD_COLOR_SWATCHES = {
+  red: '#ff787c',
+  blue: '#8b9aff',
+  yellow: '#ffe16a',
+  green: '#67d8b7',
+};
 
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
 var SPECIAL_CARD_NAMES = ['back1', 'back2', 'wild', 'wild4'];
@@ -137,6 +144,30 @@ function drawEdgeGlow(ctx, edge, depth, start, end, adjoiningLength = 0) {
   ctx.restore();
 }
 
+function glowPulse(elapsed) {
+  return (1 + Math.cos((elapsed / GLOW_PULSE_MS) * FULL_TURN)) / 2;
+}
+
+export function drawWildColorGlow(ctx, pos, color, now = performance.now()) {
+  const swatch = WILD_COLOR_SWATCHES[color];
+  if (!swatch) return;
+
+  const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
+  const pulse = glowPulse(now);
+  const spread = 20 + pulse * 8;
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.scale(spriteWidth / 2 + spread, spriteHeight / 2 + spread);
+  ctx.globalAlpha *= 0.68 + pulse * 0.32;
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, `${swatch}c0`);
+  glow.addColorStop(0.65, `${swatch}a0`);
+  glow.addColorStop(1, `${swatch}00`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
 export class TurnGlow {
   moveTo(player, now = performance.now(), clockwise = false) {
     if (!player) {
@@ -178,11 +209,11 @@ export class TurnGlow {
       };
     }
 
-    const pulse = ((elapsed - duration) / TURN_GLOW_PULSE_MS) * FULL_TURN;
-    const pulseAmount = (1 - Math.cos(pulse)) / 2;
     return {
       angle: to,
-      opacity: 1 - (1 - TURN_GLOW_MIN_OPACITY) * pulseAmount,
+      opacity:
+        TURN_GLOW_MIN_OPACITY +
+        (1 - TURN_GLOW_MIN_OPACITY) * glowPulse(elapsed - duration),
     };
   }
 

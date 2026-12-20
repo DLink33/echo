@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="styles/style.css" />
+    <link rel="stylesheet" href="styles/wild-color-picker.css" />
     <title>Echo Game</title>
   </head>
   <body>
@@ -13,7 +14,10 @@
       height="500"
       aria-label="Echo card table"
     ></canvas>
-    <p id="game-status" role="status">Loading card art…</p>
+    <p id="game-status" role="status">
+      <span id="game-status-text">Loading card art…</span>
+      <span id="wild-color-status" class="visually-hidden"></span>
+    </p>
     <script type="module" src="src/index.js"></script>
   </body>
 </html>
