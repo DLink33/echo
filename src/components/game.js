@@ -1,26 +1,49 @@
 import { clearCanvas, getCanvasCtx, drawBg } from '../display.js';
 import { Echo } from './echo.js';
-import { randInt, delay } from '../utils.js';
+import { randInt } from '../utils.js';
 
 const FPS = 60;
 
 export class Game {
-  constructor(test = false) {
+  constructor(
+    test = false,
+    {
+      numPlayers = 4,
+      handSize = 3,
+      deckSize,
+      dealAll = false,
+      dealMethod,
+      dealDuration,
+      showFaces,
+    } = {}
+  ) {
     this.isRunning = false;
     this.isPaused = false;
     this.test = test;
-    this.echo = new Echo({ numPlayers: 4, handSize: 3, test: this.test }); //create a new game of Echo
+    this.showFaces = showFaces;
+    this.echo = new Echo({ numPlayers, handSize, test });
     this.actors = [];
     this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
-    this.initGame(this.test);
+    this.dealFinished = this.initGame({
+      deckSize,
+      dealAll,
+      dealMethod,
+      dealDuration,
+    });
     if (this.test) {
       this.flipAllCards();
     }
   }
 
   run() {
+    if (this.isRunning) return;
+
     this.isRunning = true;
     this.loop();
+  }
+  stop() {
+    clearInterval(this.intervalId);
+    this.isRunning = false;
   }
   update() {
     if (this.isPaused) {
@@ -36,7 +59,7 @@ export class Game {
     ctx.save();
     drawBg();
     for (const currentActor of this.actors) {
-      currentActor.draw();
+      currentActor.draw(this.showFaces);
     }
     ctx.restore();
   }
@@ -45,23 +68,38 @@ export class Game {
     this.update();
   }
   loop() {
-    setInterval(() => {
+    this.intervalId = setInterval(() => {
       this.integrate();
     }, 1000 / FPS);
   }
-  async initGame(test) {
+  async initGame({ deckSize, dealAll, dealMethod, dealDuration }) {
     this.echo.createPlayers(this.echo.numPlayers);
-    if (!test) {
-      this.echo.deck.shuffleCards(this.echo.deck.drawPile.cards);
+    const cards = this.echo.deck.drawPile.cards;
+    if (!this.test) {
+      this.echo.deck.shuffleCards(cards);
+    }
+    if (deckSize !== undefined) {
+      cards.splice(0, Math.max(0, cards.length - deckSize));
     }
     this.echo.deck.adjustCardPositions();
     this.initActors();
-    if (randInt(0, 1) === 0) {
-      this.echo.roundRobinDeal();
-    } else {
-      this.echo.batchDeal();
+
+    let handSizes;
+    if (dealAll) {
+      const cardsPerPlayer = Math.floor(cards.length / this.echo.numPlayers);
+      const extraCards = cards.length % this.echo.numPlayers;
+      handSizes = this.echo.players.map(
+        (_, index) => cardsPerPlayer + Number(index < extraCards)
+      );
     }
-    await delay(1250);
+
+    const method =
+      dealMethod ?? (randInt(0, 1) === 0 ? 'round-robin' : 'batch');
+    if (method === 'batch') {
+      await this.echo.batchDeal(handSizes, dealDuration);
+    } else {
+      await this.echo.roundRobinDeal(handSizes, dealDuration);
+    }
     this.echo.players[0].sortHandByColor(false);
     // Move top card from draw pile to discard pile
     // Determine who goes first
@@ -70,9 +108,6 @@ export class Game {
     for (const card of this.echo.deck.drawPile.cards) {
       this.actors.push(card);
     }
-  }
-  sortActors() {
-    arraySort(this.actors, 'pos.x', false);
   }
   flipAllCards() {
     for (const card of this.echo.deck.drawPile.cards) {

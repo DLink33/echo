@@ -1,5 +1,5 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +7,13 @@
     <title>Echo Game</title>
   </head>
   <body>
-    <canvas id="display" width="500" height="500"></canvas>
+    <canvas
+      id="display"
+      width="500"
+      height="500"
+      aria-label="Echo card table"
+    ></canvas>
+    <p id="game-status" role="status" hidden></p>
     <script type="module" src="src/index.js"></script>
   </body>
 </html>

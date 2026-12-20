@@ -1,0 +1,128 @@
+:root {
+  color-scheme: dark;
+  background: #10151e;
+  color: #eef2f7;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.deal-tester {
+  display: grid;
+  grid-template-columns: minmax(0, 508px) minmax(0, 328px);
+  align-items: start;
+  justify-content: center;
+  gap: 24px;
+  padding: 32px 16px;
+}
+
+canvas {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 4px solid #eef2f7;
+  background-color: #18202c;
+}
+
+.controls {
+  padding: 20px;
+  border: 1px solid #364152;
+  border-radius: 12px;
+  background: #1a222e;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.4rem;
+}
+
+form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+input,
+select,
+button {
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #56657a;
+  border-radius: 6px;
+  background: #131a24;
+  color: inherit;
+  font: inherit;
+}
+
+input[type='number'],
+select {
+  width: 100%;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox input {
+  margin: 0;
+  accent-color: #8ad8bd;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button {
+  flex: 1;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+button.primary {
+  border-color: #8ad8bd;
+  background: #8ad8bd;
+  color: #102820;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+:is(input, select, button):focus-visible {
+  outline: 2px solid #8ad8bd;
+  outline-offset: 2px;
+}
+
+#deal-status {
+  margin: 12px 0 0;
+  color: #c0cbda;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 700px) {
+  .deal-tester {
+    grid-template-columns: minmax(0, 508px);
+    padding-top: 16px;
+  }
+}

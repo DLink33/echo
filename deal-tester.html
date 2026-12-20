@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="styles/deal-tester.css" />
+    <title>Echo Deal Tester</title>
+  </head>
+  <body>
+    <main class="deal-tester">
+      <canvas
+        id="display"
+        width="500"
+        height="500"
+        aria-label="Echo card table"
+      ></canvas>
+      <section class="controls">
+        <h1>Deal tester</h1>
+        <form id="deal-form">
+          <label class="wide">
+            Deck
+            <select id="deck-type">
+              <option value="standard" data-size="108">Standard deck</option>
+              <option value="test" data-size="12">Numbered test deck</option>
+            </select>
+          </label>
+          <label>
+            Cards in deck
+            <input
+              id="deck-size"
+              type="number"
+              min="1"
+              max="108"
+              value="108"
+              required
+            />
+          </label>
+          <label>
+            Players
+            <select id="player-count">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4" selected>4</option>
+            </select>
+          </label>
+          <label>
+            Cards per player
+            <input
+              id="hand-size"
+              type="number"
+              min="1"
+              max="108"
+              value="27"
+              required
+            />
+          </label>
+          <label>
+            Deal order
+            <select id="deal-order">
+              <option value="round-robin">Round robin</option>
+              <option value="batch">One hand at a time</option>
+            </select>
+          </label>
+          <label class="wide checkbox">
+            <input id="show-faces" type="checkbox" checked />
+            Show card faces
+          </label>
+          <div class="wide actions">
+            <button type="submit" value="hands" disabled>Deal hands</button>
+            <button
+              type="submit"
+              value="full"
+              class="primary"
+              formnovalidate
+              disabled
+            >
+              Deal full deck
+            </button>
+          </div>
+        </form>
+        <p id="deal-status" role="status">Loading card art…</p>
+      </section>
+    </main>
+    <script type="module" src="src/deal-tester.js"></script>
+  </body>
+</html>

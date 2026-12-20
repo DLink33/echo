@@ -21,6 +21,12 @@ var CARD_SYMBOLS = [
 var SPRITE_MAP;
 let BG_IMG;
 
+export async function loadGameArt() {
+  const cards = new URL('./assets/echo-cards.png', import.meta.url);
+  const board = new URL('./assets/echo-bg.png', import.meta.url);
+  await Promise.all([loadSpriteBoard(cards.href, 5, 13), loadBoardBg(board.href)]);
+}
+
 export const loadBoardBg = async (bgImgPath) => {
   BG_IMG = new Image();
   BG_IMG.src = bgImgPath;
@@ -95,10 +101,10 @@ export async function drawBg() {
   ctx.drawImage(BG_IMG, 0, 0);
 }
 
-export function drawCard(Card) {
+export function drawCard(Card, faceUp = Card.faceUp) {
   const ctx = getCanvasCtx();
   let key;
-  if (Card.faceUp) {
+  if (faceUp) {
     if (SPECIAL_CARD_NAMES.includes(Card.type)) {
       key = `${Card.type}`;
     } else {

@@ -106,16 +106,27 @@ export class Echo {
     // Set the first player as the user
     this.players[0].isUser = true;
   }
-  async batchDeal() {
-    let time = 150; //ms
-    for (let j = 0; j < this.numPlayers; j++) {
-      await this.deck.drawCards(this.players[j].hand, this.handSize, time);
+  async batchDeal(
+    handSizes = this.players.map(() => this.handSize),
+    duration = 150
+  ) {
+    for (const [index, player] of this.players.entries()) {
+      const cardCount = handSizes[index];
+      if (cardCount > 0) {
+        await this.deck.drawCards(player.hand, cardCount, duration);
+      }
     }
   }
-  async roundRobinDeal() {
-    for (let i = 0; i < this.handSize; i++) {
-      for (const player of this.players) {
-        await this.deck.drawCards(player.hand, 1, 165);
+  async roundRobinDeal(
+    handSizes = this.players.map(() => this.handSize),
+    duration = 165
+  ) {
+    const rounds = Math.max(...handSizes);
+    for (let round = 0; round < rounds; round++) {
+      for (const [index, player] of this.players.entries()) {
+        if (round < handSizes[index]) {
+          await this.deck.drawCards(player.hand, 1, duration);
+        }
       }
     }
   }
