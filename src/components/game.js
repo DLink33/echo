@@ -3,7 +3,7 @@ import {
   clearCanvas,
   getCanvasCtx,
   drawBg,
-  drawTurnIndicator,
+  TurnGlow,
 } from '../display.js';
 import { Echo } from './echo.js';
 import { interpolationFuncs, randInt } from '../utils.js';
@@ -24,6 +24,7 @@ export class Game {
     this.test = test;
     this.showFaces = showFaces;
     this.hoveredCard = null;
+    this.turnGlow = new TurnGlow();
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseLeave = () => this.setHoveredCard(null);
@@ -106,8 +107,7 @@ export class Game {
     const ctx = getCanvasCtx();
     ctx.save();
     drawBg();
-    const player = this.activePlayer;
-    if (player) drawTurnIndicator(ctx, player);
+    this.turnGlow.draw(ctx);
 
     const { deck, players } = this.echo;
     const userCards = players[0].hand.cards;
@@ -210,6 +210,7 @@ export class Game {
     this.roundController?.abort();
     this.roundController = null;
     this.echo.currentPlayer = null;
+    this.turnGlow.moveTo(null);
     this.playInProgress = false;
     this.setHoveredCard(null);
   }
@@ -306,6 +307,7 @@ export class Game {
     }
 
     const player = this.activePlayer;
+    this.turnGlow.moveTo(player);
     if (player && !player.isUser) {
       this.opponentTimer = setTimeout(() => {
         if (!signal.aborted) {

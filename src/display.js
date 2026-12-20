@@ -1,4 +1,8 @@
-import { degToRads } from './utils.js';
+import { degToRads, interpolationFuncs } from './utils.js';
+
+const TURN_GLOW_COLOR = '#7adac1';
+const TURN_GLOW_PULSE_MS = 2400;
+const FULL_TURN = Math.PI * 2;
 
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
 var SPECIAL_CARD_NAMES = ['back1', 'back2', 'wild', 'wild4'];
@@ -101,25 +105,113 @@ export async function drawBg() {
   ctx.drawImage(BG_IMG, 0, 0);
 }
 
-export function drawTurnIndicator(ctx, player) {
-  const { width, height } = ctx.canvas;
+function createEdgeGlow(width, height) {
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext('2d');
   const depth = Math.min(width, height) * 0.22;
-  const angle = degToRads(player.pos.theta);
-  const inwardX = Math.round(Math.sin(angle));
-  const inwardY = -Math.round(Math.cos(angle));
-  const edgeX = inwardX < 0 ? width : 0;
-  const edgeY = inwardY < 0 ? height : 0;
-  const glow = ctx.createLinearGradient(
-    edgeX,
-    edgeY,
-    edgeX + inwardX * depth,
-    edgeY + inwardY * depth
-  );
-  glow.addColorStop(0, 'rgba(122, 218, 193, 0.28)');
-  glow.addColorStop(0.45, 'rgba(122, 218, 193, 0.10)');
-  glow.addColorStop(1, 'rgba(122, 218, 193, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
+  const edges = [
+    [0, height, 0, width],
+    [width, height, -Math.PI / 2, height],
+    [width, 0, Math.PI, width],
+    [0, 0, Math.PI / 2, height],
+  ];
+
+  for (const [x, y, angle, length] of edges) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    const glow = ctx.createLinearGradient(0, 0, 0, -depth);
+    glow.addColorStop(0, `${TURN_GLOW_COLOR}47`);
+    glow.addColorStop(0.45, `${TURN_GLOW_COLOR}1a`);
+    glow.addColorStop(1, `${TURN_GLOW_COLOR}00`);
+    ctx.fillStyle = glow;
+    // Meet the neighboring edge on a diagonal to keep the corners from doubling up.
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(length, 0);
+    ctx.lineTo(length - depth, -depth);
+    ctx.lineTo(depth, -depth);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  return canvas;
+}
+
+export class TurnGlow {
+  moveTo(player, now = performance.now()) {
+    if (!player) {
+      this.transition = null;
+      return;
+    }
+
+    const heading = degToRads(player.pos.theta) + Math.PI / 2;
+    if (this.transition?.heading === heading) return;
+
+    const previous = this.transition
+      ? this.frameAt(now)
+      : { angle: heading, opacity: 1 };
+    // Seat order moves counterclockwise, including when an empty seat is skipped.
+    const target =
+      heading - FULL_TURN * Math.ceil((heading - previous.angle) / FULL_TURN);
+    const distance = previous.angle - target;
+    this.transition = {
+      heading,
+      from: previous.angle,
+      to: target,
+      fromOpacity: previous.opacity,
+      start: now,
+      duration: distance
+        ? Math.min(570, 320 + (150 * distance) / (Math.PI / 2))
+        : 0,
+    };
+  }
+
+  frameAt(now) {
+    const { from, to, fromOpacity, start, duration } = this.transition;
+    const elapsed = now - start;
+    if (elapsed < duration) {
+      const progress = interpolationFuncs.easeInOutSin(elapsed / duration);
+      return {
+        angle: from + (to - from) * progress,
+        opacity: fromOpacity + (1 - fromOpacity) * progress,
+      };
+    }
+
+    const pulse = ((elapsed - duration) / TURN_GLOW_PULSE_MS) * FULL_TURN;
+    return { angle: to, opacity: 1 - 0.08 * (1 - Math.cos(pulse)) };
+  }
+
+  draw(ctx) {
+    if (!this.transition) return;
+
+    const { width, height } = ctx.canvas;
+    if (this.edgeGlow?.width !== width || this.edgeGlow.height !== height) {
+      this.edgeGlow = createEdgeGlow(width, height);
+      this.layer = new OffscreenCanvas(width, height).getContext('2d');
+    }
+
+    const { angle, opacity } = this.frameAt(performance.now());
+    const mask = this.layer.createConicGradient(
+      angle - Math.PI,
+      width / 2,
+      height / 2
+    );
+    mask.addColorStop(0.375, '#0000');
+    mask.addColorStop(0.416, '#000');
+    mask.addColorStop(0.584, '#000');
+    mask.addColorStop(0.625, '#0000');
+    this.layer.globalCompositeOperation = 'copy';
+    this.layer.fillStyle = mask;
+    this.layer.fillRect(0, 0, width, height);
+    this.layer.globalCompositeOperation = 'source-in';
+    this.layer.drawImage(this.edgeGlow, 0, 0);
+
+    ctx.save();
+    ctx.globalAlpha *= opacity;
+    ctx.drawImage(this.layer.canvas, 0, 0);
+    ctx.restore();
+  }
 }
 
 export function cardContainsPoint(card, x, y, lift = 0) {
