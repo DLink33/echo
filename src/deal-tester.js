@@ -1,6 +1,7 @@
 import { Game } from './components/game.js';
 import { loadGameArt } from './display.js';
 
+const canvas = document.querySelector('#display');
 const form = document.querySelector('#deal-form');
 const deckType = document.querySelector('#deck-type');
 const deckSize = document.querySelector('#deck-size');
@@ -21,6 +22,16 @@ deckType.addEventListener('change', () => {
 
 showFaces.addEventListener('change', () => {
   if (game) game.showFaces = showFaces.checked;
+});
+
+canvas.addEventListener('mousemove', event => {
+  const x = (event.offsetX * canvas.width) / canvas.clientWidth;
+  const y = (event.offsetY * canvas.height) / canvas.clientHeight;
+  game?.hoverUserCardAt(x, y);
+});
+
+canvas.addEventListener('mouseleave', () => {
+  game?.setHoveredCard(null);
 });
 
 form.addEventListener('submit', event => {

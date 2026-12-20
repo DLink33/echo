@@ -101,7 +101,21 @@ export async function drawBg() {
   ctx.drawImage(BG_IMG, 0, 0);
 }
 
-export function drawCard(Card, faceUp = Card.faceUp) {
+export function cardContainsPoint(card, x, y, lift = 0) {
+  const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
+  const dx = x - card.pos.x;
+  const dy = y - (card.pos.y - lift);
+  const angle = degToRads(card.pos.theta);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const localX = dx * cos + dy * sin;
+  const localY = dy * cos - dx * sin;
+  return (
+    Math.abs(localX) <= spriteWidth / 2 && Math.abs(localY) <= spriteHeight / 2
+  );
+}
+
+export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
@@ -116,7 +130,7 @@ export function drawCard(Card, faceUp = Card.faceUp) {
   }
   let sprite = SPRITE_MAP[key];
   ctx.save();
-  ctx.translate(Card.pos.x, Card.pos.y);
+  ctx.translate(Card.pos.x, Card.pos.y - lift);
   ctx.rotate(degToRads(Card.pos.theta));
   ctx.drawImage(
     sprite.spriteBoard,

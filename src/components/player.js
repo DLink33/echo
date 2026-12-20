@@ -17,6 +17,7 @@ export class Player extends Actor {
     this.name = name;
     this.points = points;
     this.hand = { cards: [], pos: pos, parent: this };
+    this.onHandLayout = null;
     this.adjacentPlayers = [player2Left, player2Right];
   }
   calculateCardPositions() {
@@ -80,6 +81,7 @@ export class Player extends Actor {
         }
       }
     }
+    this.onHandLayout?.(this.hand.cards);
   }
   sortHandByValue(adjust = true, reverse = false) {
     arraySort(this.hand.cards, 'value', reverse);

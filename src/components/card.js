@@ -27,7 +27,7 @@ export class Card extends Actor {
   toString() {
     return `${this.color} ${this.symbol}`;
   }
-  draw(faceUp = this.faceUp) {
-    drawCard(this, faceUp);
+  draw(faceUp = this.faceUp, lift = 0) {
+    drawCard(this, faceUp, lift);
   }
 }

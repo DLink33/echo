@@ -1,8 +1,15 @@
-import { clearCanvas, getCanvasCtx, drawBg } from '../display.js';
+import {
+  cardContainsPoint,
+  clearCanvas,
+  getCanvasCtx,
+  drawBg,
+} from '../display.js';
 import { Echo } from './echo.js';
-import { randInt } from '../utils.js';
+import { interpolationFuncs, randInt } from '../utils.js';
 
 const FPS = 60;
+const HOVER_LIFT = 22;
+const HOVER_DURATION = 140;
 
 export class Game {
   constructor(
@@ -21,6 +28,7 @@ export class Game {
     this.isPaused = false;
     this.test = test;
     this.showFaces = showFaces;
+    this.hoveredCard = null;
     this.echo = new Echo({ numPlayers, handSize, test });
     this.actors = [];
     this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
@@ -58,10 +66,45 @@ export class Game {
     const ctx = getCanvasCtx();
     ctx.save();
     drawBg();
+    const userCards = this.echo.players[0].hand.cards;
+    const lift = this.getHoverLift();
     for (const currentActor of this.actors) {
-      currentActor.draw(this.showFaces);
+      const faceUp =
+        this.showFaces === false && userCards.includes(currentActor)
+          ? true
+          : this.showFaces;
+      currentActor.draw(faceUp, currentActor === this.hoveredCard ? lift : 0);
     }
     ctx.restore();
+  }
+  hoverUserCardAt(x, y) {
+    const { cards } = this.echo.players[0].hand;
+    const lift = this.getHoverLift();
+    const card = this.actors.findLast(actor => {
+      if (!cards.includes(actor) || actor.transform.dest) return false;
+
+      // Keep the resting slot active as the card lifts away from the pointer.
+      return (
+        cardContainsPoint(actor, x, y) ||
+        (actor === this.hoveredCard && cardContainsPoint(actor, x, y, lift))
+      );
+    });
+    this.setHoveredCard(card ?? null);
+  }
+  setHoveredCard(card) {
+    if (this.hoveredCard === card) return;
+
+    this.hoveredCard = card;
+    this.hoverStartTime = performance.now();
+  }
+  getHoverLift() {
+    if (!this.hoveredCard) return 0;
+
+    const progress = Math.min(
+      (performance.now() - this.hoverStartTime) / HOVER_DURATION,
+      1
+    );
+    return HOVER_LIFT * interpolationFuncs.easeOutCubic(progress);
   }
   integrate() {
     this.draw();
@@ -74,6 +117,9 @@ export class Game {
   }
   async initGame({ deckSize, dealAll, dealMethod, dealDuration }) {
     this.echo.createPlayers(this.echo.numPlayers);
+    for (const player of this.echo.players) {
+      player.onHandLayout = cards => this.reorderHandActors(cards);
+    }
     const cards = this.echo.deck.drawPile.cards;
     if (!this.test) {
       this.echo.deck.shuffleCards(cards);
@@ -100,7 +146,6 @@ export class Game {
     } else {
       await this.echo.roundRobinDeal(handSizes, dealDuration);
     }
-    this.echo.players[0].sortHandByColor(false);
     // Move top card from draw pile to discard pile
     // Determine who goes first
   }
@@ -130,5 +175,23 @@ export class Game {
 
     this.actors.splice(index, 1);
     this.actors.push(card);
+  }
+  reorderHandActors(cards) {
+    if (cards.includes(this.hoveredCard)) {
+      this.setHoveredCard(null);
+    }
+
+    const registeredActors = new Set(this.actors);
+    const orderedHand = cards.filter(card => registeredActors.has(card));
+    const handActors = new Set(orderedHand);
+    let nextCard = 0;
+
+    // Reuse the hand's draw slots so other actors keep their layers.
+    for (const [index, actor] of this.actors.entries()) {
+      if (handActors.has(actor)) {
+        this.actors[index] = orderedHand[nextCard];
+        nextCard += 1;
+      }
+    }
   }
 }
