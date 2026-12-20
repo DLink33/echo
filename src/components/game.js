@@ -1,6 +1,6 @@
 import { clearCanvas, getCanvasCtx, drawBg } from '../display.js';
 import { Echo } from './echo.js';
-import { randInt, arraySort, delay } from '../utils.js';
+import { randInt, delay } from '../utils.js';
 
 const FPS = 60;
 
@@ -11,6 +11,7 @@ export class Game {
     this.test = test;
     this.echo = new Echo({ numPlayers: 4, handSize: 3, test: this.test }); //create a new game of Echo
     this.actors = [];
+    this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
     this.initGame(this.test);
     if (this.test) {
       this.flipAllCards();
@@ -28,7 +29,6 @@ export class Game {
     for (const currentActor of this.actors) {
       currentActor.update();
     }
-    this.sortActors();
   }
   draw() {
     clearCanvas();
@@ -86,5 +86,14 @@ export class Game {
         card.flip();
       }
     }
+  }
+  bringActorToFront(card) {
+    const index = this.actors.indexOf(card);
+    if (index === -1) {
+      return;
+    }
+
+    this.actors.splice(index, 1);
+    this.actors.push(card);
   }
 }

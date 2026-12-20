@@ -10,6 +10,7 @@ export class Deck extends Actor {
     super({ pos, vel });
     this.drawPile = { cards: [], pos: pos, parent: this };
     this.discardPile = { cards: [], pos: pos, parent: this };
+    this.onCardTransferred = null;
     this.createDeck();
   }
   createDeck() {
@@ -138,6 +139,7 @@ export class Deck extends Actor {
     for (let i = 0; i < numCards; i++) {
       let card = src.cards.pop();
       dest.cards.push(card);
+      this.onCardTransferred?.(card);
       await card.moveTo(dest.pos, ms, 'easeOutCubic');
       //console.log(`The ${card} card was moved to ${dest.parent.name}'s hand`); //DEBUG
     }
