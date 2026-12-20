@@ -14,44 +14,57 @@ const HOVER_DURATION = 140;
 export class Game {
   constructor(
     test = false,
-    {
-      numPlayers = 4,
-      handSize = 3,
-      deckSize,
-      dealAll = false,
-      dealMethod,
-      dealDuration,
-      showFaces,
-    } = {}
+    { numPlayers = 4, handSize = 3, deckSize, showFaces } = {}
   ) {
     this.isRunning = false;
     this.isPaused = false;
     this.test = test;
     this.showFaces = showFaces;
     this.hoveredCard = null;
+    this.handleKeyDown = this.handleKeyDown.bind(this);
     this.echo = new Echo({ numPlayers, handSize, test });
     this.actors = [];
     this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
-    this.dealFinished = this.initGame({
-      deckSize,
-      dealAll,
-      dealMethod,
-      dealDuration,
-    });
-    if (this.test) {
-      this.flipAllCards();
-    }
+    this.prepareDeck(deckSize);
   }
 
   run() {
     if (this.isRunning) return;
 
     this.isRunning = true;
+    document.addEventListener('keydown', this.handleKeyDown);
     this.loop();
   }
   stop() {
+    document.removeEventListener('keydown', this.handleKeyDown);
     clearInterval(this.intervalId);
     this.isRunning = false;
+  }
+  async handleKeyDown(event) {
+    if (
+      event.key.toLowerCase() !== 's' ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.target?.isContentEditable ||
+      event.target?.closest?.('input, select, textarea')
+    ) {
+      return;
+    }
+
+    const deal = this.dealFinished;
+    try {
+      await deal;
+    } catch {
+      return;
+    }
+
+    if (this.isRunning && this.dealFinished === deal) {
+      this.echo.players[0].toggleHandSort();
+    }
   }
   update() {
     if (this.isPaused) {
@@ -115,7 +128,7 @@ export class Game {
       this.integrate();
     }, 1000 / FPS);
   }
-  async initGame({ deckSize, dealAll, dealMethod, dealDuration }) {
+  prepareDeck(deckSize) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
       player.onHandLayout = cards => this.reorderHandActors(cards);
@@ -127,14 +140,58 @@ export class Game {
     if (deckSize !== undefined) {
       cards.splice(0, Math.max(0, cards.length - deckSize));
     }
-    this.echo.deck.adjustCardPositions();
-    this.initActors();
+    this.startingCards = [...cards];
+    this.resetDeck();
+  }
 
-    let handSizes;
+  resetDeck() {
+    this.dealController?.abort();
+    this.dealController = null;
+    this.dealFinished = null;
+    this.setHoveredCard(null);
+
+    const { deck, players } = this.echo;
+    for (const player of players) {
+      player.hand.cards.length = 0;
+    }
+    deck.resetDeck(this.startingCards);
+    for (const card of this.startingCards) {
+      card.transform.resetMove();
+      card.setPosition(deck.drawPile.pos);
+      card.setVelocity(deck.vel);
+      card.faceUp = this.test;
+    }
+    this.actors = [...this.startingCards];
+    deck.adjustCardPositions();
+  }
+
+  deal(options = {}) {
+    if (this.dealFinished) return this.dealFinished;
+
+    this.dealController = new AbortController();
+    const { signal } = this.dealController;
+    this.dealFinished = this.dealCards(options, signal).catch(error => {
+      if (!signal.aborted) throw error;
+    });
+    return this.dealFinished;
+  }
+
+  async dealCards(
+    {
+      handSize = this.echo.handSize,
+      dealAll = false,
+      dealMethod,
+      dealDuration,
+    },
+    signal
+  ) {
+    const { numPlayers, players, deck } = this.echo;
+    let handSizes = players.map(() => handSize);
     if (dealAll) {
-      const cardsPerPlayer = Math.floor(cards.length / this.echo.numPlayers);
-      const extraCards = cards.length % this.echo.numPlayers;
-      handSizes = this.echo.players.map(
+      const cardCount = deck.drawPile.cards.length;
+      const cardsPerPlayer = Math.floor(cardCount / numPlayers);
+      const extraCards = cardCount % numPlayers;
+      handSizes = players.map(
         (_, index) => cardsPerPlayer + Number(index < extraCards)
       );
     }
@@ -142,30 +199,12 @@ export class Game {
     const method =
       dealMethod ?? (randInt(0, 1) === 0 ? 'round-robin' : 'batch');
     if (method === 'batch') {
-      await this.echo.batchDeal(handSizes, dealDuration);
+      await this.echo.batchDeal(handSizes, dealDuration, signal);
     } else {
-      await this.echo.roundRobinDeal(handSizes, dealDuration);
+      await this.echo.roundRobinDeal(handSizes, dealDuration, signal);
     }
     // Move top card from draw pile to discard pile
     // Determine who goes first
-  }
-  initActors() {
-    for (const card of this.echo.deck.drawPile.cards) {
-      this.actors.push(card);
-    }
-  }
-  flipAllCards() {
-    for (const card of this.echo.deck.drawPile.cards) {
-      card.flip();
-    }
-    for (const card of this.echo.deck.discardPile.cards) {
-      card.flip();
-    }
-    for (const player of this.echo.players) {
-      for (const card of player.hand.cards) {
-        card.flip();
-      }
-    }
   }
   bringActorToFront(card) {
     const index = this.actors.indexOf(card);

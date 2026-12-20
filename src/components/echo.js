@@ -108,24 +108,26 @@ export class Echo {
   }
   async batchDeal(
     handSizes = this.players.map(() => this.handSize),
-    duration = 150
+    duration = 150,
+    signal
   ) {
     for (const [index, player] of this.players.entries()) {
       const cardCount = handSizes[index];
       if (cardCount > 0) {
-        await this.deck.drawCards(player.hand, cardCount, duration);
+        await this.deck.drawCards(player.hand, cardCount, duration, signal);
       }
     }
   }
   async roundRobinDeal(
     handSizes = this.players.map(() => this.handSize),
-    duration = 165
+    duration = 165,
+    signal
   ) {
     const rounds = Math.max(...handSizes);
     for (let round = 0; round < rounds; round++) {
       for (const [index, player] of this.players.entries()) {
         if (round < handSizes[index]) {
-          await this.deck.drawCards(player.hand, 1, duration);
+          await this.deck.drawCards(player.hand, 1, duration, signal);
         }
       }
     }

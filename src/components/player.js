@@ -1,6 +1,12 @@
 import { Actor } from './actor.js';
 import { arraySort } from '../utils.js';
 
+const COLOR_ORDER = ['red', 'blue', 'yellow', 'green', 'all'];
+
+function compareColors(a, b) {
+  return COLOR_ORDER.indexOf(a.color) - COLOR_ORDER.indexOf(b.color);
+}
+
 export class Player extends Actor {
   constructor(params = {}) {
     const {
@@ -17,6 +23,7 @@ export class Player extends Actor {
     this.name = name;
     this.points = points;
     this.hand = { cards: [], pos: pos, parent: this };
+    this.sortByValue = false;
     this.onHandLayout = null;
     this.adjacentPlayers = [player2Left, player2Right];
   }
@@ -65,9 +72,13 @@ export class Player extends Actor {
     }
     return cardPositions;
   }
-  async adjustCardPositions() {
-    if (this.isUser) {
-      this.sortHandByColor(false);
+  async adjustCardPositions(sort = this.isUser) {
+    if (sort) {
+      if (this.sortByValue) {
+        this.sortHandByValue(false);
+      } else {
+        this.sortHandByColor(false);
+      }
     }
     let cardPositions = this.calculateCardPositions();
     for (const card of this.hand.cards) {
@@ -83,31 +94,32 @@ export class Player extends Actor {
     }
     this.onHandLayout?.(this.hand.cards);
   }
+  toggleHandSort() {
+    this.sortByValue = !this.sortByValue;
+    this.adjustCardPositions(true);
+  }
   sortHandByValue(adjust = true, reverse = false) {
-    arraySort(this.hand.cards, 'value', reverse);
+    this.hand.cards.sort(
+      (a, b) =>
+        (reverse ? b.value - a.value : a.value - b.value) || compareColors(a, b)
+    );
     if (adjust) {
-      this.adjustCardPositions();
+      this.adjustCardPositions(false);
     }
   }
   sortHandByColor(adjust = true, reverse = false) {
-    const colorOrder = ['red', 'blue', 'yellow', 'green', 'all'];
-    this.hand.cards.sort((a, b) => {
-      const aColorIndex = colorOrder.indexOf(a.color);
-      const bColorIndex = colorOrder.indexOf(b.color);
-      if (aColorIndex === bColorIndex) {
-        return reverse ? b.value - a.value : a.value - b.value;
-      } else {
-        return reverse ? bColorIndex - aColorIndex : aColorIndex - bColorIndex;
-      }
-    });
+    const direction = reverse ? -1 : 1;
+    this.hand.cards.sort(
+      (a, b) => direction * (compareColors(a, b) || a.value - b.value)
+    );
     if (adjust) {
-      this.adjustCardPositions();
+      this.adjustCardPositions(false);
     }
   }
   sortHandByType(adjust = true, reverse = false) {
     arraySort(this.hand.cards, 'type', reverse);
     if (adjust) {
-      this.adjustCardPositions();
+      this.adjustCardPositions(false);
     }
   }
   toString() {

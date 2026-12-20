@@ -127,11 +127,13 @@ export class Deck extends Actor {
       ];
     }
   }
-  resetDeck() {
-    this.drawPile.cards = [];
-    this.createDeck();
+  resetDeck(cards) {
+    this.discardPile.cards.length = 0;
+    this.drawPile.cards = cards ? [...cards] : [];
+    if (!cards) this.createDeck();
   }
-  async transferCards(src, dest, numCards, ms) {
+  async transferCards(src, dest, numCards, ms, signal) {
+    signal?.throwIfAborted();
     if (src.length < numCards) {
       console.log('Not enough cards in source to transfer to destination.');
       return;
@@ -141,18 +143,20 @@ export class Deck extends Actor {
       dest.cards.push(card);
       this.onCardTransferred?.(card);
       await card.moveTo(dest.pos, ms, 'easeOutCubic');
+      signal?.throwIfAborted();
       //console.log(`The ${card} card was moved to ${dest.parent.name}'s hand`); //DEBUG
     }
     await src.parent.adjustCardPositions();
+    signal?.throwIfAborted();
     await dest.parent.adjustCardPositions();
     return;
   }
-  async drawCards(hand, numCards = 1, ms) {
+  async drawCards(hand, numCards = 1, ms, signal) {
     let totalDrawableCards =
       this.discardPile.cards.length + this.drawPile.cards.length;
     if (totalDrawableCards >= numCards) {
       if (this.drawPile.cards.length >= numCards) {
-        await this.transferCards(this.drawPile, hand, numCards, ms);
+        await this.transferCards(this.drawPile, hand, numCards, ms, signal);
         return;
       } else {
         let numRemainingCards = numCards - this.drawPile.cards.length;
@@ -160,16 +164,25 @@ export class Deck extends Actor {
           this.drawPile,
           hand,
           this.drawPile.cards.length,
-          ms
+          ms,
+          signal
         );
         await this.transferCards(
           this.discardPile,
           this.drawPile,
           this.discardPile.cards.length,
-          ms
+          ms,
+          signal
         );
+        signal?.throwIfAborted();
         this.shuffleCards(this.drawPile);
-        await this.transferCards(this.drawPile, hand, numRemainingCards, ms);
+        await this.transferCards(
+          this.drawPile,
+          hand,
+          numRemainingCards,
+          ms,
+          signal
+        );
         return;
       }
     } else {
@@ -177,14 +190,17 @@ export class Deck extends Actor {
         this.drawPile,
         hand,
         this.drawPile.cards.length,
-        ms
+        ms,
+        signal
       );
+      signal?.throwIfAborted();
       this.shuffleCards(this.discardPile);
       await this.transferCards(
         this.discardPile,
         hand,
         this.discardPile.cards.length,
-        ms
+        ms,
+        signal
       );
       return;
     }

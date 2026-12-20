@@ -12,6 +12,7 @@
         id="display"
         width="500"
         height="500"
+        tabindex="0"
         aria-label="Echo card table"
       ></canvas>
       <section class="controls">
@@ -77,9 +78,13 @@
             >
               Deal full deck
             </button>
+            <button type="button" id="reset-deck" class="reset-deck" disabled>
+              Reset deck
+            </button>
           </div>
         </form>
         <p id="deal-status" role="status">Loading card art…</p>
+        <p class="hand-sort-hint"><kbd>S</kbd> Switch hand sort</p>
       </section>
     </main>
     <script type="module" src="src/deal-tester.js"></script>

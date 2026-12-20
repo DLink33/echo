@@ -104,6 +104,10 @@ button.primary {
   color: #102820;
 }
 
+button.reset-deck {
+  flex-basis: 100%;
+}
+
 button:disabled {
   opacity: 0.6;
   cursor: wait;
@@ -114,7 +118,8 @@ button:disabled {
   outline-offset: 2px;
 }
 
-#deal-status {
+#deal-status,
+.hand-sort-hint {
   margin: 12px 0 0;
   color: #c0cbda;
   font-size: 0.875rem;

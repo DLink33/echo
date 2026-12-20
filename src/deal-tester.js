@@ -10,7 +10,8 @@ const handSize = document.querySelector('#hand-size');
 const dealOrder = document.querySelector('#deal-order');
 const showFaces = document.querySelector('#show-faces');
 const status = document.querySelector('#deal-status');
-const dealButtons = form.querySelectorAll('button');
+const dealButtons = form.querySelectorAll('button[type="submit"]');
+const resetButton = document.querySelector('#reset-deck');
 let game;
 
 deckType.addEventListener('change', () => {
@@ -39,6 +40,57 @@ form.addEventListener('submit', event => {
   if (!dealButtons[0].disabled) deal(event.submitter?.value === 'full');
 });
 
+document.addEventListener('keydown', event => {
+  if (
+    event.key === 'Enter' &&
+    !event.repeat &&
+    !event.isComposing &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.target?.closest?.('#deal-form') &&
+    !dealButtons[0].disabled
+  ) {
+    form.requestSubmit(dealButtons[0]);
+  }
+});
+
+resetButton.addEventListener('click', () => {
+  game.resetDeck();
+  showReadyDeck();
+  if (document.activeElement === resetButton) {
+    canvas.focus({ preventScroll: true });
+  }
+});
+
+function prepareTable() {
+  const test = deckType.value === 'test';
+  const numPlayers = Number(playerCount.value);
+  const cardCount = deckSize.valueAsNumber;
+  if (
+    game?.test === test &&
+    game.echo.numPlayers === numPlayers &&
+    game.startingCards.length === cardCount
+  ) {
+    return game;
+  }
+
+  game?.stop();
+  game = new Game(test, {
+    numPlayers,
+    deckSize: cardCount,
+    showFaces: showFaces.checked,
+  });
+  window.game = game;
+  game.run();
+  return game;
+}
+
+function showReadyDeck() {
+  status.textContent = `${game.startingCards.length} cards ready to deal.`;
+  for (const button of dealButtons) button.disabled = false;
+}
+
 async function deal(dealAll) {
   if (!deckSize.reportValidity()) return;
 
@@ -55,35 +107,39 @@ async function deal(dealAll) {
   for (const button of dealButtons) button.disabled = true;
   status.textContent = `Dealing ${total} cards to ${numPlayers} ${numPlayers === 1 ? 'player' : 'players'}…`;
 
-  try {
-    game?.stop();
-    game = new Game(deckType.value === 'test', {
-      numPlayers,
-      handSize: cardsPerPlayer,
-      deckSize: cardCount,
-      dealAll,
-      dealMethod: dealOrder.value,
-      dealDuration: 80,
-      showFaces: showFaces.checked,
-    });
-    window.game = game;
-    game.run();
-    await game.dealFinished;
+  const table = prepareTable();
+  if (table.dealFinished) table.resetDeck();
+  const pendingDeal = table.deal({
+    handSize: cardsPerPlayer,
+    dealAll,
+    dealMethod: dealOrder.value,
+    dealDuration: 80,
+  });
 
-    const hands = game.echo.players.map(player => player.hand.cards.length);
-    const remaining = game.echo.deck.drawPile.cards.length;
+  try {
+    await pendingDeal;
+    if (game !== table || table.dealFinished !== pendingDeal) return;
+
+    const hands = table.echo.players.map(player => player.hand.cards.length);
+    const remaining = table.echo.deck.drawPile.cards.length;
     status.textContent = `Hand sizes ${hands.join(' / ')} · ${remaining} in draw pile`;
   } catch (error) {
     console.error(error);
-    status.textContent = 'The deal could not finish.';
+    if (game === table && table.dealFinished === pendingDeal) {
+      status.textContent = 'The deal could not finish.';
+    }
   } finally {
-    for (const button of dealButtons) button.disabled = false;
+    if (game === table && table.dealFinished === pendingDeal) {
+      for (const button of dealButtons) button.disabled = false;
+    }
   }
 }
 
 try {
   await loadGameArt();
-  await deal(true);
+  prepareTable();
+  showReadyDeck();
+  resetButton.disabled = false;
 } catch (error) {
   console.error(error);
   status.textContent = 'The card art could not load.';
