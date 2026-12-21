@@ -11,6 +11,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 In the game, press **Enter** to deal. In the tester, use **Deal hands** or **Deal full deck** to start a deal. Press **R** on either page or use **Reset deck** in the tester to restore the starting pile and empty the hands.
 
+On a standard deal, Player 1 usually starts. An opening Skip skips that player, Reverse starts with the dealer in the opposite direction, and Draw Two makes Player 1 draw two and lose their turn. For an opening Wild, Player 1 chooses the starting color. An opening Wild Draw Four is shuffled back into the draw pile and replaced.
+
 Press **S** on either page to switch your hand between color-first and number-first sorting.
 
 In the tester, use **Shuffle deck** before dealing. The cards wash around the draw pile and return to their shuffled slots. The next deal uses that order.

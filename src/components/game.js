@@ -424,12 +424,66 @@ export class Game {
     }
     signal.throwIfAborted();
 
-    const openingCard = deck.drawPile.cards.at(-1);
+    let firstSeat = players.findIndex(player => player.hand.cards.length > 0);
+    const openingCard = this.selectOpeningCard();
     if (openingCard) {
       await deck.discardCard(deck.drawPile, openingCard, PLAY_DURATION, signal);
     }
     signal.throwIfAborted();
-    this.advanceTurn(signal);
+
+    if (firstSeat !== -1 && openingCard) {
+      const firstPlayer = players[firstSeat];
+      switch (openingCard.type) {
+        case 'skip':
+          firstSeat = this.echo.nextSeat(firstSeat);
+          break;
+        case 'reverse':
+          // The dealer is the occupied seat just before the usual first player.
+          this.echo.direction = !this.echo.direction;
+          firstSeat = this.echo.nextSeat(firstSeat);
+          break;
+        case 'draw2':
+          await deck.drawCards(
+            firstPlayer.hand,
+            DRAW_PENALTIES.draw2,
+            DRAW_DURATION,
+            signal
+          );
+          signal.throwIfAborted();
+          firstSeat = this.echo.nextSeat(firstSeat);
+          break;
+        case 'wild': {
+          const color =
+            firstPlayer.isUser && this.isRunning
+              ? await chooseWildColor(signal, { required: true })
+              : preferredWildColor(firstPlayer.hand.cards);
+          signal.throwIfAborted();
+          this.wildColor = color;
+          break;
+        }
+      }
+    }
+
+    this.advanceTurn(signal, firstSeat === -1 ? null : firstSeat);
+  }
+  selectOpeningCard() {
+    const { deck } = this.echo;
+    const { cards } = deck.drawPile;
+    if (cards.at(-1)?.type !== 'wild4') return cards.at(-1);
+
+    // A shortened debugger deck may have no eligible opener.
+    if (cards.every(card => card.type === 'wild4')) return undefined;
+
+    deck.shuffleCards(cards);
+    const replacement = cards.findLastIndex(card => card.type !== 'wild4');
+    const top = cards.length - 1;
+    [cards[replacement], cards[top]] = [cards[top], cards[replacement]];
+    this.reorderCardActors(cards);
+    this.setShuffleCardPositions(
+      cards,
+      cards.map((_, index) => deck.drawPileCardPosition(index))
+    );
+    return cards[top];
   }
   canPlayCard(player, card) {
     if (
@@ -590,13 +644,8 @@ export class Game {
     return true;
   }
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
-    const { players, currentPlayer } = this.echo;
-    const seat =
-      currentPlayer === null
-        ? players.findIndex(player => player.hand.cards.length > 0)
-        : nextSeat;
     this.hasDrawnThisTurn = false;
-    this.echo.currentPlayer = seat === -1 ? null : seat;
+    this.echo.currentPlayer = nextSeat;
     this.startTurn(signal);
   }
   startTurn(signal) {

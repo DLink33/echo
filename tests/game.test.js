@@ -26,7 +26,14 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
 
   const game = new Game();
   const { deck, players } = game.echo;
-  const opener = deck.drawPile.cards.at(-29);
+  const { cards } = deck.drawPile;
+  const openingIndex = cards.length - 29;
+  const numberIndex = cards.findIndex(card => card.type === 'number');
+  [cards[openingIndex], cards[numberIndex]] = [
+    cards[numberIndex],
+    cards[openingIndex],
+  ];
+  const opener = cards[openingIndex];
   const deal = game.deal({ dealMethod: 'round-robin', dealDuration: 20 });
 
   await vi.advanceTimersByTimeAsync(560);
@@ -44,6 +51,181 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
   expect(game.activePlayer).toBe(players[0]);
   expect(game.echo.nextPlayer).toBe(1);
 });
+
+test.each([
+  ['skip', 'X', false, 1, 2],
+  ['reverse', '<->', false, 3, 2],
+  ['skip', 'X', true, 3, 2],
+  ['reverse', '<->', true, 1, 2],
+])(
+  'an opening %s (%s) with clockwise=%s determines the first seat',
+  async (type, symbol, clockwise, firstSeat, nextSeat) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(false, { handSize: 1 });
+    game.setOpponentAutoPlay(false);
+    setDrawOrder(
+      game,
+      ['red', '1'],
+      ['blue', '2'],
+      ['green', '3'],
+      ['yellow', '4'],
+      ['red', symbol, type]
+    );
+    game.echo.direction = clockwise;
+
+    const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    await deal;
+
+    expect(game.echo.deck.discardPile.cards.at(-1).type).toBe(type);
+    expect(game.activePlayer).toBe(game.echo.players[firstSeat]);
+    expect(game.echo.nextPlayer).toBe(nextSeat);
+    expect(game.echo.direction).toBe(
+      type === 'reverse' ? !clockwise : clockwise
+    );
+  }
+);
+
+test('an opening Draw Two finishes the penalty before the next player starts', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('document', {
+    getElementById: () => ({ width: 500, height: 500 }),
+  });
+  const game = new Game(false, { handSize: 1 });
+  game.setOpponentAutoPlay(false);
+  setDrawOrder(
+    game,
+    ['red', '1'],
+    ['blue', '2'],
+    ['green', '3'],
+    ['yellow', '4'],
+    ['red', '+2', 'draw2'],
+    ['blue', '5'],
+    ['blue', '6']
+  );
+  const { players, deck } = game.echo;
+  const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+  await vi.advanceTimersByTimeAsync(380);
+  expect(game.activePlayer).toBeNull();
+  expect(deck.discardPile.cards.at(-1).type).toBe('draw2');
+
+  await vi.runAllTimersAsync();
+  await deal;
+  expect(players[0].hand.cards.map(card => card.symbol).sort()).toEqual([
+    '1',
+    '5',
+    '6',
+  ]);
+  expect(game.activePlayer).toBe(players[1]);
+  expect(deck.drawPile.cards).toHaveLength(0);
+  expect(game.pendingDraw).toBe(0);
+});
+
+test.each(['choose a color', 'reset the table'])(
+  'an opening Wild waits for the first player to %s',
+  async action => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(false, { numPlayers: 2, handSize: 2 });
+    game.setOpponentAutoPlay(false);
+    game.isRunning = true;
+    setDrawOrder(
+      game,
+      ['red', '1'],
+      ['blue', '2'],
+      ['green', '3'],
+      ['green', '4'],
+      ['all', '~', 'wild']
+    );
+    let choose;
+    const picker = vi
+      .spyOn(wildColorPicker, 'chooseWildColor')
+      .mockImplementation(
+        signal =>
+          new Promise(resolve => {
+            choose = resolve;
+            signal.addEventListener('abort', () => resolve('blue'), {
+              once: true,
+            });
+          })
+      );
+    const [user] = game.echo.players;
+
+    const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    expect(picker).toHaveBeenCalledWith(expect.any(AbortSignal), {
+      required: true,
+    });
+    expect(game.activePlayer).toBeNull();
+    expect(game.echo.deck.discardPile.cards.at(-1).type).toBe('wild');
+    expect(game.canDraw(user)).toBe(false);
+
+    if (action === 'reset the table') {
+      game.resetDeck();
+      await deal;
+      expect(game.wildColor).toBeNull();
+      expect(game.activePlayer).toBeNull();
+      expect(game.echo.deck.discardPile.cards).toHaveLength(0);
+    } else {
+      choose('blue');
+      await deal;
+      expect(game.wildColor).toBe('blue');
+      expect(game.activePlayer).toBe(user);
+      const [red, blue] = user.hand.cards;
+      expect(game.canPlayCard(user, red)).toBe(false);
+      expect(game.canPlayCard(user, blue)).toBe(true);
+    }
+  }
+);
+
+test.each(['eligible replacement', 'only Wild Draw Fours', 'full-deck deal'])(
+  'handles the opening discard with %s',
+  async scenario => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(false, { numPlayers: 2, handSize: 1 });
+    game.setOpponentAutoPlay(false);
+    setDrawOrder(
+      game,
+      ['red', '1'],
+      ['blue', '2'],
+      ['all', '+4', 'wild4'],
+      ['all', '+4', 'wild4'],
+      ...(scenario === 'eligible replacement' ? [['green', '3']] : [])
+    );
+    const { deck, players } = game.echo;
+    // Simulate a shuffle that still leaves a Wild Draw Four on top.
+    const shuffle = vi.spyOn(deck, 'shuffleCards').mockImplementation(() => {});
+    const dealAll = scenario === 'full-deck deal';
+    const deal = game.deal({ dealAll, dealMethod: 'batch', dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    await deal;
+
+    expect(game.activePlayer).toBe(players[0]);
+    expect(game.pendingDraw).toBe(0);
+    expect(players.map(player => player.hand.cards.length)).toEqual(
+      dealAll ? [2, 2] : [1, 1]
+    );
+    if (scenario === 'eligible replacement') {
+      expect(shuffle).toHaveBeenCalledOnce();
+      expect(deck.discardPile.cards.map(String)).toEqual(['green 3']);
+      expect(deck.drawPile.cards.map(card => card.type)).toEqual([
+        'wild4',
+        'wild4',
+      ]);
+    } else {
+      expect(deck.discardPile.cards).toHaveLength(0);
+      expect(deck.drawPile.cards).toHaveLength(dealAll ? 0 : 2);
+    }
+  }
+);
 
 test.each(['batch', 'round-robin'])(
   'draws arrivals in front and layers the sorted hand by slot after a %s deal',
