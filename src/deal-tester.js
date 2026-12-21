@@ -152,11 +152,13 @@ function refreshDebugState() {
     'draw-pile-count': deck.drawPile.cards.length,
     'discard-pile-count': deck.discardPile.cards.length,
     'top-discard':
-      topDiscard?.color === 'all'
-        ? topDiscard.type === 'wild4'
-          ? 'Wild +4'
-          : 'Wild'
-        : topDiscard?.toString(),
+      topDiscard?.type === 'wild4'
+        ? 'Wild +4'
+        : topDiscard?.type === 'wild'
+          ? 'Wild'
+          : topDiscard?.color === 'all'
+            ? topDiscard.symbol
+            : topDiscard?.toString(),
     'wild-color': game.wildColor,
     'draw-penalty': game.pendingDraw || null,
     'cards-in-hand': players

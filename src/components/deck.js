@@ -1,5 +1,6 @@
 import { Actor } from './actor.js';
 import { Card } from './card.js';
+import { EXPANSION_CARD_NAMES } from './expansion-cards.js';
 
 export const COLORS = ['red', 'yellow', 'blue', 'green'];
 const DRAW_STACK_LAYERS = 5;
@@ -119,6 +120,27 @@ export class Deck extends Actor {
         })
       );
     }
+
+    const additions = [
+      ...COLORS.map(color => ({ type: 'bomb', color, value: 15 })),
+      ...Array.from({ length: 3 }, () => ({ type: 'sequence', value: 16 })),
+      ...Array.from({ length: 2 }, () => ({ type: 'battle', value: 17 })),
+      ...Array.from({ length: 2 }, () => ({ type: 'refresh', value: 18 })),
+      { type: 'draw7', value: 19 },
+    ];
+    for (const { type, color = 'all', value } of additions) {
+      this.drawPile.cards.push(
+        new Card({
+          type,
+          color,
+          value,
+          symbol: EXPANSION_CARD_NAMES[type],
+          pos: this.pos,
+          vel: this.vel,
+          id: ++id,
+        })
+      );
+    }
   }
   shuffleCards(cards) {
     for (let i = cards.length - 1; i > 0; i--) {
@@ -191,6 +213,32 @@ export class Deck extends Actor {
       );
     }
     return count;
+  }
+  async refreshHand(hand, ms, signal) {
+    signal?.throwIfAborted();
+    const returned = hand.cards.splice(0);
+    if (!returned.length) return 0;
+
+    const { cards } = this.drawPile;
+    cards.unshift(...returned);
+    await Promise.all(
+      returned.map((card, index) => {
+        card.faceUp = false;
+        this.onCardTransferred?.(card);
+        return card.moveTo(
+          this.drawPileCardPosition(index),
+          ms,
+          'easeOutCubic'
+        );
+      })
+    );
+    signal?.throwIfAborted();
+    for (const [index, card] of cards.entries()) {
+      this.onCardTransferred?.(card);
+      card.setPosition(this.drawPileCardPosition(index));
+      card.transform.resetMove();
+    }
+    return this.drawCards(hand, returned.length, ms, signal);
   }
   async refillDrawPile(signal) {
     const discards = this.discardPile.cards;

@@ -86,3 +86,32 @@
 .wild-color-cancel:hover {
   background: #273547;
 }
+
+.companion-picker {
+  width: min(30rem, calc(100% - 2rem));
+}
+
+.companion-choices,
+.companion-picker form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.companion-picker button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #56657a;
+  border-radius: 6px;
+  background: #131a24;
+  color: inherit;
+  font: inherit;
+}
+
+.companion-picker button:not(:disabled):hover {
+  background: #273547;
+}
+
+.companion-picker button:disabled {
+  opacity: 0.45;
+}

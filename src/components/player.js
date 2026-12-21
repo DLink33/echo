@@ -30,8 +30,8 @@ export class Player extends Actor {
   get hasTurn() {
     return this.game?.activePlayer === this;
   }
-  async playCard(card, color) {
-    return this.game?.playCard(this, card, color) ?? false;
+  async playCard(card, color, companions) {
+    return this.game?.playCard(this, card, color, companions) ?? false;
   }
   calculateCardPositions() {
     let handPos = this.hand.parent.getPosition();

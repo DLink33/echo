@@ -274,7 +274,7 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
-    if (SPECIAL_CARD_NAMES.includes(Card.type)) {
+    if (Card.color === 'all' || SPECIAL_CARD_NAMES.includes(Card.type)) {
       key = `${Card.type}`;
     } else {
       key = `${Card.color}${Card.symbol}`;
@@ -287,6 +287,28 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
   ctx.save();
   ctx.translate(Card.pos.x, Card.pos.y - lift);
   ctx.rotate(degToRads(Card.pos.theta));
+  if (!sprite) {
+    const { spriteWidth: width, spriteHeight: height } = SPRITE_MAP.back2;
+    const swatch = WILD_COLOR_SWATCHES[Card.color];
+    ctx.beginPath();
+    ctx.roundRect(-width / 2 + 1, -height / 2 + 1, width - 2, height - 2, 6);
+    ctx.fillStyle = swatch ?? '#202c3b';
+    ctx.fill();
+    ctx.strokeStyle = '#eef2f7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = swatch ? '#111827' : '#eef2f7';
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lines =
+      Card.type === 'bomb' ? ['Bomb', Card.color] : Card.symbol.split(' ');
+    for (const [index, line] of lines.entries()) {
+      ctx.fillText(line, 0, (index - (lines.length - 1) / 2) * 15, width - 8);
+    }
+    ctx.restore();
+    return;
+  }
   ctx.drawImage(
     sprite.spriteBoard,
     sprite.x,

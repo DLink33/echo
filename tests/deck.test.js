@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
-import { Deck } from '../src/components/deck.js';
+import { COLORS, Deck } from '../src/components/deck.js';
 import { Player } from '../src/components/player.js';
 
 let deck;
@@ -17,16 +17,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('starts with 100 colored cards, four wild draws and unique IDs', () => {
+test('keeps the original cards alongside colored Bombs and unique IDs', () => {
   const cards = deck.drawPile.cards;
-  expect(cards.filter(card => card.color !== 'all')).toHaveLength(100);
+  expect(cards.filter(card => card.color !== 'all')).toHaveLength(104);
+  expect(cards.filter(card => card.type === 'number')).toHaveLength(76);
   expect(cards.filter(card => card.type === 'wild4')).toHaveLength(4);
+  expect(cards.filter(card => card.type === 'wild')).toHaveLength(4);
   expect(new Set(cards.map(card => card.id)).size).toBe(cards.length);
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 108 cards', () => {
-  expect(deck.drawPile.cards).toHaveLength(108);
+test('a complete deck contains 120 cards with the agreed Echo card counts', () => {
+  const cards = deck.drawPile.cards;
+  expect(cards).toHaveLength(120);
+  expect(
+    cards.filter(card => card.type === 'bomb').map(card => card.color)
+  ).toEqual(COLORS);
+  expect(cards.filter(card => card.type === 'sequence')).toHaveLength(3);
+  expect(cards.filter(card => card.type === 'battle')).toHaveLength(2);
+  expect(cards.filter(card => card.type === 'refresh')).toHaveLength(2);
+  expect(cards.filter(card => card.type === 'draw7')).toHaveLength(1);
 });
 
 test('draws from the top of the pile in order', async () => {

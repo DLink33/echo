@@ -12,11 +12,46 @@ afterEach(() => {
 function setDrawOrder(game, ...cards) {
   game.startingCards = cards
     .map(
-      ([color, symbol, type = 'number']) => new Card({ color, symbol, type })
+      ([color, symbol, type = 'number']) =>
+        new Card({ color, symbol, type, value: Number(symbol) })
     )
     .reverse();
   game.resetDeck();
 }
+
+test('keeps Echo cards in the draw pile when they would open a round', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('document', {
+    getElementById: () => ({ width: 500, height: 500 }),
+  });
+  const game = new Game(false, { numPlayers: 2, handSize: 1 });
+  game.setOpponentAutoPlay(false);
+  setDrawOrder(
+    game,
+    ['red', '1'],
+    ['blue', '2'],
+    ['red', 'Bomb', 'bomb'],
+    ['all', 'Sequence', 'sequence'],
+    ['all', 'Wild Battle', 'battle'],
+    ['all', 'Hand Refresh', 'refresh'],
+    ['all', 'Draw to Seven', 'draw7'],
+    ['red', '3']
+  );
+
+  const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+  await vi.runAllTimersAsync();
+  await deal;
+
+  const { deck } = game.echo;
+  expect(deck.discardPile.cards.at(-1).symbol).toBe('3');
+  expect(deck.drawPile.cards.map(card => card.type).sort()).toEqual([
+    'battle',
+    'bomb',
+    'draw7',
+    'refresh',
+    'sequence',
+  ]);
+});
 
 test('deals seven cards per seat and waits for the face-up opener to land', async () => {
   vi.useFakeTimers();
@@ -38,7 +73,7 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
 
   await vi.advanceTimersByTimeAsync(560);
   expect(players.map(player => player.hand.cards.length)).toEqual([7, 7, 7, 7]);
-  expect(deck.drawPile.cards).toHaveLength(79);
+  expect(deck.drawPile.cards).toHaveLength(91);
   expect(deck.discardPile.cards).toEqual([opener]);
   expect(game.actors.at(-1)).toBe(opener);
   expect(opener.faceUp).toBe(true);
