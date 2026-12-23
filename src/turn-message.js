@@ -1,6 +1,15 @@
 export function turnMessage(game) {
   const message = currentTurnMessage(game);
-  return game.turnEffect ? `${game.turnEffect} ${message}` : message;
+  const activeEffects = [];
+  if (game.activePlayer) {
+    const top = game.echo.deck.discardPile.cards.at(-1);
+    if (top?.type === 'mimic')
+      activeEffects.push(`Mimic is ${top.color} ${game.matchSymbol}.`);
+    if (game.hotPotato)
+      activeEffects.push(`Hot Potato countdown is ${game.hotPotato}.`);
+    if (game.powerSurge) activeEffects.push('Power Surge is active.');
+  }
+  return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');
 }
 
 function currentTurnMessage(game) {

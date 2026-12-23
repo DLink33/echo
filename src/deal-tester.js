@@ -13,6 +13,9 @@ const showFaces = document.querySelector('#show-faces');
 const turnDirection = document.querySelector('#turn-direction');
 const autoOpponents = document.querySelector('#auto-opponents');
 const stepOpponent = document.querySelector('#step-opponent');
+const undoAction = document.querySelector('#undo-action');
+const playHistory = document.querySelector('#play-history');
+const playHistoryEmpty = document.querySelector('#play-history-empty');
 const status = document.querySelector('#deal-status');
 const dealButtons = form.querySelectorAll('button[type="submit"]');
 const shuffleButton = document.querySelector('#shuffle-deck');
@@ -57,6 +60,10 @@ stepOpponent.addEventListener('click', async () => {
   } finally {
     if (game === table) refreshDebugState();
   }
+});
+
+undoAction.addEventListener('click', () => {
+  if (game?.undoLastAction()) autoOpponents.checked = game.autoPlayOpponents;
 });
 
 form.addEventListener('submit', event => {
@@ -122,6 +129,7 @@ function prepareTable() {
     numPlayers,
     deckSize: cardCount,
     showFaces: showFaces.checked,
+    debug: true,
   });
   game.echo.direction = startingDirection;
   game.setOpponentAutoPlay(autoOpponents.checked);
@@ -151,14 +159,7 @@ function refreshDebugState() {
     'next-player': players[nextPlayer]?.name,
     'draw-pile-count': deck.drawPile.cards.length,
     'discard-pile-count': deck.discardPile.cards.length,
-    'top-discard':
-      topDiscard?.type === 'wild4'
-        ? 'Wild +4'
-        : topDiscard?.type === 'wild'
-          ? 'Wild'
-          : topDiscard?.color === 'all'
-            ? topDiscard.symbol
-            : topDiscard?.toString(),
+    'top-discard': topDiscard && describeCard(topDiscard),
     'wild-color': game.wildColor,
     'draw-penalty': game.pendingDraw || null,
     'cards-in-hand': players
@@ -170,6 +171,51 @@ function refreshDebugState() {
   }
   stepOpponent.disabled =
     !active || active.isUser || game.autoPlayOpponents || game.playInProgress;
+  undoAction.disabled = !game.canUndo;
+  const entries = game.debugHistory.recentActions.map(action => {
+    const entry = document.createElement('li');
+    entry.textContent = describeAction(action);
+    return entry;
+  });
+  playHistory.replaceChildren(...entries);
+  playHistory.hidden = !entries.length;
+  playHistoryEmpty.hidden = Boolean(entries.length);
+}
+
+function describeCard(card) {
+  if (card.type === 'wild4') return 'Wild +4';
+  if (card.type === 'wild') return 'Wild';
+  return card.color === 'all' ? card.symbol : card.toString();
+}
+
+function describeAction(action) {
+  const {
+    player,
+    message,
+    cards,
+    wildColor,
+    mimicRank,
+    effect,
+    penalty,
+    target,
+    won,
+    powerSurgeExpired,
+  } = action;
+  if (message) return `${player} ${message}`;
+
+  const played = cards.map(describeCard).join(' → ');
+  return [
+    `${player} played ${played}.`,
+    wildColor && `Chose ${wildColor}.`,
+    mimicRank !== null && `Mimic set the number to ${mimicRank}.`,
+    effect,
+    penalty && `${target} must draw ${penalty}.`,
+    won && 'Won the round.',
+    powerSurgeExpired &&
+      `Power Surge expired at the start of ${target}’s turn.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function setDeckControlsBusy(busy) {

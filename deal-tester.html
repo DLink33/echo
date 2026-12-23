@@ -22,7 +22,7 @@
           <label class="wide">
             Deck
             <select id="deck-type">
-              <option value="standard" data-size="122">Standard deck</option>
+              <option value="standard" data-size="136">Standard deck</option>
               <option value="test" data-size="12">Numbered test deck</option>
             </select>
           </label>
@@ -32,8 +32,8 @@
               id="deck-size"
               type="number"
               min="1"
-              max="122"
-              value="122"
+              max="136"
+              value="136"
               required
             />
           </label>
@@ -52,7 +52,7 @@
               id="hand-size"
               type="number"
               min="1"
-              max="122"
+              max="136"
               value="7"
               required
             />
@@ -127,6 +127,14 @@
           <button type="button" id="step-opponent" disabled>
             Step opponent action
           </button>
+        </section>
+        <section class="debug-state" aria-labelledby="play-history-heading">
+          <div class="history-header">
+            <h2 id="play-history-heading">Recent plays</h2>
+            <button type="button" id="undo-action" disabled>Undo last action</button>
+          </div>
+          <p id="play-history-empty">No actions yet.</p>
+          <ul id="play-history" hidden></ul>
         </section>
         <p class="hand-sort-hint"><kbd>S</kbd> Switch hand sort</p>
       </section>

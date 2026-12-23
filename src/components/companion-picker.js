@@ -2,6 +2,7 @@ import {
   EXPANSION_CARD_NAMES,
   canAddCompanion,
   hasEnoughCompanions,
+  sequenceAssignments,
 } from './expansion-cards.js';
 
 export async function chooseCompanions(card, hand, signal) {
@@ -62,9 +63,21 @@ export async function chooseCompanions(card, hand, signal) {
       button.disabled = !canAddCompanion(card, selected, next);
     }
     const playAlone = !selected.length && hasEnoughCompanions(card, selected);
+    const assignments =
+      card.type === 'sequence' && selected.length >= 2
+        ? [...sequenceAssignments(selected)]
+        : [];
     summary.textContent = playAlone
       ? 'You can also play just the Sequence card.'
-      : selected.map(label).join(' → ') || 'Choose a card to start.';
+      : selected
+          .map((next, index) => {
+            if (next.type !== 'mimic') return label(next);
+            const ranks = new Set(assignments.map(ranks => ranks[index]));
+            return ranks.size === 1
+              ? `${label(next)} as ${[...ranks][0]}`
+              : label(next);
+          })
+          .join(' → ') || 'Choose a card to start.';
     play.textContent = playAlone ? 'Play alone' : 'Play';
     undo.disabled = selected.length === 0;
     play.disabled = !hasEnoughCompanions(card, selected);

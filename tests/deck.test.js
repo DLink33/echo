@@ -19,7 +19,7 @@ afterEach(() => {
 
 test('keeps the original cards alongside the new colored cards and unique IDs', () => {
   const cards = deck.drawPile.cards;
-  expect(cards.filter(card => card.color !== 'all')).toHaveLength(108);
+  expect(cards.filter(card => card.color !== 'all')).toHaveLength(120);
   expect(cards.filter(card => card.type === 'number')).toHaveLength(76);
   expect(cards.filter(card => card.type === 'wild4')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'wild')).toHaveLength(4);
@@ -27,9 +27,9 @@ test('keeps the original cards alongside the new colored cards and unique IDs', 
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 122 cards with the agreed Echo card counts', () => {
+test('a complete deck contains 136 cards with the agreed Echo card counts', () => {
   const cards = deck.drawPile.cards;
-  expect(cards).toHaveLength(122);
+  expect(cards).toHaveLength(136);
   expect(
     cards.filter(card => card.type === 'bomb').map(card => card.color)
   ).toEqual(COLORS);
@@ -39,6 +39,12 @@ test('a complete deck contains 122 cards with the agreed Echo card counts', () =
   expect(cards.filter(card => card.type === 'battle')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'refresh')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'draw7')).toHaveLength(1);
+  expect(cards.filter(card => card.type === 'hotPotato')).toHaveLength(2);
+  for (const type of ['echo', 'mimic', 'powerSurge']) {
+    expect(
+      cards.filter(card => card.type === type).map(card => card.color)
+    ).toEqual(COLORS);
+  }
 });
 
 test('draws from the top of the pile in order', async () => {

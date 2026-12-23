@@ -148,6 +148,29 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+#play-history {
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+
+#play-history li + li {
+  margin-top: 6px;
+}
+
+#play-history-empty {
+  margin: 8px 0 0;
+  color: #c0cbda;
+}
+
 @media (max-width: 700px) {
   .deal-tester {
     grid-template-columns: minmax(0, 508px);
