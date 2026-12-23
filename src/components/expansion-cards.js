@@ -29,7 +29,10 @@ export function canAddCompanion(card, selected, next) {
 }
 
 export function hasEnoughCompanions(card, selected) {
-  return selected.length >= (card.type === 'sequence' ? 2 : 1);
+  if (card.type === 'bomb') return selected.length >= 1;
+  return (
+    selected.length >= 2 || (card.color !== 'all' && selected.length === 0)
+  );
 }
 
 export function bestCompanions(card, hand) {
@@ -50,7 +53,7 @@ export function bestCompanions(card, hand) {
       run.push(numbers.get(rank));
     if (run.length > best.length) best = run;
   }
-  return best;
+  return hasEnoughCompanions(card, best) ? best : [];
 }
 
 export function numberTotal(hand) {

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
 import * as wildColorPicker from '../src/components/wild-color-picker.js';
+import * as display from '../src/display.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -690,52 +691,93 @@ test.each(['red', 'green'])(
     expect(game.activePlayer).toBe(color === 'red' ? player : opponent);
     expect(game.canPlayCard(player, drawnCard)).toBe(color === 'red');
     expect(deck.drawableCount).toBe(1);
-    expect(await game.drawCards(player)).toBe(false);
+    expect(await game.drawCards(player)).toBe(color === 'red');
+    expect(deck.drawPile.cards).toHaveLength(1);
+    expect(game.activePlayer).toBe(opponent);
   }
 );
 
-test('a player with a match can draw exactly one card to pass their turn', async () => {
-  vi.useFakeTimers();
-  vi.stubGlobal('document', {
-    getElementById: () => ({ width: 500, height: 500 }),
-  });
-  const game = new Game(false, { numPlayers: 2, handSize: 1 });
-  game.setOpponentAutoPlay(false);
-  setDrawOrder(
-    game,
-    ['red', '2'],
-    ['red', '3'],
-    ['red', '5'],
-    ['red', '4'],
-    ['red', '6']
-  );
-  const {
-    deck,
-    players: [player, opponent],
-  } = game.echo;
-  const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
-  await vi.runAllTimersAsync();
-  await deal;
-  const [matchingCard] = player.hand.cards;
-  const [opener] = deck.discardPile.cards;
-  const drawnCard = deck.drawPile.cards.at(-1);
+test.each(['play', 'pass', 'miss'])(
+  'a player who already has a match can draw and %s',
+  async outcome => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(false, { numPlayers: 2, handSize: 1 });
+    game.setOpponentAutoPlay(false);
+    setDrawOrder(
+      game,
+      ['red', '8'],
+      ['red', '3'],
+      ['red', '5'],
+      [outcome === 'miss' ? 'green' : 'red', '4'],
+      ['red', '6']
+    );
+    const {
+      deck,
+      players: [player, opponent],
+    } = game.echo;
+    const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    await deal;
+    const [matchingCard] = player.hand.cards;
+    const [opener] = deck.discardPile.cards;
+    const drawnCard = deck.drawPile.cards.at(-1);
 
-  expect(game.canPlayCard(player, matchingCard)).toBe(true);
-  expect(game.drawCountFor(player)).toBe(0);
-  expect(game.canDraw(player)).toBe(true);
-  const draw = game.drawCards(player);
-  expect(player.hasTurn).toBe(true);
-  expect(await game.drawCards(player)).toBe(false);
-  expect(await player.playCard(matchingCard)).toBe(false);
-  await vi.runAllTimersAsync();
+    expect(game.canPlayCard(player, matchingCard)).toBe(true);
+    expect(game.drawCountFor(player)).toBe(0);
+    expect(game.canDraw(player)).toBe(true);
+    const draw = game.drawCards(player);
+    expect(player.hasTurn).toBe(true);
+    expect(await game.drawCards(player)).toBe(false);
+    expect(await player.playCard(matchingCard)).toBe(false);
+    await vi.runAllTimersAsync();
 
-  expect(await draw).toBe(true);
-  expect(player.hand.cards).toEqual([matchingCard, drawnCard]);
-  expect(drawnCard.faceUp).toBe(true);
-  expect(deck.drawPile.cards).toHaveLength(1);
-  expect(deck.discardPile.cards).toEqual([opener]);
-  expect(game.activePlayer).toBe(opponent);
-});
+    expect(await draw).toBe(true);
+    expect(player.hand.cards).toHaveLength(2);
+    expect(player.hand.cards).toContain(drawnCard);
+    expect(drawnCard.faceUp).toBe(true);
+    expect(deck.drawPile.cards).toHaveLength(1);
+    expect(deck.discardPile.cards).toEqual([opener]);
+
+    if (outcome !== 'miss') {
+      expect(game.activePlayer).toBe(player);
+      expect(player.hand.cards[0]).toBe(drawnCard);
+      expect(game.canPlayCard(player, drawnCard)).toBe(true);
+      expect(await player.playCard(matchingCard)).toBe(false);
+
+      if (outcome === 'play') {
+        const play = player.playCard(drawnCard);
+        await vi.runAllTimersAsync();
+        expect(await play).toBe(true);
+        expect(deck.discardPile.cards).toEqual([opener, drawnCard]);
+        expect(player.hand.cards).toEqual([matchingCard]);
+      } else {
+        vi.spyOn(display, 'cardContainsPoint').mockImplementation(
+          card => card === deck.drawPile.cards.at(-1)
+        );
+        game.handleBoardClick({
+          currentTarget: {
+            width: 500,
+            height: 500,
+            clientWidth: 500,
+            clientHeight: 500,
+          },
+          offsetX: deck.drawPile.pos.x,
+          offsetY: deck.drawPile.pos.y,
+        });
+        expect(player.hand.cards).toContain(drawnCard);
+        expect(deck.discardPile.cards).toEqual([opener]);
+      }
+    } else {
+      expect(game.canPlayCard(player, drawnCard)).toBe(false);
+    }
+
+    expect(deck.drawPile.cards).toHaveLength(1);
+    expect(game.activePlayer).toBe(opponent);
+  }
+);
 
 test.each([
   ['red', '+2', 'draw2', 2],

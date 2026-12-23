@@ -16,9 +16,13 @@ function currentTurnMessage(game) {
       : `${player.name} can counter the final Bomb.`;
   }
 
+  if (player.isUser && game.drawnCard) {
+    return 'Play the card you drew, or click the draw pile to pass.';
+  }
+
   if (
     player.isUser &&
-    game.pendingBomb &&
+    game.canCounterBomb(player) &&
     player.hand.cards.some(card => card.type === 'bomb')
   ) {
     return 'Play any Bomb to detonate, or take your turn as usual.';
@@ -28,7 +32,7 @@ function currentTurnMessage(game) {
   if (player.isUser) {
     if (!count) {
       return game.canDraw(player)
-        ? 'Your turn. Play a matching card or click the draw pile to draw and pass.'
+        ? 'Your turn. Play a matching card or click the draw pile to draw one.'
         : 'Your turn. Match the color, number, or symbol.';
     }
     if (!deck.drawableCount)

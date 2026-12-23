@@ -84,7 +84,7 @@ test('a computer plays the longest available Sequence and can go out with it', a
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
 });
 
-test('Color Sequence requires its active color and a run of numbers in that color', async () => {
+test('Color Sequence requires its active color and accepts only complete runs of that color', async () => {
   const sequence = action('sequence', 'blue');
   const blueSeven = number('blue', 7);
   const blueSix = number('blue', 6);
@@ -96,7 +96,8 @@ test('Color Sequence requires its active color and a run of numbers in that colo
     players: [user],
   } = setupRound([[sequence, blueSeven, redSix], [number('red', 5)]], [], wild);
   game.wildColor = 'blue';
-  expect(game.canPlayCard(user, sequence)).toBe(false);
+  expect(game.canPlayCard(user, sequence)).toBe(true);
+  expect(await user.playCard(sequence, undefined, [blueSeven])).toBe(false);
 
   user.hand.cards.push(blueSix);
   game.wildColor = 'red';
@@ -112,6 +113,57 @@ test('Color Sequence requires its active color and a run of numbers in that colo
   );
   expect(deck.discardPile.cards).toEqual([wild, sequence, blueSeven, blueSix]);
   expect(user.hand.cards).toEqual([redSix]);
+});
+
+test('a Color Sequence without a run plays directly and can end the round', async () => {
+  const sequence = action('sequence', 'red');
+  const {
+    game,
+    players: [user],
+  } = setupRound([[sequence], [number('blue', 3)]]);
+  game.isRunning = true;
+  const picker = vi.spyOn(companionPicker, 'chooseCompanions');
+  expect(await user.playCard(sequence)).toBe(true);
+  expect(picker).not.toHaveBeenCalled();
+  expect(game.echo.winner).toBe(user);
+});
+
+test('a player can choose Play alone even with a matching run available', async () => {
+  const sequence = action('sequence', 'red');
+  const run = [number('red', 3), number('red', 4)];
+  const red = number('red', 7);
+  const blue = number('blue', 4);
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound([
+    [sequence, ...run],
+    [red, blue],
+  ]);
+  game.isRunning = true;
+  vi.spyOn(companionPicker, 'chooseCompanions').mockResolvedValue([]);
+  expect(await user.playCard(sequence)).toBe(true);
+  expect(deck.discardPile.cards.at(-1)).toBe(sequence);
+  expect(user.hand.cards).toEqual(run);
+  expect(game.canPlayCard(opponent, red)).toBe(true);
+  expect(game.canPlayCard(opponent, blue)).toBe(false);
+});
+
+test('a computer can shed Color Sequence with just one matching number, while Wild Sequence still needs a run', async () => {
+  const colored = action('sequence', 'red');
+  const wild = action('sequence');
+  const single = number('red', 3);
+  const {
+    game,
+    deck,
+    players: [, opponent],
+  } = setupRound([[number('blue', 5)], [wild, single, colored]]);
+  game.advanceTurn(game.roundController.signal, 1);
+  expect(game.canPlayCard(opponent, wild)).toBe(false);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(deck.discardPile.cards.at(-1)).toBe(colored);
+  expect(opponent.hand.cards).toEqual([wild, single]);
 });
 
 test('a Bomb consumes its fuel without effects and a counter makes the bomber draw six', async () => {
@@ -143,6 +195,54 @@ test('a Bomb consumes its fuel without effects and a counter makes the bomber dr
   expect(opponent.hand.cards).toHaveLength(1);
   expect(game.pendingBomb).toBeNull();
   expect(game.activePlayer).toBe(third);
+});
+
+test('a Bomb counter after two passes makes only the original bomber draw six', async () => {
+  const bomb = action('bomb', 'red');
+  const counter = action('bomb', 'blue');
+  const fuel = number('red', 2);
+  const remaining = number('yellow', 9);
+  const missedDraw = number('green', 3);
+  const declinedDraw = number('red', 4);
+  const penalty = Array.from({ length: 6 }, (_, value) =>
+    number('blue', value)
+  );
+  const firstHand = number('yellow', 1);
+  const secondHand = number('yellow', 2);
+  const counterHand = number('yellow', 3);
+  const {
+    game,
+    deck,
+    players: [bomber, firstPasser, secondPasser, counterPlayer],
+  } = setupRound(
+    [
+      [bomb, fuel, remaining],
+      [firstHand],
+      [secondHand],
+      [counter, counterHand],
+    ],
+    [missedDraw, declinedDraw, ...penalty]
+  );
+
+  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+  expect(await game.drawCards(firstPasser)).toBe(true);
+  expect(game.activePlayer).toBe(secondPasser);
+  expect(await game.drawCards(secondPasser)).toBe(true);
+  expect(game.activePlayer).toBe(secondPasser);
+  expect(await game.drawCards(secondPasser)).toBe(true);
+  expect(game.activePlayer).toBe(counterPlayer);
+
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(deck.discardPile.cards.at(-1)).toBe(counter);
+  expect(bomber.hand.cards).toHaveLength(7);
+  expect(bomber.hand.cards).toEqual(
+    expect.arrayContaining([remaining, ...penalty])
+  );
+  expect(firstPasser.hand.cards).toEqual([firstHand, missedDraw]);
+  expect(secondPasser.hand.cards).toEqual([secondHand, declinedDraw]);
+  expect(counterPlayer.hand.cards).toEqual([counterHand]);
+  expect(game.activePlayer).toBe(bomber);
+  expect(game.pendingBomb).toBeNull();
 });
 
 test.each(['counter', 'accept', 'no counter'])(

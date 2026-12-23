@@ -97,6 +97,10 @@ export class Game {
     return this.pendingBomb?.hand.cards.length === 0;
   }
 
+  canCounterBomb(player) {
+    return Boolean(this.pendingBomb && this.pendingBomb !== player);
+  }
+
   run() {
     if (this.isRunning) return;
 
@@ -188,7 +192,7 @@ export class Game {
           deck.discardPile.cards.includes(currentActor))
           ? true
           : this.showFaces;
-      currentActor.draw(faceUp, currentActor === this.hoveredCard ? lift : 0);
+      currentActor.draw(faceUp, this.cardLiftFor(currentActor, lift));
     }
     if (this.canDraw(players[0])) {
       const drawCount = this.drawCountFor(players[0]);
@@ -198,14 +202,10 @@ export class Game {
       ctx.textAlign = 'center';
       const label = this.isBombFinishPending
         ? 'Let Bomb win'
-        : drawCount
-          ? `Draw ${drawCount}`
-          : 'Draw and pass';
-      ctx.fillText(
-        deck.drawableCount || this.isBombFinishPending ? label : 'Pass turn',
-        x,
-        y + (deck.drawPile.cards.length ? 68 : 5)
-      );
+        : this.drawnCard || !deck.drawableCount
+          ? 'Pass turn'
+          : `Draw ${drawCount || 1}`;
+      ctx.fillText(label, x, y + (deck.drawPile.cards.length ? 68 : 5));
     }
     ctx.restore();
   }
@@ -221,7 +221,7 @@ export class Game {
         if (!cards.includes(actor)) return false;
 
         // Keep the resting slot active as the card lifts away from the pointer.
-        const offset = actor === this.hoveredCard ? lift : 0;
+        const offset = this.cardLiftFor(actor, lift);
         return (
           cardContainsPoint(actor, x, y, offset) ||
           (keepRestingSlot && offset > 0 && cardContainsPoint(actor, x, y))
@@ -243,6 +243,10 @@ export class Game {
       1
     );
     return HOVER_LIFT * interpolationFuncs.easeOutCubic(progress);
+  }
+  cardLiftFor(card, hoverLift) {
+    if (card === this.drawnCard && this.activePlayer?.isUser) return HOVER_LIFT;
+    return card === this.hoveredCard ? hoverLift : 0;
   }
   integrate() {
     this.draw();
@@ -277,7 +281,7 @@ export class Game {
     this.pendingDraw = 0;
     this.pendingBomb = null;
     this.turnEffect = '';
-    this.hasDrawnThisTurn = false;
+    this.drawnCard = null;
 
     const { deck, players } = this.echo;
     this.echo.direction = false;
@@ -516,19 +520,15 @@ export class Game {
       this.activePlayer !== player ||
       this.playInProgress ||
       this.pendingDraw ||
+      (this.drawnCard && card !== this.drawnCard) ||
       this.echo.gameOver ||
       !player.hand.cards.includes(card)
     ) {
       return false;
     }
 
-    if (this.pendingBomb && card.type === 'bomb') return true;
+    if (card.type === 'bomb' && this.canCounterBomb(player)) return true;
     if (this.isBombFinishPending) return false;
-    if (card.type === 'sequence' || card.type === 'bomb') {
-      if (!hasEnoughCompanions(card, bestCompanions(card, player.hand.cards))) {
-        return false;
-      }
-    }
 
     const { deck } = this.echo;
     const topCard = deck.discardPile.cards.at(-1);
@@ -536,6 +536,11 @@ export class Game {
       const activeColor =
         topCard?.color === 'all' ? this.wildColor : topCard?.color;
       return card.color === activeColor;
+    }
+    if (card.type === 'sequence' || card.type === 'bomb') {
+      if (!hasEnoughCompanions(card, bestCompanions(card, player.hand.cards))) {
+        return false;
+      }
     }
     if (card.type === 'refresh' && player.hand.cards.length === 1) {
       // Once Refresh is on top, the old top discard can also be recycled.
@@ -555,7 +560,7 @@ export class Game {
     const { signal } = this.roundController;
     const { deck } = this.echo;
     const previousBomb = this.pendingBomb;
-    const isCounter = card.type === 'bomb' && Boolean(previousBomb);
+    const isCounter = card.type === 'bomb' && this.canCounterBomb(player);
     const isCombo =
       card.type === 'sequence' || (card.type === 'bomb' && !isCounter);
     const chooseAfterRefresh =
@@ -566,15 +571,14 @@ export class Game {
     try {
       if (isCombo) {
         if (companions === undefined) {
-          if (player.isUser && this.isRunning) {
+          companions = bestCompanions(card, player.hand.cards);
+          if (player.isUser && this.isRunning && companions.length) {
             this.setHoveredCard(null);
             companions = await chooseCompanions(
               card,
               player.hand.cards,
               signal
             );
-          } else {
-            companions = bestCompanions(card, player.hand.cards);
           }
         }
         if (
@@ -613,11 +617,13 @@ export class Game {
         if (signal.aborted || !COLORS.includes(color)) return false;
       }
 
-      if (card === this.hoveredCard) {
+      const lift = this.cardLiftFor(card, this.getHoverLift());
+      if (lift) {
         const pos = card.getPosition();
-        card.setPosition({ ...pos, y: pos.y - this.getHoverLift() });
+        card.setPosition({ ...pos, y: pos.y - lift });
       }
       this.setHoveredCard(null);
+      this.drawnCard = null;
       this.wildColor = isWild ? color : null;
       this.pendingBomb = null;
       this.turnEffect = '';
@@ -771,7 +777,7 @@ export class Game {
       this.activePlayer !== player ||
       this.playInProgress ||
       this.isBombFinishPending ||
-      this.hasDrawnThisTurn
+      this.drawnCard
     )
       return 0;
     if (this.pendingDraw) return this.pendingDraw;
@@ -784,8 +790,8 @@ export class Game {
       player &&
       this.activePlayer === player &&
       !this.playInProgress &&
-      !this.hasDrawnThisTurn &&
       (this.isBombFinishPending ||
+        this.drawnCard ||
         this.echo.deck.drawableCount ||
         this.drawCountFor(player))
     );
@@ -797,19 +803,23 @@ export class Game {
       return true;
     }
 
-    const requiredCount = this.drawCountFor(player);
     const { signal } = this.roundController;
-    const mustSkip = !requiredCount || this.pendingDraw > 0;
+    if (this.drawnCard) {
+      this.advanceTurn(signal);
+      return true;
+    }
+
+    const penalty = this.pendingDraw;
+    const originalHand = penalty ? null : new Set(player.hand.cards);
     clearTimeout(this.opponentTimer);
     this.playInProgress = true;
     this.setHoveredCard(null);
-    this.pendingBomb = null;
     this.turnEffect = '';
 
     try {
       await this.echo.deck.drawCards(
         player.hand,
-        requiredCount || 1,
+        penalty || 1,
         DRAW_DURATION,
         signal
       );
@@ -822,16 +832,20 @@ export class Game {
     }
 
     this.pendingDraw = 0;
-    if (mustSkip || this.drawCountFor(player)) {
-      this.advanceTurn(signal);
-    } else {
-      this.hasDrawnThisTurn = true;
+    if (originalHand) {
+      // Hand layout can sort the cards, so find the new card by identity.
+      this.drawnCard =
+        player.hand.cards.find(card => !originalHand.has(card)) ?? null;
+    }
+    if (this.canPlayCard(player, this.drawnCard)) {
       this.startTurn(signal);
+    } else {
+      this.advanceTurn(signal);
     }
     return true;
   }
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
-    this.hasDrawnThisTurn = false;
+    this.drawnCard = null;
     this.echo.currentPlayer = nextSeat;
     this.startTurn(signal);
   }
@@ -860,7 +874,8 @@ export class Game {
       this.canPlayCard(player, card)
     );
     const card =
-      (this.pendingBomb && playable.find(card => card.type === 'bomb')) ||
+      (this.canCounterBomb(player) &&
+        playable.find(card => card.type === 'bomb')) ||
       playable.find(card => card.type === 'sequence' || card.type === 'bomb') ||
       playable.find(card => card.color !== 'all') ||
       playable[0];

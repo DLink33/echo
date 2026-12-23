@@ -38,7 +38,6 @@ export async function chooseCompanions(card, hand, signal) {
   cancel.autofocus = true;
   const play = document.createElement('button');
   play.value = 'play';
-  play.textContent = 'Play';
   form.append(undo, cancel, play);
 
   const selected = [];
@@ -62,8 +61,11 @@ export async function chooseCompanions(card, hand, signal) {
     for (const { button, next } of buttons) {
       button.disabled = !canAddCompanion(card, selected, next);
     }
-    summary.textContent =
-      selected.map(label).join(' → ') || 'Choose a card to start.';
+    const playAlone = !selected.length && hasEnoughCompanions(card, selected);
+    summary.textContent = playAlone
+      ? 'You can also play just the Sequence card.'
+      : selected.map(label).join(' → ') || 'Choose a card to start.';
+    play.textContent = playAlone ? 'Play alone' : 'Play';
     undo.disabled = selected.length === 0;
     play.disabled = !hasEnoughCompanions(card, selected);
   }
