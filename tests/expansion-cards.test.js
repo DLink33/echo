@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
 import * as cardChoice from '../src/components/card-choice.js';
+import * as shieldResponse from '../src/components/shield-response.js';
 import * as wildColorPicker from '../src/components/wild-color-picker.js';
 import * as display from '../src/display.js';
 
@@ -1162,6 +1163,79 @@ test('Shield against a multi-skip shows +1 during the draw and fades it afterwar
   expect(ctx.fillText).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['skip', true],
+  ['skip', false],
+  ['reverse', true],
+  ['reverse', false],
+])('the raised Shield against %s can be used = %s', async (type, useShield) => {
+  vi.useFakeTimers();
+  const attack = action(type, 'red');
+  const shield = action('shield', 'red');
+  const wildShield = action('shield');
+  const drawn = number('green', 1);
+  const {
+    game,
+    deck,
+    players: [defender, attacker],
+  } = setupRound(
+    [
+      [shield, wildShield, number('red', 4)],
+      [attack, number('red', 8)],
+    ],
+    [drawn]
+  );
+  game.isRunning = true;
+  game.canvas = {};
+  game.advanceTurn(game.roundController.signal, 1);
+  let pick;
+  const choice = new Promise(resolve => {
+    pick = resolve;
+  });
+  const prompt = vi
+    .spyOn(shieldResponse, 'showShieldResponse')
+    .mockReturnValue({ card: shield, choice });
+  const modal = vi.spyOn(cardChoice, 'chooseCardOption');
+
+  const play = attacker.playCard(attack);
+  await vi.advanceTimersByTimeAsync(150);
+  expect(prompt).toHaveBeenCalledWith(
+    game.canvas,
+    [shield, wildShield],
+    type === 'skip' ? 'Skip' : 'Reverse',
+    game.roundController.signal
+  );
+  expect(modal).not.toHaveBeenCalled();
+  expect(game.activePlayer).toBe(attacker);
+  expect(game.actorsInDrawOrder().at(-1)).toBe(shield);
+  expect(game.cardLiftFor(shield, 0)).toBeGreaterThan(0);
+
+  pick(useShield ? wildShield : null);
+  expect(await play).toBe(true);
+  expect(game.shieldResponse).toBeNull();
+  expect(game.echo.direction).toBe(type === 'reverse');
+  expect(game.activePlayer).toBe(useShield ? defender : attacker);
+  expect(defender.hand.cards.includes(wildShield)).toBe(!useShield);
+  expect(attacker.hand.cards.includes(drawn)).toBe(useShield);
+  expect(deck.discardPile.cards.at(-1)).toBe(useShield ? wildShield : attack);
+});
+
+test('a Reverse that only changes direction does not offer a Shield', async () => {
+  const reverse = action('reverse', 'red');
+  const shield = action('shield', 'red');
+  const { game, players } = setupRound([
+    [shield, number('blue', 1)],
+    [reverse, number('red', 8)],
+    [number('yellow', 4)],
+  ]);
+  game.advanceTurn(game.roundController.signal, 1);
+  const prompt = vi.spyOn(game, 'tryShield');
+  expect(await players[1].playCard(reverse)).toBe(true);
+  expect(prompt).not.toHaveBeenCalled();
+  expect(game.activePlayer).toBe(players[0]);
+  expect(players[0].hand.cards).toContain(shield);
+});
+
 test.each(['blue', 'red'])(
   'the player can accept a Wild Draw Four with a %s Shield in hand',
   async shieldColor => {
@@ -1306,7 +1380,7 @@ test('a computer plays the longest available Sequence and can go out with it', a
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
 });
 
-test('Color Sequence requires its active color and accepts only complete runs of that color', async () => {
+test('Color Sequence requires its active color on other cards and accepts only complete runs of that color', async () => {
   const sequence = action('sequence', 'blue');
   const blueSeven = number('blue', 7);
   const blueSix = number('blue', 6);
@@ -1315,8 +1389,12 @@ test('Color Sequence requires its active color and accepts only complete runs of
   const {
     game,
     deck,
-    players: [user],
-  } = setupRound([[sequence, blueSeven, redSix], [number('red', 5)]], [], wild);
+    players: [user, opponent],
+  } = setupRound(
+    [[sequence, blueSeven, redSix], [action('sequence', 'red')]],
+    [],
+    wild
+  );
   game.wildColor = 'blue';
   expect(game.canPlayCard(user, sequence)).toBe(true);
   expect(await user.playCard(sequence, undefined, [blueSeven])).toBe(false);
@@ -1335,24 +1413,55 @@ test('Color Sequence requires its active color and accepts only complete runs of
   );
   expect(deck.discardPile.cards).toEqual([wild, sequence, blueSeven, blueSix]);
   expect(user.hand.cards).toEqual([redSix]);
+  expect(game.canPlayCard(opponent, opponent.hand.cards[0])).toBe(false);
 });
 
-test('a Color Sequence without a run can be confirmed to end the round', async () => {
-  vi.useFakeTimers();
-  const sequence = action('sequence', 'red');
-  const {
-    game,
-    deck,
-    players: [user],
-  } = setupRound([[sequence], [number('blue', 3)]]);
-  game.isRunning = true;
-  const click = boardClicks(game);
-  click(sequence);
-  expect(game.echo.winner).toBeNull();
-  click(deck.discardPile);
-  await vi.runAllTimersAsync();
-  expect(game.echo.winner).toBe(user);
-});
+test.each(['red', 'all'])(
+  'a Color Sequence can follow a solo %s Sequence without companions',
+  async color => {
+    const first = action('sequence', color);
+    const second = action('sequence', 'blue');
+    const red = number('red', 9);
+    const blue = number('blue', 9);
+    const {
+      game,
+      deck,
+      players: [user, opponent],
+    } = setupRound([
+      [first, red, blue],
+      [second, number('yellow', 8)],
+    ]);
+
+    expect(await user.playCard(first, 'red', [])).toBe(true);
+    expect(game.activeColor).toBe('red');
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(deck.discardPile.cards.slice(-2)).toEqual([first, second]);
+    expect(game.activeColor).toBe('blue');
+    expect(game.canPlayCard(user, blue)).toBe(true);
+    expect(game.canPlayCard(user, red)).toBe(false);
+    expect(opponent.hand.cards).toHaveLength(1);
+  }
+);
+
+test.each([number('red', 0), action('sequence', 'blue')])(
+  'clicking a legal Color Sequence with no run plays it immediately on %s',
+  async opening => {
+    vi.useFakeTimers();
+    const sequence = action('sequence', 'red');
+    const {
+      game,
+      deck,
+      players: [user],
+    } = setupRound([[sequence], [number('blue', 3)]], [], opening);
+    game.isRunning = true;
+    const click = boardClicks(game);
+    click(sequence);
+    expect(game.comboSelection).toBeNull();
+    await vi.runAllTimersAsync();
+    expect(game.echo.winner).toBe(user);
+    expect(deck.discardPile.cards.at(-1)).toBe(sequence);
+  }
+);
 
 test('a Color Sequence can be confirmed alone even with a matching run available', async () => {
   vi.useFakeTimers();

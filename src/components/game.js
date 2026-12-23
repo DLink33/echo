@@ -11,6 +11,7 @@ import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
+import { STANDARD_RULES } from './game-rules.js';
 import { OpponentMemory } from './opponent-memory.js';
 import {
   chooseOpponentColor,
@@ -18,10 +19,10 @@ import {
   COMPUTER_LEVELS,
 } from './opponent-strategy.js';
 import { chooseCardOption } from './card-choice.js';
+import { showShieldResponse } from './shield-response.js';
 import {
   EXPANSION_CARD_NAMES,
   ECHO_SHIELD_NAME,
-  HOT_POTATO_PENALTY,
   NUMBER_RANKS,
   bestCompanions,
   bombDrawPenalty,
@@ -37,6 +38,7 @@ const FPS = 60;
 const HOVER_LIFT = 22;
 const HOVER_DURATION = 140;
 const COMBO_LIFT = 48;
+const SHIELD_LIFT = 68;
 const PLAY_DURATION = 300;
 const DRAW_DURATION = 165;
 const DRAW_COUNT_FADE_DURATION = 650;
@@ -45,12 +47,9 @@ const ECHO_LAND_DURATION = 290;
 const ECHO_HOLD_DURATION = 340;
 const ECHO_EASING = 'easeInOutSin';
 const MIMIC_TRANSFORM_DURATION = 620;
-const DRAW_PENALTIES = { draw2: 2, wild4: 4 };
-const BATTLE_PENALTY = 4;
+const DRAW_ATTACKS = new Set(['draw2', 'wild4']);
 const BATTLE_REVEAL_DURATION = 1500;
-const HOT_POTATO_COUNTDOWN = 5;
 const HOT_POTATO_COLORS = ['#e94152', '#e6ae13', '#23985d', '#4974ed', '#fff'];
-const POWER_SURGE_EXTRA_TURNS = 2;
 const STANDARD_ACTION_NAMES = {
   skip: 'Skip',
   reverse: 'Reverse',
@@ -59,7 +58,6 @@ const STANDARD_ACTION_NAMES = {
   wild4: 'Wild Draw Four',
 };
 const ECHO_EXCLUDED_TYPES = new Set(['number', 'echo', 'bomb', 'sequence']);
-const DRAW_TARGET = 7;
 const OPPONENT_DELAY = 650;
 const SHUFFLE_SPREAD_MS = 490;
 const SHUFFLE_WASH_MS = 620;
@@ -91,14 +89,28 @@ function boardPoint(event) {
 export class Game {
   constructor(
     test = false,
-    { numPlayers = 4, handSize = 7, deckSize, showFaces, debug = false } = {}
+    {
+      numPlayers = 4,
+      handSize = 7,
+      deckSize,
+      showFaces,
+      debug = false,
+      headless = false,
+      random,
+      startingCards,
+      rules = STANDARD_RULES,
+      onEvent = null,
+    } = {}
   ) {
     this.isRunning = false;
     this.isPaused = false;
     this.test = test;
     this.showFaces = showFaces;
     this.hoveredCard = null;
-    this.autoPlayOpponents = true;
+    this.headless = headless;
+    this.autoPlayOpponents = !headless;
+    this.rules = { ...STANDARD_RULES, ...rules };
+    this.onEvent = onEvent;
     this.onTurnChange = null;
     this.debugHistory = debug ? new DebugHistory() : null;
     this.drawCounts = new Map();
@@ -107,11 +119,13 @@ export class Game {
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseLeave = () => this.setHoveredCard(null);
     this.handleBoardClick = this.handleBoardClick.bind(this);
-    this.echo = new Echo({ numPlayers, handSize, test });
+    this.echo = new Echo({ numPlayers, handSize, test, headless, random });
     this.actors = [];
-    this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
-    this.echo.deck.animateRefill = signal => this.animateRefill(signal);
-    this.prepareDeck(deckSize);
+    if (!headless) {
+      this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
+      this.echo.deck.animateRefill = signal => this.animateRefill(signal);
+    }
+    this.prepareDeck(deckSize, startingCards);
   }
 
   get activePlayer() {
@@ -216,7 +230,7 @@ export class Game {
   }
   handleBoardClick(event) {
     const player = this.echo.players[0];
-    if (!player.isUser) return;
+    if (!player.isUser || this.shieldResponse) return;
     const card = this.userCardAt(event);
     const { discardPile, drawPile } = this.echo.deck;
     if (this.comboSelection) {
@@ -233,7 +247,13 @@ export class Game {
       return;
     }
     if (card) {
-      if (this.usesCompanions(player, card) && this.canPlayCard(player, card)) {
+      if (
+        this.usesCompanions(player, card) &&
+        this.canPlayCard(player, card) &&
+        (card.type !== 'sequence' ||
+          card.color === 'all' ||
+          bestCompanions(card, player.hand.cards).length > 0)
+      ) {
         this.comboSelection = { card, companions: [], lifts: new Map() };
         this.startComboLift(card);
         this.onTurnChange?.();
@@ -407,6 +427,7 @@ export class Game {
       ctx.restore();
     }
     if (this.battleReveal) drawBattleTotals(ctx, this.battleReveal);
+    this.shieldResponse?.controls.position(this.shieldLift(now));
     this.drawCardCounts(ctx, now);
     if (hotPotato) {
       const { x, y } = deck.drawPile.pos;
@@ -521,6 +542,7 @@ export class Game {
     return HOVER_LIFT * interpolationFuncs.easeOutCubic(progress);
   }
   cardLiftFor(card, hoverLift) {
+    if (card === this.shieldResponse?.controls.card) return this.shieldLift();
     const selected = this.comboSelection?.lifts.get(card);
     if (selected) {
       const progress = Math.min(
@@ -535,7 +557,16 @@ export class Game {
     if (card === this.drawnCard && this.activePlayer?.isUser) return HOVER_LIFT;
     return card === this.hoveredCard ? hoverLift : 0;
   }
+  shieldLift(now = performance.now()) {
+    const progress = Math.max(
+      0,
+      Math.min(1, (now - this.shieldResponse.startedAt) / HOVER_DURATION)
+    );
+    return SHIELD_LIFT * interpolationFuncs.easeOutCubic(progress);
+  }
   actorsInDrawOrder() {
+    const shield = this.shieldResponse?.controls.card;
+    if (shield) return [...this.actors.filter(card => card !== shield), shield];
     const lifted = this.comboSelection?.lifts;
     if (!lifted?.size) return this.actors;
     return [...this.actors.filter(card => !lifted.has(card)), ...lifted.keys()];
@@ -549,16 +580,17 @@ export class Game {
       this.integrate();
     }, 1000 / FPS);
   }
-  prepareDeck(deckSize) {
+  prepareDeck(deckSize, startingCards) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
       player.difficulty = player.isUser ? 'human' : 'easy';
       player.game = this;
-      player.onHandLayout = cards => this.reorderCardActors(cards);
+      if (!this.headless)
+        player.onHandLayout = cards => this.reorderCardActors(cards);
     }
-    const cards = this.echo.deck.drawPile.cards;
+    const cards = startingCards ?? this.echo.deck.drawPile.cards;
     this.opponentMemory = new OpponentMemory(cards);
-    if (!this.test) {
+    if (!startingCards && !this.test) {
       this.echo.deck.shuffleCards(cards);
     }
     if (deckSize !== undefined) {
@@ -598,7 +630,7 @@ export class Game {
       card.setVelocity(deck.vel);
       card.faceUp = this.test;
     }
-    this.actors = [...this.startingCards];
+    this.actors = this.headless ? [] : [...this.startingCards];
     deck.adjustCardPositions();
   }
 
@@ -640,6 +672,7 @@ export class Game {
   cancelRound() {
     clearTimeout(this.opponentTimer);
     this.roundController?.abort();
+    this.shieldResponse = null;
     this.roundController = null;
     this.shuffleController?.abort();
     this.shuffleController = null;
@@ -791,7 +824,9 @@ export class Game {
     signal.throwIfAborted();
 
     let firstSeat = players.findIndex(player => player.hand.cards.length > 0);
+    this.onEvent?.({ type: 'deal', players });
     const openingCard = this.selectOpeningCard();
+    this.onEvent?.({ type: 'opening', card: openingCard });
     if (openingCard) {
       await deck.discardCard(deck.drawPile, openingCard, PLAY_DURATION, signal);
     }
@@ -810,7 +845,9 @@ export class Game {
             }
           } else {
             if (openingCard.type === 'draw2') {
-              await this.drawToHand(firstPlayer, DRAW_PENALTIES.draw2, signal);
+              await this.drawToHand(firstPlayer, this.rules.draw2, signal, {
+                reason: 'draw2',
+              });
               signal.throwIfAborted();
             }
             firstSeat = this.echo.nextSeat(firstSeat);
@@ -878,14 +915,10 @@ export class Game {
     const topCard = this.echo.deck.discardPile.cards.at(-1);
     if (card.type === 'mimic')
       return this.mimicChoices(card, topCard).length > 0;
-    if (
-      card.color !== 'all' &&
-      (card.type === 'shield' || card.type === 'sequence')
-    ) {
-      const activeColor =
-        topCard?.color === 'all' ? this.wildColor : topCard?.color;
-      return card.color === activeColor || (card.type === 'shield' && !topCard);
-    }
+    if (card.color !== 'all' && card.type === 'sequence')
+      return card.color === this.activeColor || topCard?.type === 'sequence';
+    if (card.color !== 'all' && card.type === 'shield')
+      return card.color === this.activeColor || !topCard;
     if (card.type === 'bomb') {
       if (!hasEnoughCompanions(card, bestCompanions(card, player.hand.cards))) {
         return false;
@@ -1021,7 +1054,7 @@ export class Game {
       this.armedBomb = null;
       this.turnEffect = '';
       this.mimicRank = mimicRank;
-      if (effectType === 'skip' || Object.hasOwn(DRAW_PENALTIES, effectType)) {
+      if (effectType === 'skip' || DRAW_ATTACKS.has(effectType)) {
         multiplier = this.consumePowerSurge();
         if (multiplier > 1) {
           this.turnEffect = [
@@ -1063,6 +1096,14 @@ export class Game {
         }
       }
       this.comboSelection = null;
+      this.onEvent?.({
+        type: 'play',
+        player,
+        card,
+        companions,
+        echoSource,
+        counter: card.type === 'bomb' && Boolean(previousBomb),
+      });
 
       if (echoSource && !(await this.replayEcho(echoSource, signal))) {
         return false;
@@ -1095,7 +1136,9 @@ export class Game {
         signal.throwIfAborted();
       }
       if (turnShield || effectShield) {
-        const count = await this.drawToHand(player, 1, signal);
+        const count = await this.drawToHand(player, 1, signal, {
+          reason: 'shield',
+        });
         if (count > 0) this.turnEffect += ` ${player.name} drew one.`;
         await this.resolveHotPotatoDraw(player, count, signal);
         signal.throwIfAborted();
@@ -1131,8 +1174,11 @@ export class Game {
     if (defender && !defender.hand.cards.length) winner = defender;
     else if (!player.hand.cards.length && !canCounterFinish) winner = player;
     const penalty =
-      !winner && !turnShield && seat !== this.echo.currentPlayer
-        ? (DRAW_PENALTIES[effectType] ?? 0) * multiplier
+      !winner &&
+      !turnShield &&
+      seat !== this.echo.currentPlayer &&
+      DRAW_ATTACKS.has(effectType)
+        ? this.limitDraw(this.rules[effectType] * multiplier)
         : 0;
     this.opponentMemory.observePlay(player, bundle, this.wildColor);
     this.debugHistory?.record(before, {
@@ -1174,6 +1220,28 @@ export class Game {
     signal.throwIfAborted();
     this.wildColor = selected;
   }
+  async chooseSkipShield(cards, attack, signal) {
+    const controls = showShieldResponse(this.canvas, cards, attack, signal);
+    const response = { controls, startedAt: performance.now() };
+    this.setHoveredCard(null);
+    this.shieldResponse = response;
+    this.onTurnChange?.();
+    try {
+      const shield = await controls.choice;
+      signal.throwIfAborted();
+      if (shield)
+        shield.setPosition({
+          ...shield.pos,
+          y: shield.pos.y - this.shieldLift(),
+        });
+      return shield;
+    } finally {
+      if (this.shieldResponse === response) {
+        this.shieldResponse = null;
+        this.onTurnChange?.();
+      }
+    }
+  }
   async tryShield(defender, attack, signal) {
     const { deck } = this.echo;
     const top = deck.discardPile.cards.at(-1);
@@ -1205,17 +1273,25 @@ export class Game {
     }
 
     if (defender.isUser && this.isRunning) {
-      const options = new Map();
-      if (coloredShield) options.set(`Play ${color} Shield`, coloredShield);
-      if (echoShield) options.set(`Play ${ECHO_SHIELD_NAME}`, echoShield);
-      const choice = await chooseCardOption(
-        `Block ${attack}?`,
-        [...options.keys()],
-        signal,
-        'Take effect'
-      );
-      signal.throwIfAborted();
-      shield = options.get(choice);
+      if (attack === 'Skip' || attack === 'Reverse') {
+        shield = await this.chooseSkipShield(
+          [coloredShield, echoShield].filter(Boolean),
+          attack,
+          signal
+        );
+      } else {
+        const options = new Map();
+        if (coloredShield) options.set(`Play ${color} Shield`, coloredShield);
+        if (echoShield) options.set(`Play ${ECHO_SHIELD_NAME}`, echoShield);
+        const choice = await chooseCardOption(
+          `Block ${attack}?`,
+          [...options.keys()],
+          signal,
+          'Take effect'
+        );
+        signal.throwIfAborted();
+        shield = options.get(choice);
+      }
       if (!shield) return false;
     }
     if (!(await deck.discardCard(defender.hand, shield, PLAY_DURATION, signal)))
@@ -1223,6 +1299,7 @@ export class Game {
     signal.throwIfAborted();
     this.wildColor = shield.color === 'all' ? color : null;
     this.opponentMemory.observePlay(defender, [shield], this.wildColor);
+    this.onEvent?.({ type: 'shield', player: defender, card: shield, attack });
     const name = shield.color === 'all' ? ECHO_SHIELD_NAME : `${color} Shield`;
     this.turnEffect = [
       this.turnEffect,
@@ -1235,13 +1312,22 @@ export class Game {
   async resolveTurnShield(player, type, multiplier, signal) {
     const next = this.echo.nextPlayer;
     const { players } = this.echo;
-    if (Object.hasOwn(DRAW_PENALTIES, type)) {
+    if (DRAW_ATTACKS.has(type)) {
       const target = players[next];
       const name = type === 'draw2' ? 'Draw Two' : 'Wild Draw Four';
       if (
         target &&
         target !== player &&
         (await this.tryShield(target, name, signal))
+      )
+        return target;
+    } else if (type === 'reverse') {
+      const target = players[next];
+      if (
+        target &&
+        target !== player &&
+        this.turnAfterPlay(type).seat === this.echo.currentPlayer &&
+        (await this.tryShield(target, 'Reverse', signal))
       )
         return target;
     } else if (type === 'skip') {
@@ -1283,7 +1369,8 @@ export class Game {
   async resolveExpansionEffect(player, card, previousBomb, fuelCount, signal) {
     const { players, nextPlayer } = this.echo;
     const opponent = players[nextPlayer];
-    const draw = (target, count) => this.drawToHand(target, count, signal);
+    const draw = (target, count) =>
+      this.drawToHand(target, count, signal, { reason: card.type });
 
     switch (card.type) {
       case 'bomb': {
@@ -1303,7 +1390,10 @@ export class Game {
           this.turnEffect = `${prefix} ${bomber.name} drew ${count}.`;
           await this.resolveHotPotatoDraw(bomber, count, signal);
         }
-        this.armedBomb = { player, penalty: bombDrawPenalty(fuelCount) };
+        this.armedBomb = {
+          player,
+          penalty: bombDrawPenalty(fuelCount, this.rules.bombPerFuel),
+        };
         break;
       }
       case 'battle': {
@@ -1334,7 +1424,7 @@ export class Game {
         }
         const count = await draw(
           loser,
-          BATTLE_PENALTY * this.consumePowerSurge()
+          this.rules.battlePenalty * this.consumePowerSurge()
         );
         signal.throwIfAborted();
         this.turnEffect = `${score} ${loser.name} drew ${count}.`;
@@ -1343,6 +1433,8 @@ export class Game {
       }
       case 'refresh': {
         const lastCard = !player.hand.cards.length;
+        const returned =
+          this.onEvent && !lastCard ? [...player.hand.cards] : null;
         const count = lastCard
           ? await draw(player, 1)
           : await this.drawWithCount(player, onDrawStart =>
@@ -1354,16 +1446,26 @@ export class Game {
               )
             );
         signal.throwIfAborted();
+        if (returned)
+          this.onEvent({
+            type: 'refresh',
+            player,
+            returned,
+            cards: [...player.hand.cards],
+          });
         if (!lastCard) this.opponentMemory.weakness.delete(player);
         this.turnEffect = lastCard
           ? `${player.name} drew one after playing their last card, Hand Refresh.`
           : `${player.name} refreshed ${count} cards.`;
-        await this.resolveHotPotatoDraw(player, count, signal);
+        await this.resolveHotPotatoDraw(player, count, signal, !lastCard);
         break;
       }
       case 'draw7': {
         if (!opponent || opponent === player) break;
-        const needed = Math.max(0, DRAW_TARGET - opponent.hand.cards.length);
+        const needed = Math.max(
+          0,
+          this.rules.drawTarget - opponent.hand.cards.length
+        );
         if (await this.tryShield(opponent, 'Draw to Seven', signal))
           return opponent;
         const count = await draw(opponent, needed);
@@ -1375,18 +1477,31 @@ export class Game {
         break;
       }
       case 'hotPotato':
-        this.hotPotato = HOT_POTATO_COUNTDOWN;
+        this.onEvent?.({
+          type: 'potato',
+          outcome: this.hotPotato ? 'reset' : 'started',
+        });
+        this.hotPotato = this.rules.hotPotatoCountdown;
         break;
       case 'shield':
         if (this.hotPotato === 1) {
           this.hotPotato = 0;
+          this.onEvent?.({ type: 'potato', outcome: 'defused' });
           this.turnEffect = `${player.name} defused Hot Potato with a Shield.`;
         }
         break;
       case 'powerSurge': {
         const previous = this.powerSurge;
-        const multiplier = (previous?.multiplier ?? 1) * 2;
+        const multiplier = Math.min(
+          (previous?.multiplier ?? 1) * 2,
+          this.rules.maxSurge ?? Infinity
+        );
         this.powerSurge = { owner: player, multiplier, turnsRemaining: null };
+        this.onEvent?.({
+          type: 'surge',
+          outcome: previous ? 'stacked' : 'started',
+          multiplier,
+        });
         this.turnEffect = previous
           ? `Power Surge stacked to ×${multiplier} and refreshed its duration.`
           : `Power Surge is now ×${multiplier}.`;
@@ -1405,10 +1520,13 @@ export class Game {
   }
   consumePowerSurge() {
     const multiplier = this.powerSurge?.multiplier ?? 1;
+    if (this.powerSurge)
+      this.onEvent?.({ type: 'surge', outcome: 'spent', multiplier });
     this.powerSurge = null;
     return multiplier;
   }
   async drawWithCount(player, draw, previousCount = 0) {
+    if (this.headless) return draw();
     let badge;
     try {
       return await draw(count => {
@@ -1419,13 +1537,27 @@ export class Game {
       if (badge) badge.fadeStart = performance.now();
     }
   }
-  async drawToHand(player, count, signal, previousCount = 0) {
+  limitDraw(count, alreadyDrawn = 0) {
+    return Math.min(
+      count,
+      Math.max(0, (this.rules.maxDraw ?? Infinity) - alreadyDrawn)
+    );
+  }
+  async drawToHand(
+    player,
+    count,
+    signal,
+    { previousCount = 0, alreadyDrawn = 0, reason } = {}
+  ) {
+    const before = this.onEvent ? new Set(player.hand.cards) : null;
+    const { deck } = this.echo;
+    const stockBefore = deck.drawPile.cards.length;
     const drawn = await this.drawWithCount(
       player,
       onDrawStart =>
-        this.echo.deck.drawCards(
+        deck.drawCards(
           player.hand,
-          count,
+          this.limitDraw(count, alreadyDrawn),
           DRAW_DURATION,
           signal,
           onDrawStart
@@ -1434,17 +1566,33 @@ export class Game {
     );
     signal.throwIfAborted();
     this.opponentMemory.observeDraw(player, drawn);
+    if (before && drawn)
+      this.onEvent({
+        type: 'draw',
+        player,
+        reason,
+        before: before.size,
+        drawn,
+        cards: player.hand.cards.filter(card => !before.has(card)),
+        refill: drawn > stockBefore,
+        combined: alreadyDrawn,
+      });
     return drawn;
   }
-  async resolveHotPotatoDraw(player, drawnCount, signal) {
+  async resolveHotPotatoDraw(player, drawnCount, signal, exchanged = false) {
     if (drawnCount > 0 && this.hotPotato > 0 && --this.hotPotato === 0) {
       const multiplier = this.consumePowerSurge();
       const count = await this.drawToHand(
         player,
-        HOT_POTATO_PENALTY * multiplier,
+        this.rules.hotPotatoPenalty * multiplier,
         signal,
-        drawnCount
+        {
+          previousCount: drawnCount,
+          alreadyDrawn: exchanged ? 0 : drawnCount,
+          reason: 'hotPotato',
+        }
       );
+      this.onEvent?.({ type: 'potato', outcome: 'detonated' });
       const boost = multiplier > 1 ? ` with Power Surge ×${multiplier}` : '';
       this.turnEffect = [
         this.turnEffect,
@@ -1543,7 +1691,11 @@ export class Game {
     let count;
     let drawnCard = null;
     try {
-      count = await this.drawToHand(player, penalty || 1, signal);
+      count = await this.drawToHand(player, penalty || 1, signal, {
+        reason: penalty
+          ? this.echo.deck.discardPile.cards.at(-1)?.type
+          : 'turn',
+      });
       if (originalHand) {
         // Identify the playable draw before Hot Potato can add more cards.
         drawnCard = player.hand.cards.find(card => !originalHand.has(card));
@@ -1590,6 +1742,11 @@ export class Game {
     if (nextPlayer && surge) {
       if (surge.turnsRemaining === 1) {
         this.powerSurge = null;
+        this.onEvent?.({
+          type: 'surge',
+          outcome: 'expired',
+          multiplier: surge.multiplier,
+        });
         this.turnEffect = [this.turnEffect, 'Power Surge expired.']
           .filter(Boolean)
           .join(' ');
@@ -1599,7 +1756,10 @@ export class Game {
           turnsRemaining: surge.turnsRemaining - 1,
         };
       } else if (nextPlayer === surge.owner) {
-        this.powerSurge = { ...surge, turnsRemaining: POWER_SURGE_EXTRA_TURNS };
+        this.powerSurge = {
+          ...surge,
+          turnsRemaining: this.rules.surgeExtraTurns,
+        };
       }
     }
     this.echo.currentPlayer = nextSeat;

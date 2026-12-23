@@ -1,6 +1,5 @@
 import { COLORS } from './deck.js';
 import {
-  HOT_POTATO_PENALTY,
   bestCompanions,
   bombDrawPenalty,
   canAddCompanion,
@@ -131,10 +130,7 @@ function duelFollowUp(context, hand, effect, color, symbol) {
   if (!context.odds || context.seats !== 2 || !hand.length || !skipsOpponent)
     return 0;
 
-  const blocked =
-    effect.type === 'reverse'
-      ? 0
-      : context.odds.shieldChance(context.nextSize, color);
+  const blocked = context.odds.shieldChance(context.nextSize, color);
   if (hand.length === 1) {
     const [last] = hand;
     const legalFinish =
@@ -207,7 +203,8 @@ function evaluate(game, context, card, companions) {
   const attack = exposed ? threat * (1 - blockChance) : 0;
   const bombRisk = odds && exposed ? odds.bombChance(nextSize) : 0.2;
   const finishing = rest.length === 0;
-  const potatoPenalty = game.hotPotato === 1 ? HOT_POTATO_PENALTY : 0;
+  const { rules } = game;
+  const potatoPenalty = game.hotPotato === 1 ? rules.hotPotatoPenalty : 0;
   let finishValue = 1000;
 
   switch (effect.type) {
@@ -230,14 +227,19 @@ function evaluate(game, context, card, companions) {
         attack *
         Math.min(
           10,
-          (effect.type === 'draw2' ? 2 : 4) * multiplier + potatoPenalty
+          game.limitDraw(rules[effect.type] * multiplier + potatoPenalty)
         ) *
         0.65;
       break;
     case 'draw7':
       score += attack;
-      if (nextSize < 7)
-        score += attack * (7 - nextSize + potatoPenalty * multiplier) * 0.6;
+      if (nextSize < rules.drawTarget)
+        score +=
+          attack *
+          game.limitDraw(
+            rules.drawTarget - nextSize + potatoPenalty * multiplier
+          ) *
+          0.6;
       break;
     case 'battle': {
       if (!exposed) break;
@@ -246,7 +248,7 @@ function evaluate(game, context, card, companions) {
         (numberTotal(rest) - expected) / (2 + Math.sqrt(nextSize) * 2.5);
       score +=
         Math.tanh(advantage) *
-        (4 + potatoPenalty) *
+        (rules.battlePenalty + potatoPenalty) *
         Math.min(3, multiplier) *
         (advantage > 0 ? attack : 1);
       // An empty hand can only tie or lose; a penalty can prevent going out.
@@ -263,7 +265,7 @@ function evaluate(game, context, card, companions) {
             : (game.armedBomb.penalty * 2 * multiplier) / 3 + potatoPenalty;
         }
       }
-      score -= bombRisk * bombDrawPenalty(companions.length);
+      score -= bombRisk * bombDrawPenalty(companions.length, rules.bombPerFuel);
       if (finishing) finishValue = bombRisk === 0 ? 1000 : 20 * (1 - bombRisk);
       if (game.pendingBomb === player && game.echo.deck.drawableCount)
         finishValue = 0;
@@ -299,7 +301,7 @@ function evaluate(game, context, card, companions) {
     mimicRank,
     rest,
     score,
-    symbol,
+    discard: { color, symbol, type: last.type },
     effect: effect.type,
   };
 }
@@ -307,7 +309,7 @@ function evaluate(game, context, card, companions) {
 // Project continuations across the next two own turns. Opponents may change
 // the discard, so a follow-up in the same color is discounted; a repeated
 // turn after a Skip or Reverse has no such uncertainty.
-function continuation(hand, color, symbol, depth, certain) {
+function continuation(hand, { color, symbol, type }, depth, certain) {
   if (!hand.length || !depth) return 0;
   const options = [];
   const seen = new Set();
@@ -317,7 +319,9 @@ function continuation(hand, color, symbol, depth, certain) {
     seen.add(key);
     const sameColor = card.color === color;
     const matchesSymbol =
-      card.symbol === symbol && !['shield', 'sequence'].includes(card.type);
+      card.type === 'sequence'
+        ? type === 'sequence'
+        : card.type !== 'shield' && card.symbol === symbol;
     if (
       card.color !== 'all' &&
       !sameColor &&
@@ -341,8 +345,7 @@ function continuation(hand, color, symbol, depth, certain) {
       certain || card.color === 'all' ? 1 : sameColor ? 0.65 : 0.25;
     options.push({
       rest,
-      color: nextColor,
-      symbol: last.symbol,
+      discard: { color: nextColor, symbol: last.symbol, type: last.type },
       gain: gain * likelihood,
     });
   }
@@ -352,14 +355,7 @@ function continuation(hand, color, symbol, depth, certain) {
     best = Math.max(
       best,
       option.gain +
-        0.5 *
-          continuation(
-            option.rest,
-            option.color,
-            option.symbol,
-            depth - 1,
-            false
-          )
+        0.5 * continuation(option.rest, option.discard, depth - 1, false)
     );
   }
   return best;
@@ -429,8 +425,7 @@ export function chooseOpponentMove(game, player, difficulty) {
         game.echo.currentPlayer;
       if (move.effect !== 'refresh')
         move.score +=
-          0.65 *
-          continuation(move.rest, move.color, move.symbol, 2, retainedTurn);
+          0.65 * continuation(move.rest, move.discard, 2, retainedTurn);
     }
     best = bestChoice(finalists, m => m.score);
   }
@@ -438,7 +433,7 @@ export function chooseOpponentMove(game, player, difficulty) {
     const triggersPotato = game.hotPotato === 1 && !game.drawnCard;
     const drawScore =
       (game.drawnCard ? 0 : -1.5) -
-      (triggersPotato ? HOT_POTATO_PENALTY * context.multiplier : 0);
+      (triggersPotato ? game.rules.hotPotatoPenalty * context.multiplier : 0);
     if (
       (hard && best.score < drawScore) ||
       (dumb && !best.rest.length && best.score > 10) ||

@@ -8,12 +8,19 @@ const DRAW_STACK_OFFSET = 4;
 const DISCARD_MIN_TILT = 5;
 const DISCARD_MAX_TILT = 10;
 const EXTRA_NUMBER_RANKS = [2, 5, 8];
+const COLORED_ACTION_COPIES = 2;
 
 export class Deck extends Actor {
   constructor(params = {}) {
-    const { pos = { x: 0, y: 0, theta: 0 }, vel = { vx: 0, vy: 0, omega: 0 } } =
-      params || {};
+    const {
+      pos = { x: 0, y: 0, theta: 0 },
+      vel = { vx: 0, vy: 0, omega: 0 },
+      headless = false,
+      random = () => Math.random(),
+    } = params || {};
     super({ pos, vel });
+    this.headless = headless;
+    this.random = random;
     this.drawPile = { cards: [], pos: pos, parent: this };
     this.discardPile = { cards: [], pos: pos, parent: this };
     this.onCardTransferred = null;
@@ -41,7 +48,7 @@ export class Deck extends Actor {
         }
       }
       // Add the special cards
-      for (let copy = 0; copy < 2; copy++) {
+      for (let copy = 0; copy < COLORED_ACTION_COPIES; copy++) {
         this.drawPile.cards.push(
           new Card({
             value: 10,
@@ -78,7 +85,7 @@ export class Deck extends Actor {
       }
     }
     // Add the wilds
-    for (let copy = 0; copy < 4; copy++) {
+    for (let copy = 0; copy < 2; copy++) {
       this.drawPile.cards.push(
         new Card({
           value: 13,
@@ -90,6 +97,8 @@ export class Deck extends Actor {
           id: ++id,
         })
       );
+    }
+    for (let copy = 0; copy < 4; copy++) {
       this.drawPile.cards.push(
         new Card({
           value: 14,
@@ -103,24 +112,28 @@ export class Deck extends Actor {
       );
     }
 
+    const coloredAdditions = [
+      { type: 'bomb', value: 15 },
+      { type: 'sequence', value: 16 },
+      { type: 'echo', value: 20 },
+      { type: 'mimic', value: 21 },
+      { type: 'powerSurge', value: 22 },
+      { type: 'shield', value: 24 },
+    ];
     const additions = [
-      ...COLORS.map(color => ({ type: 'bomb', color, value: 15 })),
-      ...COLORS.flatMap(color =>
-        Array.from({ length: 3 }, () => ({
-          type: 'sequence',
-          color,
-          value: 16,
-        }))
+      ...coloredAdditions.flatMap(card =>
+        COLORS.flatMap(color =>
+          Array.from({ length: COLORED_ACTION_COPIES }, () => ({
+            ...card,
+            color,
+          }))
+        )
       ),
-      ...Array.from({ length: 2 }, () => ({ type: 'sequence', value: 16 })),
+      ...Array.from({ length: 4 }, () => ({ type: 'sequence', value: 16 })),
       ...Array.from({ length: 4 }, () => ({ type: 'battle', value: 17 })),
       ...Array.from({ length: 4 }, () => ({ type: 'refresh', value: 18 })),
       ...Array.from({ length: 2 }, () => ({ type: 'draw7', value: 19 })),
-      ...COLORS.map(color => ({ type: 'echo', color, value: 20 })),
-      ...COLORS.map(color => ({ type: 'mimic', color, value: 21 })),
-      ...COLORS.map(color => ({ type: 'powerSurge', color, value: 22 })),
       ...Array.from({ length: 4 }, () => ({ type: 'hotPotato', value: 23 })),
-      ...COLORS.map(color => ({ type: 'shield', color, value: 24 })),
       ...Array.from({ length: 2 }, () => ({
         type: 'shield',
         value: 24,
@@ -148,7 +161,7 @@ export class Deck extends Actor {
   }
   shuffleCards(cards) {
     for (let i = cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(this.random() * (i + 1));
       [cards[i], cards[j]] = [cards[j], cards[i]];
     }
   }
@@ -175,6 +188,7 @@ export class Deck extends Actor {
   moveCardToPile(card, pile, ms, easing = 'easeOutCubic', position = pile.pos) {
     pile.cards.push(card);
     this.onCardTransferred?.(card);
+    if (this.headless) return;
     return card.moveTo(position, ms, easing);
   }
   async discardCard(source, card, ms, signal, easing) {
@@ -185,10 +199,13 @@ export class Deck extends Actor {
     source.cards.splice(index, 1);
     card.faceUp = true;
     const position = { ...this.discardPile.pos };
-    const tilt = 2 * Math.random() - 1;
-    const degrees =
-      DISCARD_MIN_TILT + Math.abs(tilt) * (DISCARD_MAX_TILT - DISCARD_MIN_TILT);
-    position.theta += tilt < 0 ? -degrees : degrees;
+    if (!this.headless) {
+      const tilt = 2 * Math.random() - 1;
+      const degrees =
+        DISCARD_MIN_TILT +
+        Math.abs(tilt) * (DISCARD_MAX_TILT - DISCARD_MIN_TILT);
+      position.theta += tilt < 0 ? -degrees : degrees;
+    }
     await this.moveCardToPile(card, this.discardPile, ms, easing, position);
     signal?.throwIfAborted();
 
@@ -237,6 +254,7 @@ export class Deck extends Actor {
       returned.map((card, index) => {
         card.faceUp = false;
         this.onCardTransferred?.(card);
+        if (this.headless) return;
         return card.moveTo(
           this.drawPileCardPosition(index),
           ms,

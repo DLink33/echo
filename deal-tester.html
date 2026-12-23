@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="styles/deal-tester.css" />
     <link rel="stylesheet" href="styles/wild-color-picker.css" />
     <link rel="stylesheet" href="styles/card-help.css" />
+    <link rel="stylesheet" href="styles/shield-response.css" />
     <title>Echo Game Debugger</title>
   </head>
   <body>
@@ -44,11 +45,12 @@
       </div>
       <section class="controls">
         <h1>Game debugger</h1>
+        <p class="hand-sort-hint"><a href="balance-lab.html">Open Balance Lab</a></p>
         <form id="deal-form">
           <label class="wide">
             Deck
             <select id="deck-type">
-              <option value="standard" data-size="170">Standard deck</option>
+              <option value="standard" data-size="186">Standard deck</option>
               <option value="test" data-size="12">Numbered test deck</option>
             </select>
           </label>
@@ -58,8 +60,8 @@
               id="deck-size"
               type="number"
               min="1"
-              max="170"
-              value="170"
+              max="186"
+              value="186"
               required
             />
           </label>
@@ -78,7 +80,7 @@
               id="hand-size"
               type="number"
               min="1"
-              max="170"
+              max="186"
               value="7"
               required
             />

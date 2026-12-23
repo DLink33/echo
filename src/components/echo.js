@@ -16,21 +16,26 @@ export class Echo {
       rounds = 1,
       trackScore = false,
       test = false,
+      headless = false,
+      random,
     } = params || {};
-    const { width, height } = getCanvasDimensions();
+    const { width, height } = headless
+      ? { width: 0, height: 0 }
+      : getCanvasDimensions();
     const DeckType = test ? TestDeck : Deck;
     const drawPosition = {
       x: Math.ceil((width - CARD_WIDTH - DECK_SPACING) / 2),
       y: height / 2,
       theta: 0,
     };
-    this.deck = new DeckType({ pos: drawPosition });
+    this.deck = new DeckType({ pos: drawPosition, headless, random });
     this.deck.discardPile.pos = { ...drawPosition, x: width - drawPosition.x };
     this.players = [];
     this.numPlayers = numPlayers;
     this.handSize = handSize;
     this.rounds = rounds;
     this.trackScore = trackScore;
+    this.headless = headless;
     this.currentPlayer = null;
     this.direction = false; // true will mean CW, false will mean CCW
     this.winner = null;
@@ -92,10 +97,10 @@ export class Echo {
     };
     // Create all necessary players
     for (let i = 0; i < this.numPlayers; i++) {
-      let pos1 = calcPlayerPos(i);
       let currentPlayer = new Player({
         name: `Player ${i + 1}`,
-        pos: pos1,
+        pos: this.headless ? undefined : calcPlayerPos(i),
+        headless: this.headless,
       });
       this.players.push(currentPlayer);
     }
@@ -107,7 +112,7 @@ export class Echo {
       this.players[i].Player2Right = this.players[(i + 1) % this.numPlayers];
     }
     // Set the first player as the user
-    this.players[0].isUser = true;
+    this.players[0].isUser = !this.headless;
   }
   async batchDeal(
     handSizes = this.players.map(() => this.handSize),

@@ -17,9 +17,11 @@ export class Player extends Actor {
       player2Left = undefined,
       player2Right = undefined,
       isUser = false,
+      headless = false,
     } = params || {};
     super({ pos, vel });
     this.isUser = isUser;
+    this.headless = headless;
     this.name = name;
     this.points = points;
     this.hand = { cards: [], pos: pos, parent: this };
@@ -79,6 +81,7 @@ export class Player extends Actor {
     return cardPositions;
   }
   async adjustCardPositions(sort = this.isUser) {
+    if (this.headless) return;
     if (sort) {
       if (this.sortByValue) {
         this.sortHandByValue(false);

@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { Game } from '../src/components/game.js';
 import { Card } from '../src/components/card.js';
+import { Deck } from '../src/components/deck.js';
 import { chooseOpponentMove } from '../src/components/opponent-strategy.js';
 import { OpponentMemory } from '../src/components/opponent-memory.js';
 
@@ -239,7 +240,8 @@ test('Hard keeps a Wild Sequence as a finish available on any color next turn', 
 });
 
 test('Hard plays a Bomb more readily when all potential counters have been discarded', () => {
-  const bomb = action('bomb', 'red');
+  const bombs = new Deck().drawPile.cards.filter(card => card.type === 'bomb');
+  const bomb = bombs.find(card => card.color === 'red');
   const nine = num('red', 9);
   const game = table(
     [bomb, num('blue', 4), nine, num('green', 9), action('skip', 'blue')],
@@ -249,7 +251,7 @@ test('Hard plays a Bomb more readily when all potential counters have been disca
   const bot = game.activePlayer;
   expect(chooseOpponentMove(game, bot, 'hard').card).toBe(nine);
   game.echo.deck.discardPile.cards.unshift(
-    ...['blue', 'yellow', 'green'].map(color => action('bomb', color))
+    ...bombs.filter(card => card !== bomb)
   );
   expect(chooseOpponentMove(game, bot, 'hard').card).toBe(bomb);
 });
@@ -268,7 +270,7 @@ test('Hard wins a duel by playing Draw Two before its last matching number', asy
   expect(game.echo.winner).toBe(bot);
 });
 
-test('Hard prefers a winning Reverse over a Skip that could be blocked', () => {
+test('Hard accounts for Shields against both Reverse and Skip in a duel', () => {
   const skip = action('skip', 'yellow');
   const reverse = action('reverse', 'yellow');
   const game = table(
@@ -276,9 +278,7 @@ test('Hard prefers a winning Reverse over a Skip that could be blocked', () => {
     [[action('shield', 'yellow'), ...stock(4)]],
     num('yellow', 8)
   );
-  expect(chooseOpponentMove(game, game.activePlayer, 'hard').card).toBe(
-    reverse
-  );
+  expect(chooseOpponentMove(game, game.activePlayer, 'hard').card).toBe(skip);
 });
 
 test('Hard calls a color that sets up a finish after Wild Draw Four', () => {

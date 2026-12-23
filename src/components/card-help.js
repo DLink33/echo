@@ -13,7 +13,7 @@ const PLAY_WILD = 'Play on any discard and choose the active color.';
 
 const EFFECTS = {
   reverse:
-    'Reverse the direction of play. The player who was immediately before you takes the next turn. With two players, you take another turn.',
+    'Reverse the direction of play. The player who was immediately before you takes the next turn. With two players, you take another turn unless your opponent blocks the skip with a matching Shield.',
   skip: 'The next player loses their turn. Power Surge skips additional players, up to all your opponents. A skipped player can block with a Shield of this color and take the turn.',
   draw2:
     'The next player draws two cards and loses their turn. Power Surge multiplies the draw. A Shield of this color blocks the attack and gives the defender their turn.',
@@ -35,7 +35,7 @@ const EFFECTS = {
   powerSurge:
     'Double the next Skip or the draw penalty from Draw Two, Wild Draw Four, Bomb, Wild Battle, or Hot Potato. Another Surge doubles the active multiplier and restarts its duration. An unused boost lasts through the latest Surge player’s next turn and the turn after it.',
   shield:
-    'Play when its color is active, or use it to block a matching Skip, draw attack, Wild Battle, or Bomb detonation. Match the chosen color for a Wild attack. The attacker draws one card. Play Shield on your turn when Hot Potato is at one to defuse it.',
+    'Play when its color is active, or use it to block a matching Skip, a two-player Reverse, a draw attack, Wild Battle, or Bomb detonation. Match the chosen color for a Wild attack. The attacker draws one card. Play Shield on your turn when Hot Potato is at one to defuse it.',
 };
 
 function describeCard(card) {
@@ -48,7 +48,7 @@ function describeCard(card) {
   if (type === 'sequence') {
     const play = wild
       ? 'Play on any discard. Click the discard pile to play alone and choose the active color, or first select at least two consecutive numbers in any mix of colors.'
-      : `Play when ${color} is active. Play this card alone or select at least two consecutive ${color} numbers.`;
+      : `Play when ${color} is active or when any Sequence card is on top of the discard pile. A click plays this card alone if you have no run. If you have a run, select at least two consecutive ${color} numbers or confirm the card by itself.`;
     return {
       name: wild ? 'Echo Sequence' : `${colorName} Sequence`,
       description: `${play}\n\nSelect the numbers in ascending or descending order, then click the discard pile to confirm. The last number sets the color and number to match next.`,
@@ -64,7 +64,7 @@ function describeCard(card) {
   if (type === 'shield' && wild) {
     return {
       name: ECHO_SHIELD_NAME,
-      description: `${PLAY_WILD}\n\nBlock Skip, draw attacks, Wild Battle, or Bomb detonation in any color. The attacker draws one and the attack’s color stays active. Play Echo Shield on your turn when Hot Potato is at one to defuse it.`,
+      description: `${PLAY_WILD}\n\nBlock Skip, a two-player Reverse, draw attacks, Wild Battle, or Bomb detonation in any color. The attacker draws one and the attack’s color stays active. Play Echo Shield on your turn when Hot Potato is at one to defuse it.`,
     };
   }
   if (type === 'mimic' || type === 'shield')

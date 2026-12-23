@@ -15,8 +15,8 @@ export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
 export const HOT_POTATO_PENALTY = 3;
 export const ECHO_SHIELD_NAME = 'Echo Shield';
 
-export function bombDrawPenalty(fuelCount) {
-  return 2 * Math.max(1, fuelCount);
+export function bombDrawPenalty(fuelCount, perFuel = 2) {
+  return perFuel * Math.max(1, fuelCount);
 }
 
 export function* sequenceAssignments(cards) {
