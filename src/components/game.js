@@ -11,6 +11,12 @@ import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
+import { OpponentMemory } from './opponent-memory.js';
+import {
+  chooseOpponentColor,
+  chooseOpponentMove,
+  COMPUTER_LEVELS,
+} from './opponent-strategy.js';
 import { chooseCardOption } from './card-choice.js';
 import {
   EXPANSION_CARD_NAMES,
@@ -73,15 +79,6 @@ function washPositions(count, center, rotation) {
   });
 }
 
-function preferredWildColor(cards) {
-  const colors = COLORS.map(color => ({
-    color,
-    count: cards.filter(card => card.color === color).length,
-  }));
-  colors.sort((a, b) => b.count - a.count);
-  return colors[0].color;
-}
-
 function boardPoint(event) {
   const canvas = event.currentTarget;
   return {
@@ -118,6 +115,50 @@ export class Game {
 
   get activePlayer() {
     return this.echo.players[this.echo.currentPlayer] ?? null;
+  }
+
+  getPlayerDifficulty(seat) {
+    const player = this.echo.players[seat];
+    return player?.isUser ? 'human' : player?.difficulty;
+  }
+
+  setPlayerDifficulty(seat, difficulty) {
+    const player = this.echo.players[seat];
+    if (
+      !player ||
+      !(
+        COMPUTER_LEVELS.includes(difficulty) ||
+        (seat === 0 && difficulty === 'human')
+      )
+    )
+      return false;
+    if (difficulty === this.getPlayerDifficulty(seat)) return true;
+    const human = difficulty === 'human';
+    if (player.isUser !== human) {
+      this.comboSelection = null;
+      this.setHoveredCard(null);
+      for (const card of player.hand.cards) card.faceUp = human;
+    }
+    player.isUser = human;
+    player.difficulty = difficulty;
+    if (
+      player === this.activePlayer &&
+      !this.playInProgress &&
+      this.roundController
+    )
+      this.startTurn(this.roundController.signal);
+    return true;
+  }
+
+  getEchoSource() {
+    return this.echo.deck.discardPile.cards.findLast(
+      next => !ECHO_EXCLUDED_TYPES.has(next.type)
+    );
+  }
+
+  get activeColor() {
+    const top = this.echo.deck.discardPile.cards.at(-1);
+    return top?.color === 'all' ? this.wildColor : top?.color;
   }
 
   get isBombFinishPending() {
@@ -170,6 +211,7 @@ export class Game {
   }
   handleBoardClick(event) {
     const player = this.echo.players[0];
+    if (!player.isUser) return;
     const card = this.userCardAt(event);
     const { discardPile, drawPile } = this.echo.deck;
     if (this.comboSelection) {
@@ -305,7 +347,7 @@ export class Game {
       this.showFaces === false || surgeTilt || this.mimicFaces.size
         ? new Set(deck.discardPile.cards)
         : null;
-    const userCards = players[0].hand.cards;
+    const userCards = players[0].isUser ? players[0].hand.cards : [];
     const lift = this.getHoverLift();
     const helpPoint = this.cardHelp?.boardPoint();
     let helpCard = null;
@@ -385,7 +427,7 @@ export class Game {
         y + 68
       );
     }
-    if (this.canDraw(players[0])) {
+    if (players[0].isUser && this.canDraw(players[0])) {
       const drawCount = this.drawCountFor(players[0]);
       const { x, y } = (deck.drawPile.cards.at(-1) ?? deck.drawPile).pos;
       ctx.fillStyle = 'white';
@@ -433,7 +475,13 @@ export class Game {
   }
   userCardAt(event, keepRestingSlot = false) {
     const player = this.echo.players[0];
-    if (!player.hasTurn || this.playInProgress || this.pendingDraw) return null;
+    if (
+      !player.isUser ||
+      !player.hasTurn ||
+      this.playInProgress ||
+      this.pendingDraw
+    )
+      return null;
 
     const { x, y } = boardPoint(event);
     const { cards } = player.hand;
@@ -498,10 +546,12 @@ export class Game {
   prepareDeck(deckSize) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
+      player.difficulty = player.isUser ? 'human' : 'easy';
       player.game = this;
       player.onHandLayout = cards => this.reorderCardActors(cards);
     }
     const cards = this.echo.deck.drawPile.cards;
+    this.opponentMemory = new OpponentMemory(cards);
     if (!this.test) {
       this.echo.deck.shuffleCards(cards);
     }
@@ -514,6 +564,7 @@ export class Game {
 
   resetDeck() {
     this.cancelRound();
+    this.opponentMemory.weakness.clear();
     this.debugHistory?.clear();
     this.dealFinished = null;
     this.wildColor = null;
@@ -768,7 +819,7 @@ export class Game {
           const color =
             firstPlayer.isUser && this.isRunning
               ? await chooseWildColor(signal, { required: true })
-              : preferredWildColor(firstPlayer.hand.cards);
+              : chooseOpponentColor(this, firstPlayer);
           signal.throwIfAborted();
           this.wildColor = color;
           break;
@@ -845,7 +896,7 @@ export class Game {
         : card.color === topCard.color || card.symbol === this.matchSymbol)
     );
   }
-  async playCard(player, card, color, companions) {
+  async playCard(player, card, color, companions, chosenMimicRank) {
     if (!this.canPlayCard(player, card)) return false;
 
     const before = this.debugHistory?.capture(this);
@@ -853,12 +904,7 @@ export class Game {
     const { deck } = this.echo;
     const previousBomb = this.pendingBomb;
     const isCombo = this.usesCompanions(player, card);
-    const echoSource =
-      card.type === 'echo'
-        ? deck.discardPile.cards.findLast(
-            next => !ECHO_EXCLUDED_TYPES.has(next.type)
-          )
-        : null;
+    const echoSource = card.type === 'echo' ? this.getEchoSource() : null;
     const effectCard = echoSource ?? card;
     const effectType = effectCard.type;
     const chooseAfterRefresh =
@@ -914,7 +960,12 @@ export class Game {
       ) {
         mimicRanks = [...new Set(assignments.map(ranks => ranks.at(-1)))];
       }
-      let mimicRank = mimicRanks[0] ?? null;
+      if (
+        chosenMimicRank !== undefined &&
+        !mimicRanks.includes(chosenMimicRank)
+      )
+        return false;
+      let mimicRank = chosenMimicRank ?? mimicRanks[0] ?? null;
       if (player.isUser && this.isRunning && mimicRanks.length > 1) {
         const picked = await chooseCardOption(
           'Choose a number for Mimic',
@@ -944,7 +995,7 @@ export class Game {
             this.setHoveredCard(null);
             color = await chooseWildColor(signal);
           } else {
-            color = preferredWildColor(player.hand.cards);
+            color = chooseOpponentColor(this, player);
           }
         }
         if (signal.aborted || !COLORS.includes(color)) return false;
@@ -1008,7 +1059,7 @@ export class Game {
           color ??
           (player.isUser && this.isRunning
             ? await chooseWildColor(signal, { required: true })
-            : preferredWildColor(player.hand.cards));
+            : chooseOpponentColor(this, player));
         signal.throwIfAborted();
       }
       if (echoSource?.type === 'mimic') {
@@ -1040,7 +1091,7 @@ export class Game {
         signal.throwIfAborted();
       }
       if (chooseAfterRefresh)
-        this.wildColor = preferredWildColor(player.hand.cards);
+        this.wildColor = chooseOpponentColor(this, player);
       if (echoSource) {
         const name =
           STANDARD_ACTION_NAMES[effectType] ?? EXPANSION_CARD_NAMES[effectType];
@@ -1070,6 +1121,7 @@ export class Game {
       !winner && !turnShield && seat !== this.echo.currentPlayer
         ? (DRAW_PENALTIES[effectType] ?? 0) * multiplier
         : 0;
+    this.opponentMemory.observePlay(player, bundle, this.wildColor);
     this.debugHistory?.record(before, {
       player: player.name,
       cards: bundle,
@@ -1108,6 +1160,26 @@ export class Game {
       card => card.type === 'shield' && card.color === color
     );
     if (!shield) return false;
+    if (!defender.isUser) {
+      if (defender.difficulty === 'dumb') return false;
+      if (
+        ['medium', 'hard'].includes(defender.difficulty) &&
+        attack === 'Wild Battle' &&
+        defender.hand.cards.length > 1
+      ) {
+        const attackerSize = this.activePlayer?.hand.cards.length ?? 0;
+        const average =
+          defender.difficulty === 'hard'
+            ? this.opponentMemory.unseen(
+                defender.hand.cards,
+                deck.discardPile.cards
+              ).meanPoints
+            : this.opponentMemory.averagePoints;
+        // Keep the Shield when accepting Battle is likely to hurt the challenger.
+        if (numberTotal(defender.hand.cards) > attackerSize * average + 3)
+          return false;
+      }
+    }
 
     if (defender.isUser && this.isRunning) {
       const label = `Play ${color} Shield`;
@@ -1124,6 +1196,7 @@ export class Game {
       return false;
     signal.throwIfAborted();
     this.wildColor = null;
+    this.opponentMemory.observePlay(defender, [shield]);
     this.turnEffect = [
       this.turnEffect,
       `${defender.name} blocked ${attack} with a ${color} Shield.`,
@@ -1259,6 +1332,7 @@ export class Game {
               )
             );
         signal.throwIfAborted();
+        if (!lastCard) this.opponentMemory.weakness.delete(player);
         this.turnEffect = lastCard
           ? `${player.name} drew one after playing their last card, Hand Refresh.`
           : `${player.name} refreshed ${count} cards.`;
@@ -1335,6 +1409,7 @@ export class Game {
       previousCount
     );
     signal.throwIfAborted();
+    this.opponentMemory.observeDraw(player, drawn);
     return drawn;
   }
   async resolveHotPotatoDraw(player, drawnCount, signal) {
@@ -1425,6 +1500,7 @@ export class Game {
 
     const { signal } = this.roundController;
     if (this.drawnCard) {
+      this.opponentMemory.observePass(player, this.activeColor);
       this.debugHistory?.record(before, {
         player: player.name,
         message: 'passed.',
@@ -1471,6 +1547,8 @@ export class Game {
     if (this.canPlayCard(player, this.drawnCard)) {
       this.startTurn(signal);
     } else {
+      if (!penalty && count > 0)
+        this.opponentMemory.observePass(player, this.activeColor);
       this.advanceTurn(signal);
     }
     return true;
@@ -1519,16 +1597,14 @@ export class Game {
     const player = this.activePlayer;
     if (!player || player.isUser || this.playInProgress) return false;
 
-    const playable = player.hand.cards.filter(card =>
-      this.canPlayCard(player, card)
+    const { card, color, companions, mimicRank } = chooseOpponentMove(
+      this,
+      player,
+      player.difficulty
     );
-    const card =
-      (this.canCounterBomb(player) &&
-        playable.find(card => card.type === 'bomb')) ||
-      playable.find(card => card.type === 'sequence' || card.type === 'bomb') ||
-      playable.find(card => card.color !== 'all') ||
-      playable[0];
-    return card ? player.playCard(card) : this.drawCards(player);
+    return card
+      ? this.playCard(player, card, color, companions, mimicRank)
+      : this.drawCards(player);
   }
   bringActorToFront(card) {
     const index = this.actors.indexOf(card);

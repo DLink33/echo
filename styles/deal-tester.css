@@ -74,6 +74,19 @@ select {
   width: 100%;
 }
 
+.seat-difficulties {
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid #364152;
+  border-radius: 6px;
+}
+
+#player-difficulties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
 .checkbox {
   display: flex;
   align-items: center;

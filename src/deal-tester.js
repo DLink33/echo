@@ -1,3 +1,4 @@
+import { COMPUTER_LEVELS } from './components/opponent-strategy.js';
 import { Game } from './components/game.js';
 import { loadGameArt } from './display.js';
 import { turnMessage } from './turn-message.js';
@@ -21,9 +22,34 @@ const status = document.querySelector('#deal-status');
 const dealButtons = form.querySelectorAll('button[type="submit"]');
 const shuffleButton = document.querySelector('#shuffle-deck');
 const resetButton = document.querySelector('#reset-deck');
+const profiles = ['human', 'easy', 'easy', 'easy'];
+const difficultyControls = document.querySelector('#player-difficulties');
 let game;
 let pendingShuffle;
 let startingDirection = turnDirection.value === 'cw';
+
+function showSeatControls() {
+  difficultyControls.replaceChildren();
+  for (let seat = 0; seat < Number(playerCount.value); seat++) {
+    const label = document.createElement('label');
+    label.textContent = `Player ${seat + 1}`;
+    const select = document.createElement('select');
+    const levels = seat === 0 ? ['human', ...COMPUTER_LEVELS] : COMPUTER_LEVELS;
+    for (const level of levels) {
+      select.add(new Option(level[0].toUpperCase() + level.slice(1), level));
+    }
+    select.value = profiles[seat];
+    select.addEventListener('change', () => {
+      profiles[seat] = select.value;
+      game?.setPlayerDifficulty(seat, select.value);
+      if (game) refreshDebugState();
+    });
+    label.append(select);
+    difficultyControls.append(label);
+  }
+}
+playerCount.addEventListener('change', showSeatControls);
+showSeatControls();
 
 deckType.addEventListener('change', () => {
   const { size } = deckType.selectedOptions[0].dataset;
@@ -136,6 +162,7 @@ function prepareTable() {
     showFaces: showFaces.checked,
     debug: true,
   });
+  profiles.slice(0, numPlayers).forEach((level, seat) => game.setPlayerDifficulty(seat, level));
   game.echo.direction = startingDirection;
   game.setOpponentAutoPlay(autoOpponents.checked);
   game.onTurnChange = () => {

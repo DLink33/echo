@@ -25,6 +25,19 @@ In the tester, use **Shuffle deck** before dealing. The cards wash around the dr
 
 After dealing, click a matching card in your hand when your edge of the table glows. You can click the draw pile to draw one card even if you already have a match. If the drawn card is playable, it lifts above your hand. Click it to play, or click the draw pile again to pass. If the card is unplayable or you drew a penalty, your turn ends automatically. The other players play and draw automatically in the main game.
 
+### Computer opponents
+
+In the main game, **Opponent difficulty** applies to all three computer players. In the tester, **Player difficulty** sets each seat independently. Player 1 defaults to Human and can also use any computer level. Turn off automatic play and use **Step opponent action** to inspect one decision at a time, including a computer-controlled Player 1. Changes apply to the next decision and carry over when you reset the table.
+
+| Level | How it plays |
+| --- | --- |
+| Dumb | Tries to lose. It picks the least favorable play it evaluates, breaks up useful combinations, declines Shields, and can pass up a win or concede a final Bomb. |
+| Easy (default) | Uses the original priority order. It counters a Bomb first, then prefers a Sequence or Bomb, a colored card, and finally a Wild. |
+| Medium | Looks for a finish, compares legal plays and their companions, saves useful actions, and keeps numbers that could form a Sequence. It pressures opponents with short hands and estimates Battle outcomes from number totals and public hand sizes. |
+| Hard | Adds card counting, estimates the chance of a Bomb counter or matching Shield, and learns which colors opponents have passed on. It projects up to two future turns of its own and can draw or pass when playing would be worse. In a duel, it looks for a finish after Skip, Reverse, or a draw penalty and can call a Wild Draw Four color to set up its last card. |
+
+Computer players use their own cards and public table information. Showing all hands in the tester gives the same decisions as hiding them. Undo and redo restore the color observations along with the table.
+
 ### Standard deck
 
 | Card           |             Per color | Wild copies |   Total |
