@@ -27,10 +27,10 @@ test('keeps the original cards alongside the new colored cards and unique IDs', 
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 148 cards with the agreed Echo card counts', () => {
+test('a complete deck contains 150 cards with the agreed Echo card counts', () => {
   const cards = deck.drawPile.cards;
-  expect(cards).toHaveLength(148);
-  expect(cards.filter(card => card.color === 'all')).toHaveLength(24);
+  expect(cards).toHaveLength(150);
+  expect(cards.filter(card => card.color === 'all')).toHaveLength(26);
   expect(
     cards.filter(card => card.type === 'bomb').map(card => card.color)
   ).toEqual(COLORS);
@@ -41,7 +41,8 @@ test('a complete deck contains 148 cards with the agreed Echo card counts', () =
   expect(cards.filter(card => card.type === 'refresh')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'draw7')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'hotPotato')).toHaveLength(4);
-  for (const type of ['echo', 'mimic', 'powerSurge', 'shield']) {
+  expect(cards.filter(card => card.type === 'shield').map(card => card.color)).toEqual([...COLORS, 'all', 'all']);
+  for (const type of ['echo', 'mimic', 'powerSurge']) {
     expect(
       cards.filter(card => card.type === type).map(card => card.color)
     ).toEqual(COLORS);
@@ -55,6 +56,26 @@ test('draws from the top of the pile in order', async () => {
 
   expect(hand.cards).toEqual(original.slice(-2).reverse());
   expect(cards).toEqual(original.slice(0, -2));
+});
+
+test('discards land at the pile center with individual angles', async () => {
+  const [first, second] = deck.drawPile.cards.slice(-2);
+  vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.5);
+  const { pos } = deck.discardPile;
+  const firstLanding = { ...pos, theta: pos.theta - 10 };
+  const secondLanding = { ...pos, theta: pos.theta + 5 };
+
+  await deck.discardCard(deck.drawPile, first, 300);
+  await deck.discardCard(deck.drawPile, second, 300);
+
+  expect(first.moveTo).toHaveBeenCalledWith(firstLanding, 300, 'easeOutCubic');
+  expect(second.moveTo).toHaveBeenCalledWith(
+    secondLanding,
+    300,
+    'easeOutCubic'
+  );
+  expect(first.pos).toEqual(firstLanding);
+  expect(second.pos).toEqual(secondLanding);
 });
 
 test('value-first sorting puts all Wild cards above all colored cards', () => {

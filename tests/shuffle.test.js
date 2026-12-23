@@ -117,6 +117,7 @@ test('recycled discards wash into a new draw pile before the draw continues', as
   } = game.echo;
   const [older, newer, top] = deck.discardPile.cards;
   const originalTopPosition = top.getPosition();
+  const newerPosition = newer.getPosition();
   expect(deck.drawPile.cards).toHaveLength(0);
 
   const draw = game.drawCards(player);
@@ -124,7 +125,7 @@ test('recycled discards wash into a new draw pile before the draw continues', as
   expect(game.actors.at(-1)).toBe(top);
   expect(deck.drawPile.cards).toEqual([newer, older]);
   expect(deck.drawPile.cards.every(card => !card.faceUp)).toBe(true);
-  expect(newer.transform.startPos).toEqual(originalTopPosition);
+  expect(newer.transform.startPos).toEqual(newerPosition);
   const spread = newer.transform.dest;
   expect(spread).not.toEqual(originalTopPosition);
 

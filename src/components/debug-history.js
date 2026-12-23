@@ -15,33 +15,37 @@ export class DebugHistory {
   }
 
   capture(game) {
+    const capturedAt = performance.now();
     const { deck, players, currentPlayer, direction, winner, gameOver } =
       game.echo;
     const {
       wildColor,
       pendingDraw,
-      pendingBomb,
+      armedBomb,
       hotPotato,
       powerSurge,
       mimicRank,
       mimicFaces,
       turnEffect,
       drawnCard,
+      drawPlayOptions,
     } = game;
     return {
+      capturedAt,
       round: { currentPlayer, direction, winner, gameOver },
       // Evidence records are replaced rather than mutated by OpponentMemory.
       weakness: new Map(game.opponentMemory.weakness),
       game: {
         wildColor,
         pendingDraw,
-        pendingBomb,
+        armedBomb,
         hotPotato,
         powerSurge,
         mimicRank,
         mimicFaces: new Map(mimicFaces),
         turnEffect,
         drawnCard,
+        drawPlayOptions,
       },
       piles: [
         deck.drawPile,
@@ -58,7 +62,8 @@ export class DebugHistory {
   }
 
   record(before, action) {
-    this.entries.push({ before, action });
+    const durationMs = performance.now() - before.capturedAt;
+    this.entries.push({ before, action: { ...action, durationMs } });
     this.redoEntries.length = 0;
   }
 

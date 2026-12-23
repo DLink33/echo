@@ -63,6 +63,10 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
   const game = new Game();
   const { deck, players } = game.echo;
   const { cards } = deck.drawPile;
+  const stackOffsets = [-16, -12, -8, -4, 0, 0];
+  expect(
+    cards.slice(0, 6).map(card => card.pos.x - deck.drawPile.pos.x)
+  ).toEqual(stackOffsets);
   const openingIndex = cards.length - 29;
   const numberIndex = cards.findIndex(card => card.type === 'number');
   [cards[openingIndex], cards[numberIndex]] = [
@@ -83,7 +87,13 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
   await vi.runAllTimersAsync();
   await deal;
 
-  expect(opener.pos).toEqual(deck.discardPile.pos);
+  expect(opener.pos).toMatchObject({
+    x: deck.discardPile.pos.x,
+    y: deck.discardPile.pos.y,
+  });
+  expect(
+    cards.slice(0, 6).map(card => card.pos.x - deck.drawPile.pos.x)
+  ).toEqual(stackOffsets);
   expect(game.activePlayer).toBe(players[0]);
   expect(game.echo.nextPlayer).toBe(1);
 });
@@ -336,7 +346,10 @@ test('starts the glow on play and passes the turn only after the card lands', as
   expect(player.hasTurn).toBe(true);
   await vi.advanceTimersByTimeAsync(1);
   expect(await play).toBe(true);
-  expect(selected.pos).toEqual(deck.discardPile.pos);
+  expect(selected.pos).toMatchObject({
+    x: deck.discardPile.pos.x,
+    y: deck.discardPile.pos.y,
+  });
   expect(opponent.hasTurn).toBe(true);
 
   await vi.advanceTimersByTimeAsync(649);
@@ -697,7 +710,7 @@ test.each(['red', 'green'])(
   }
 );
 
-test.each(['play', 'pass', 'miss'])(
+test.each(['play the new card', 'play the original card', 'pass', 'miss'])(
   'a player who already has a match can draw and %s',
   async outcome => {
     vi.useFakeTimers();
@@ -745,14 +758,17 @@ test.each(['play', 'pass', 'miss'])(
       expect(game.activePlayer).toBe(player);
       expect(player.hand.cards[0]).toBe(drawnCard);
       expect(game.canPlayCard(player, drawnCard)).toBe(true);
-      expect(await player.playCard(matchingCard)).toBe(false);
+      expect(game.canPlayCard(player, matchingCard)).toBe(true);
 
-      if (outcome === 'play') {
-        const play = player.playCard(drawnCard);
+      if (outcome !== 'pass') {
+        const playOriginal = outcome === 'play the original card';
+        const playedCard = playOriginal ? matchingCard : drawnCard;
+        const keptCard = playOriginal ? drawnCard : matchingCard;
+        const play = player.playCard(playedCard);
         await vi.runAllTimersAsync();
         expect(await play).toBe(true);
-        expect(deck.discardPile.cards).toEqual([opener, drawnCard]);
-        expect(player.hand.cards).toEqual([matchingCard]);
+        expect(deck.discardPile.cards).toEqual([opener, playedCard]);
+        expect(player.hand.cards).toEqual([keptCard]);
       } else {
         vi.spyOn(display, 'cardContainsPoint').mockImplementation(
           card => card === deck.drawPile.cards.at(-1)

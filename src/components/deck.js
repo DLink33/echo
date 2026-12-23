@@ -1,10 +1,12 @@
 import { Actor } from './actor.js';
 import { Card } from './card.js';
-import { EXPANSION_CARD_NAMES } from './expansion-cards.js';
+import { ECHO_SHIELD_NAME, EXPANSION_CARD_NAMES } from './expansion-cards.js';
 
 export const COLORS = ['red', 'yellow', 'blue', 'green'];
-const DRAW_STACK_LAYERS = 5;
+const DRAW_STACK_OFFSET_CARDS = 4;
 const DRAW_STACK_OFFSET = 4;
+const DISCARD_MIN_TILT = 5;
+const DISCARD_MAX_TILT = 10;
 
 export class Deck extends Actor {
   constructor(params = {}) {
@@ -133,14 +135,15 @@ export class Deck extends Actor {
       ...COLORS.map(color => ({ type: 'powerSurge', color, value: 22 })),
       ...Array.from({ length: 4 }, () => ({ type: 'hotPotato', value: 23 })),
       ...COLORS.map(color => ({ type: 'shield', color, value: 24 })),
+      ...Array.from({ length: 2 }, () => ({ type: 'shield', value: 24, symbol: ECHO_SHIELD_NAME })),
     ];
-    for (const { type, color = 'all', value } of additions) {
+    for (const { type, color = 'all', value, symbol = EXPANSION_CARD_NAMES[type] } of additions) {
       this.drawPile.cards.push(
         new Card({
           type,
           color,
           value,
-          symbol: EXPANSION_CARD_NAMES[type],
+          symbol,
           pos: this.pos,
           vel: this.vel,
           id: ++id,
@@ -174,10 +177,10 @@ export class Deck extends Actor {
     await dest.parent.adjustCardPositions();
     return;
   }
-  moveCardToPile(card, pile, ms, easing = 'easeOutCubic') {
+  moveCardToPile(card, pile, ms, easing = 'easeOutCubic', position = pile.pos) {
     pile.cards.push(card);
     this.onCardTransferred?.(card);
-    return card.moveTo(pile.pos, ms, easing);
+    return card.moveTo(position, ms, easing);
   }
   async discardCard(source, card, ms, signal, easing) {
     signal?.throwIfAborted();
@@ -186,10 +189,15 @@ export class Deck extends Actor {
 
     source.cards.splice(index, 1);
     card.faceUp = true;
-    await this.moveCardToPile(card, this.discardPile, ms, easing);
+    const position = { ...this.discardPile.pos };
+    const tilt = 2 * Math.random() - 1;
+    const degrees =
+      DISCARD_MIN_TILT + Math.abs(tilt) * (DISCARD_MAX_TILT - DISCARD_MIN_TILT);
+    position.theta += tilt < 0 ? -degrees : degrees;
+    await this.moveCardToPile(card, this.discardPile, ms, easing, position);
     signal?.throwIfAborted();
 
-    card.setPosition(this.discardPile.pos);
+    card.setPosition(position);
     card.transform.resetMove();
     await source.parent.adjustCardPositions();
     return true;
@@ -269,13 +277,19 @@ export class Deck extends Actor {
   }
   drawPileCardPosition(index) {
     const { pos } = this.drawPile;
-    const offset = index < DRAW_STACK_LAYERS ? index * DRAW_STACK_OFFSET : 0;
+    const offset =
+      Math.max(0, DRAW_STACK_OFFSET_CARDS - index) * DRAW_STACK_OFFSET;
     return { ...pos, x: pos.x - offset };
   }
   async adjustCardPositions() {
-    const numCards = Math.min(DRAW_STACK_LAYERS, this.drawPile.cards.length);
+    const numCards = Math.min(
+      DRAW_STACK_OFFSET_CARDS,
+      this.drawPile.cards.length
+    );
     for (let i = 0; i < numCards; i++) {
-      this.drawPile.cards[i].moveTo(this.drawPileCardPosition(i), 0, 'linear');
+      const card = this.drawPile.cards[i];
+      card.setPosition(this.drawPileCardPosition(i));
+      card.transform.resetMove();
     }
   }
   async discardCards(hand, numCards = 1) {

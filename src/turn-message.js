@@ -30,7 +30,9 @@ function currentTurnMessage(game) {
     const { card, companions } = game.comboSelection;
     const selected = companions.map(next => next.toString()).join(' → ');
     const instruction = game.comboReady
-      ? 'Click the discard pile to play.'
+      ? card.type === 'sequence' && !companions.length
+        ? 'Click the discard pile to play alone, or select a run of at least two consecutive cards.'
+        : 'Click the discard pile to play.'
       : card.type === 'bomb'
         ? `Select one to three ${card.color} or Wild cards.`
         : 'Select a run of at least two consecutive cards in order.';
@@ -50,7 +52,7 @@ function currentTurnMessage(game) {
   }
 
   if (player.isUser && game.drawnCard) {
-    return 'Play the card you drew, or click the draw pile to pass.';
+    return 'Play the card you drew or another matching card, or click the draw pile to pass.';
   }
 
   if (

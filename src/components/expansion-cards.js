@@ -12,6 +12,12 @@ export const EXPANSION_CARD_NAMES = {
 };
 
 export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
+export const HOT_POTATO_PENALTY = 3;
+export const ECHO_SHIELD_NAME = 'Echo Shield';
+
+export function bombDrawPenalty(fuelCount) {
+  return 2 * Math.max(1, fuelCount);
+}
 
 export function* sequenceAssignments(cards) {
   for (const step of [1, -1]) {
@@ -48,9 +54,7 @@ export function canAddCompanion(card, selected, next) {
 
 export function hasEnoughCompanions(card, selected) {
   if (card.type === 'bomb') return selected.length >= 1;
-  return (
-    selected.length >= 2 || (card.color !== 'all' && selected.length === 0)
-  );
+  return selected.length === 0 || selected.length >= 2;
 }
 
 export function bestCompanions(card, hand) {

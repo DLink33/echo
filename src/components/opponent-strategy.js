@@ -1,6 +1,8 @@
 import { COLORS } from './deck.js';
 import {
+  HOT_POTATO_PENALTY,
   bestCompanions,
+  bombDrawPenalty,
   canAddCompanion,
   numberTotal,
   sequenceAssignments,
@@ -55,7 +57,7 @@ function companionOptions(card, hand, counter) {
   }
   if (card.type === 'sequence') {
     const run = bestCompanions(card, hand);
-    const options = card.color === 'all' ? [] : [[]];
+    const options = [[]];
     if (run.length >= 2) {
       options.push(run, [...run].reverse());
       if (run.length > 2) options.push(run.slice(0, 2));
@@ -123,7 +125,7 @@ export function chooseOpponentColor(game, player) {
 // In a duel, a Skip, Reverse or unanswered draw penalty gives us the next
 // play. Treat a legal finish on that turn differently from a speculative one.
 function duelFollowUp(context, hand, effect, color, symbol) {
-  const skipsOpponent = ['skip', 'reverse', 'draw2', 'wild4'].includes(
+  const skipsOpponent = ['skip', 'reverse', 'draw2', 'wild4', 'draw7'].includes(
     effect.type
   );
   if (!context.odds || context.seats !== 2 || !hand.length || !skipsOpponent)
@@ -137,7 +139,7 @@ function duelFollowUp(context, hand, effect, color, symbol) {
     const [last] = hand;
     const legalFinish =
       last.color === 'all'
-        ? !['refresh', 'battle', 'sequence'].includes(last.type)
+        ? !['refresh', 'battle'].includes(last.type)
         : last.type !== 'bomb' &&
           (last.color === color ||
             (last.type === 'mimic' && /^\d$/.test(symbol)) ||
@@ -148,9 +150,7 @@ function duelFollowUp(context, hand, effect, color, symbol) {
   }
   const hasFollowUp = hand.some(
     card =>
-      (card.color === color && card.type !== 'bomb') ||
-      (card.color === 'all' &&
-        (card.type !== 'sequence' || bestCompanions(card, hand).length >= 2))
+      card.color === 'all' || (card.color === color && card.type !== 'bomb')
   );
   return hasFollowUp ? 2.5 * (1 - blocked) : 0;
 }
@@ -196,7 +196,7 @@ function evaluate(game, context, card, companions) {
   if (odds) {
     score += duelFollowUp(context, rest, effect, color, symbol);
     if (companions.length) score += 0.8 * companions.length;
-    if (card.color === 'all' && card.type !== 'sequence' && nextSize > 2) {
+    if (card.color === 'all' && last.color === 'all' && nextSize > 2) {
       // Save color control if the Wild leaves us with little to play in that color.
       score -= Math.max(0, 2 - rest.filter(c => c.color === color).length);
     }
@@ -207,7 +207,7 @@ function evaluate(game, context, card, companions) {
   const attack = exposed ? threat * (1 - blockChance) : 0;
   const bombRisk = odds && exposed ? odds.bombChance(nextSize) : 0.2;
   const finishing = rest.length === 0;
-  const potatoPenalty = game.hotPotato === 1 ? 4 : 0;
+  const potatoPenalty = game.hotPotato === 1 ? HOT_POTATO_PENALTY : 0;
   let finishValue = 1000;
 
   switch (effect.type) {
@@ -235,6 +235,7 @@ function evaluate(game, context, card, companions) {
         0.65;
       break;
     case 'draw7':
+      score += attack;
       if (nextSize < 7)
         score += attack * (7 - nextSize + potatoPenalty * multiplier) * 0.6;
       break;
@@ -255,14 +256,14 @@ function evaluate(game, context, card, companions) {
     case 'bomb':
       if (game.canCounterBomb(player)) {
         if (game.pendingBomb === player) {
-          score -= 6 * multiplier + potatoPenalty;
+          score -= game.armedBomb.penalty * multiplier + potatoPenalty;
         } else {
           score += game.isBombFinishPending
             ? 200
-            : 4 * multiplier + potatoPenalty;
+            : (game.armedBomb.penalty * 2 * multiplier) / 3 + potatoPenalty;
         }
       }
-      score -= bombRisk * 6;
+      score -= bombRisk * bombDrawPenalty(companions.length);
       if (finishing) finishValue = bombRisk === 0 ? 1000 : 20 * (1 - bombRisk);
       if (game.pendingBomb === player && game.echo.deck.drawableCount)
         finishValue = 0;
@@ -327,8 +328,7 @@ function continuation(hand, color, symbol, depth, certain) {
     let group = [];
     if (card.type === 'bomb' || card.type === 'sequence') {
       group = bestCompanions(card, hand);
-      if (!group.length && (card.type === 'bomb' || card.color === 'all'))
-        continue;
+      if (!group.length && card.type === 'bomb') continue;
     }
     const rest = hand.filter(c => c !== card && !group.includes(c));
     const last = card.type === 'sequence' && group.length ? group.at(-1) : card;
@@ -438,7 +438,7 @@ export function chooseOpponentMove(game, player, difficulty) {
     const triggersPotato = game.hotPotato === 1 && !game.drawnCard;
     const drawScore =
       (game.drawnCard ? 0 : -1.5) -
-      (triggersPotato ? 4 * context.multiplier : 0);
+      (triggersPotato ? HOT_POTATO_PENALTY * context.multiplier : 0);
     if (
       (hard && best.score < drawScore) ||
       (dumb && !best.rest.length && best.score > 10) ||

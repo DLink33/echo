@@ -90,7 +90,7 @@ test('Dumb takes a surging Hot Potato penalty when it could play a Shield', asyn
   expect(game.canPlayCard(bot, shield)).toBe(true);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(bot.hand.cards).toContain(shield);
-  expect(bot.hand.cards).toHaveLength(11);
+  expect(bot.hand.cards).toHaveLength(9);
   expect(game.hotPotato).toBe(0);
 });
 
@@ -233,8 +233,8 @@ test('Hard plays a Bomb more readily when all potential counters have been disca
   const bomb = action('bomb', 'red');
   const nine = num('red', 9);
   const game = table(
-    [bomb, num('blue', 4), nine, num('green', 7), action('skip', 'blue')],
-    [stock(14), stock(14), stock(14)],
+    [bomb, num('blue', 4), nine, num('green', 9), action('skip', 'blue')],
+    [stock(55), stock(14), stock(14)],
     num('red', 2)
   );
   const bot = game.activePlayer;

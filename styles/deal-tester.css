@@ -194,6 +194,12 @@ button:disabled {
   margin-top: 6px;
 }
 
+.play-duration {
+  color: #c0cbda;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 #play-history-empty {
   margin: 8px 0 0;
   color: #c0cbda;

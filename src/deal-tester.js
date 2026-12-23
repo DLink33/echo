@@ -212,7 +212,14 @@ function refreshDebugState() {
   const actions = game.debugHistory.actions;
   for (const action of actions) {
     const entry = document.createElement('li');
-    entry.textContent = describeAction(action);
+    const duration = document.createElement('span');
+    duration.className = 'play-duration';
+    const { durationMs } = action;
+    duration.textContent =
+      durationMs < 1000
+        ? ` · ${Math.round(durationMs)} ms`
+        : ` · ${(durationMs / 1000).toFixed(2)} s`;
+    entry.append(describeAction(action), duration);
     entries.append(entry);
   }
   playHistory.replaceChildren(entries);
