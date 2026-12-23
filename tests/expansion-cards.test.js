@@ -41,7 +41,7 @@ function setupRound(
   return { game, deck, players };
 }
 
-test('the debugger logs the last five actions and rewinds the cards and log together', async () => {
+test('the debugger retains the full action log and rewinds the cards and log together', async () => {
   const numbers = Array.from({ length: 8 }, (_, rank) =>
     number('red', rank + 1)
   );
@@ -59,18 +59,18 @@ test('the debugger logs the last five actions and rewinds the cards and log toge
   for (const card of numbers.slice(0, 6)) {
     expect(await game.activePlayer.playCard(card)).toBe(true);
   }
-  const recentCards = () =>
-    game.debugHistory.recentActions.map(action => action.cards[0]);
-  expect(recentCards()).toEqual(numbers.slice(1, 6).reverse());
+  const loggedCards = () =>
+    game.debugHistory.actions.map(action => action.cards[0]);
+  expect(loggedCards()).toEqual(numbers.slice(0, 6));
 
   expect(game.undoLastAction()).toBe(true);
   expect(deck.discardPile.cards).toEqual([opening, ...numbers.slice(0, 5)]);
   expect(players[1].hand.cards).toEqual([numbers[5], numbers[7]]);
   expect(game.activePlayer).toBe(players[1]);
-  expect(recentCards()).toEqual(numbers.slice(0, 5).reverse());
+  expect(loggedCards()).toEqual(numbers.slice(0, 5));
 
   game.resetDeck();
-  expect(game.debugHistory.recentActions).toEqual([]);
+  expect(game.debugHistory.actions).toEqual([]);
   expect(game.canUndo).toBe(false);
 });
 
@@ -94,7 +94,7 @@ test('undo restores an amplified draw penalty, then restores the active Power Su
   );
   expect(await owner.playCard(surge)).toBe(true);
   expect(await attacker.playCard(wildFour, 'blue')).toBe(true);
-  expect(game.debugHistory.recentActions[0]).toMatchObject({
+  expect(game.debugHistory.actions.at(-1)).toMatchObject({
     cards: [wildFour],
     penalty: 8,
     target: target.name,
@@ -103,7 +103,7 @@ test('undo restores an amplified draw penalty, then restores the active Power Su
   const draw = game.drawCards(target);
   expect(game.undoLastAction()).toBe(false);
   expect(await draw).toBe(true);
-  expect(game.debugHistory.recentActions[0].message).toBe('drew 8 cards.');
+  expect(game.debugHistory.actions.at(-1).message).toBe('drew 8 cards.');
   expect(target.hand.cards).toHaveLength(9);
 
   game.setOpponentAutoPlay(true);
@@ -138,7 +138,7 @@ test('undoing a pass restores the option to play the card that was drawn', async
   );
   expect(await game.drawCards(user)).toBe(true);
   expect(await game.drawCards(user)).toBe(true);
-  expect(game.debugHistory.recentActions[0].message).toBe('passed.');
+  expect(game.debugHistory.actions.at(-1).message).toBe('passed.');
 
   expect(game.undoLastAction()).toBe(true);
   expect(game.activePlayer).toBe(user);
@@ -157,7 +157,7 @@ test('undo reopens a round after the winning play', async () => {
   } = setupRound([[last], [number('blue', 8)]], [], number('red', 0), true);
   expect(await user.playCard(last)).toBe(true);
   expect(game.echo.winner).toBe(user);
-  expect(game.debugHistory.recentActions[0].won).toBe(true);
+  expect(game.debugHistory.actions.at(-1).won).toBe(true);
   expect(game.undoLastAction()).toBe(true);
   expect(game.echo.winner).toBeNull();
   expect(game.echo.gameOver).toBe(false);

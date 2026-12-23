@@ -11,7 +11,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 - [Game](http://127.0.0.1:8000/) opens the standard four-player game.
 - [Game debugger](http://127.0.0.1:8000/deal-tester.html) lets you configure the table, inspect the piles and turn state, and step through opponent actions with automatic play turned off.
 
-The debugger shows the last five actions, newest first. Click **Undo last action** to step back through a play, draw, or pass. Undo pauses automatic opponent turns so you can inspect the restored table or step forward manually.
+Scroll up in the game log below the board to see earlier actions in the current round. Click **Undo last action** to step back through a play, draw, or pass. Undo pauses automatic opponent turns so you can inspect the restored table or step forward manually.
 
 In the game, press **Enter** to deal. In the tester, use **Deal hands** or **Deal full deck** to start a deal. Press **R** on either page or use **Reset deck** in the tester to restore the starting pile and empty the hands.
 

@@ -9,13 +9,30 @@
   </head>
   <body>
     <main class="deal-tester">
-      <canvas
-        id="display"
-        width="500"
-        height="500"
-        tabindex="0"
-        aria-label="Echo card table"
-      ></canvas>
+      <div class="table-column">
+        <canvas
+          id="display"
+          width="500"
+          height="500"
+          tabindex="0"
+          aria-label="Echo card table"
+        ></canvas>
+        <section class="debug-state" aria-labelledby="play-history-heading">
+          <div class="history-header">
+            <h2 id="play-history-heading">Game log</h2>
+            <button type="button" id="undo-action" disabled>
+              Undo last action
+            </button>
+          </div>
+          <p id="play-history-empty">No actions yet.</p>
+          <ol
+            id="play-history"
+            aria-label="Round actions"
+            tabindex="0"
+            hidden
+          ></ol>
+        </section>
+      </div>
       <section class="controls">
         <h1>Game debugger</h1>
         <form id="deal-form">
@@ -127,14 +144,6 @@
           <button type="button" id="step-opponent" disabled>
             Step opponent action
           </button>
-        </section>
-        <section class="debug-state" aria-labelledby="play-history-heading">
-          <div class="history-header">
-            <h2 id="play-history-heading">Recent plays</h2>
-            <button type="button" id="undo-action" disabled>Undo last action</button>
-          </div>
-          <p id="play-history-empty">No actions yet.</p>
-          <ul id="play-history" hidden></ul>
         </section>
         <p class="hand-sort-hint"><kbd>S</kbd> Switch hand sort</p>
       </section>

@@ -92,7 +92,7 @@ document.addEventListener('keydown', event => {
 
   if (
     event.key === 'Enter' &&
-    !event.target?.closest?.('#deal-form, dialog, button') &&
+    !event.target?.closest?.('#deal-form, #play-history, dialog, button') &&
     !dealButtons[0].disabled
   ) {
     form.requestSubmit(dealButtons[0]);
@@ -172,14 +172,20 @@ function refreshDebugState() {
   stepOpponent.disabled =
     !active || active.isUser || game.autoPlayOpponents || game.playInProgress;
   undoAction.disabled = !game.canUndo;
-  const entries = game.debugHistory.recentActions.map(action => {
+  const { scrollTop, scrollHeight, clientHeight } = playHistory;
+  const followLatest =
+    playHistory.hidden || scrollHeight - clientHeight - scrollTop <= 2;
+  const entries = document.createDocumentFragment();
+  const actions = game.debugHistory.actions;
+  for (const action of actions) {
     const entry = document.createElement('li');
     entry.textContent = describeAction(action);
-    return entry;
-  });
-  playHistory.replaceChildren(...entries);
-  playHistory.hidden = !entries.length;
-  playHistoryEmpty.hidden = Boolean(entries.length);
+    entries.append(entry);
+  }
+  playHistory.replaceChildren(entries);
+  playHistory.hidden = actions.length === 0;
+  playHistoryEmpty.hidden = actions.length > 0;
+  playHistory.scrollTop = followLatest ? playHistory.scrollHeight : scrollTop;
 }
 
 function describeCard(card) {

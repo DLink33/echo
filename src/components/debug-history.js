@@ -1,5 +1,3 @@
-const VISIBLE_ACTIONS = 5;
-
 export class DebugHistory {
   entries = [];
 
@@ -7,11 +5,8 @@ export class DebugHistory {
     return this.entries.length > 0;
   }
 
-  get recentActions() {
-    return this.entries
-      .slice(-VISIBLE_ACTIONS)
-      .reverse()
-      .map(entry => entry.action);
+  get actions() {
+    return this.entries.map(entry => entry.action);
   }
 
   capture(game) {
