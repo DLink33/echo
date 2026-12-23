@@ -272,11 +272,11 @@ export class TurnGlow {
   }
 }
 
-export function cardContainsPoint(card, x, y, lift = 0) {
+export function cardContainsPoint(card, x, y, lift = 0, tilt = 0) {
   const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
   const dx = x - card.pos.x;
   const dy = y - (card.pos.y - lift);
-  const angle = degToRads(card.pos.theta);
+  const angle = degToRads(card.pos.theta + tilt);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const localX = dx * cos + dy * sin;

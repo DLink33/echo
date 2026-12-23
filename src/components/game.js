@@ -10,6 +10,7 @@ import {
 import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
 import { DebugHistory } from './debug-history.js';
+import { CardHelp } from './card-help.js';
 import { chooseCardOption } from './card-choice.js';
 import {
   EXPANSION_CARD_NAMES,
@@ -40,6 +41,7 @@ const BATTLE_PENALTY = 4;
 const BATTLE_REVEAL_DURATION = 1500;
 const HOT_POTATO_COUNTDOWN = 5;
 const HOT_POTATO_PENALTY = 4;
+const POWER_SURGE_EXTRA_TURNS = 2;
 const ECHO_ACTIONS = { skip: 'Skip', reverse: 'Reverse', draw2: 'Draw Two' };
 const DRAW_TARGET = 7;
 const OPPONENT_DELAY = 650;
@@ -139,6 +141,7 @@ export class Game {
     this.canvas.addEventListener('mouseleave', this.handleMouseLeave);
     this.canvas.addEventListener('click', this.handleBoardClick);
     document.addEventListener('keydown', this.handleKeyDown);
+    this.cardHelp = new CardHelp(this.canvas);
     this.loop();
   }
   stop() {
@@ -147,6 +150,8 @@ export class Game {
     this.canvas?.removeEventListener('mouseleave', this.handleMouseLeave);
     this.canvas?.removeEventListener('click', this.handleBoardClick);
     document.removeEventListener('keydown', this.handleKeyDown);
+    this.cardHelp?.destroy();
+    this.cardHelp = null;
     clearInterval(this.intervalId);
     this.isRunning = false;
   }
@@ -287,13 +292,15 @@ export class Game {
         : null;
     const userCards = players[0].hand.cards;
     const lift = this.getHoverLift();
+    const helpPoint = this.cardHelp?.boardPoint();
+    let helpCard = null;
     for (const currentActor of this.actorsInDrawOrder()) {
       const inDiscardPile = visibleDiscards?.has(currentActor);
       const faceUp =
         this.showFaces === false &&
         (userCards.includes(currentActor) || inDiscardPile)
           ? true
-          : this.showFaces;
+          : (this.showFaces ?? currentActor.faceUp);
       const tilt =
         inDiscardPile && !currentActor.transform.dest ? surgeTilt : 0;
       let mimic = null;
@@ -306,12 +313,18 @@ export class Game {
       } else if (inDiscardPile && this.mimicFaces.has(currentActor)) {
         mimic = { rank: this.mimicFaces.get(currentActor), progress: 1 };
       }
-      currentActor.draw(
-        faceUp,
-        this.cardLiftFor(currentActor, lift),
-        tilt,
-        mimic
-      );
+      const cardLift = this.cardLiftFor(currentActor, lift);
+      currentActor.draw(faceUp, cardLift, tilt, mimic);
+      if (helpPoint) {
+        const { x, y } = helpPoint;
+        if (
+          cardContainsPoint(currentActor, x, y, cardLift, tilt) ||
+          (currentActor === this.hoveredCard &&
+            cardContainsPoint(currentActor, x, y))
+        ) {
+          helpCard = faceUp ? currentActor : null;
+        }
+      }
     }
     if (this.powerSurge && !this.echo.gameOver) {
       const { x, y } = deck.discardPile.pos;
@@ -360,6 +373,7 @@ export class Game {
       ctx.fillText(label, x, y + (deck.drawPile.cards.length ? 68 : 5));
     }
     ctx.restore();
+    this.cardHelp?.show(helpCard);
   }
   userCardAt(event, keepRestingSlot = false) {
     const player = this.echo.players[0];
@@ -992,7 +1006,7 @@ export class Game {
       target: nextPlayer?.name,
       won: winner === player,
       powerSurgeExpired:
-        !winner && Boolean(nextPlayer) && this.powerSurge?.owner === nextPlayer,
+        !winner && Boolean(nextPlayer) && this.powerSurge?.turnsRemaining === 1,
     });
     if (winner) {
       this.finishRound(winner);
@@ -1185,15 +1199,11 @@ export class Game {
       }
       case 'powerSurge': {
         const previous = this.powerSurge;
-        const stacked = deck.discardPile.cards.at(-2)?.type === 'powerSurge';
-        const multiplier = previous
-          ? previous.multiplier * (stacked ? 2 : 1)
-          : 2;
-        this.powerSurge = { owner: player, multiplier };
-        this.turnEffect =
-          previous && !stacked
-            ? `Power Surge refreshed at ×${multiplier}.`
-            : `Power Surge is now ×${multiplier}.`;
+        const multiplier = (previous?.multiplier ?? 1) * 2;
+        this.powerSurge = { owner: player, multiplier, turnsRemaining: null };
+        this.turnEffect = previous
+          ? `Power Surge stacked to ×${multiplier} and refreshed its duration.`
+          : `Power Surge is now ×${multiplier}.`;
         break;
       }
     }
@@ -1357,11 +1367,22 @@ export class Game {
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
     this.drawnCard = null;
     this.comboSelection = null;
-    if (
-      this.powerSurge &&
-      this.echo.players[nextSeat] === this.powerSurge.owner
-    ) {
-      this.powerSurge = null;
+    const nextPlayer = this.echo.players[nextSeat];
+    const surge = this.powerSurge;
+    if (nextPlayer && surge) {
+      if (surge.turnsRemaining === 1) {
+        this.powerSurge = null;
+        this.turnEffect = [this.turnEffect, 'Power Surge expired.']
+          .filter(Boolean)
+          .join(' ');
+      } else if (surge.turnsRemaining !== null) {
+        this.powerSurge = {
+          ...surge,
+          turnsRemaining: surge.turnsRemaining - 1,
+        };
+      } else if (nextPlayer === surge.owner) {
+        this.powerSurge = { ...surge, turnsRemaining: POWER_SURGE_EXTRA_TURNS };
+      }
     }
     this.echo.currentPlayer = nextSeat;
     this.startTurn(signal);

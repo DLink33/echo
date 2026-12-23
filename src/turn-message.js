@@ -8,10 +8,12 @@ export function turnMessage(game) {
     if (game.hotPotato)
       activeEffects.push(`Hot Potato countdown is ${game.hotPotato}.`);
     if (game.powerSurge) {
-      const { multiplier, owner } = game.powerSurge;
-      activeEffects.push(
-        `Power Surge ×${multiplier} expires at the start of ${owner.name}’s next turn.`
-      );
+      const { multiplier, owner, turnsRemaining } = game.powerSurge;
+      const duration =
+        turnsRemaining === null
+          ? `The final two turns start with ${owner.name}’s next turn.`
+          : `${turnsRemaining} ${turnsRemaining === 1 ? 'turn' : 'turns'} left, including this one.`;
+      activeEffects.push(`Power Surge ×${multiplier} is active. ${duration}`);
     }
   }
   return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');

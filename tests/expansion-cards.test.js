@@ -159,7 +159,11 @@ test('undo restores an amplified draw penalty, then restores the active Power Su
   expect(game.undoLastAction()).toBe(true);
   expect(game.activePlayer).toBe(attacker);
   expect(game.pendingDraw).toBe(0);
-  expect(game.powerSurge).toEqual({ owner, multiplier: 2 });
+  expect(game.powerSurge).toEqual({
+    owner,
+    multiplier: 2,
+    turnsRemaining: null,
+  });
   expect(game.wildColor).toBeNull();
   expect(attacker.hand.cards).toContain(wildFour);
 
@@ -509,7 +513,7 @@ test.each([true, false])(
   }
 );
 
-test('Power Surge doubles Skip and expires at its owner’s next turn if unused', async () => {
+test('Power Surge doubles Skip and is consumed', async () => {
   const surge = action('powerSurge', 'red');
   const skip = action('skip', 'red');
   const {
@@ -525,18 +529,42 @@ test('Power Surge doubles Skip and expires at its owner’s next turn if unused'
   expect(await opponent.playCard(skip)).toBe(true);
   expect(game.activePlayer).toBe(user);
   expect(game.powerSurge).toBeNull();
+});
 
-  const otherSurge = action('powerSurge', 'red');
+test('an unused Power Surge stays active on its owner’s next turn and one turn after it', async () => {
+  const surge = action('powerSurge', 'red');
   const ordinary = number('red', 7);
-  const next = setupRound([
-    [otherSurge, number('red', 9)],
-    [ordinary, number('blue', 9)],
-  ]);
-  const [owner, other] = next.players;
-  expect(await owner.playCard(otherSurge)).toBe(true);
-  expect(next.game.powerSurge).toEqual({ owner, multiplier: 2 });
+  const ownerPlay = number('red', 9);
+  const lastPlay = number('red', 8);
+  const drawn = number('red', 4);
+  const {
+    game,
+    players: [owner, other],
+  } = setupRound(
+    [
+      [surge, ownerPlay, number('blue', 9)],
+      [ordinary, lastPlay, number('blue', 2)],
+    ],
+    [drawn],
+    number('red', 0),
+    true
+  );
+  expect(await owner.playCard(surge)).toBe(true);
+  expect(game.powerSurge).toEqual({
+    owner,
+    multiplier: 2,
+    turnsRemaining: null,
+  });
   expect(await other.playCard(ordinary)).toBe(true);
-  expect(next.game.powerSurge).toBeNull();
+  expect(game.powerSurge?.turnsRemaining).toBe(2);
+  expect(await owner.playCard(ownerPlay)).toBe(true);
+  expect(game.powerSurge?.turnsRemaining).toBe(1);
+  expect(await game.drawCards(other)).toBe(true);
+  expect(game.activePlayer).toBe(other);
+  expect(game.powerSurge?.turnsRemaining).toBe(1);
+  expect(await other.playCard(drawn)).toBe(true);
+  expect(game.powerSurge).toBeNull();
+  expect(game.debugHistory.actions.at(-1).powerSurgeExpired).toBe(true);
 });
 
 test('four consecutive Power Surges stack to ×16 and apply that multiplier once', async () => {
@@ -562,12 +590,21 @@ test('four consecutive Power Surges stack to ×16 and apply that multiplier once
     expect(game.powerSurge).toEqual({
       owner: players[seat],
       multiplier: 2 ** (seat + 1),
+      turnsRemaining: null,
     });
   }
   expect(game.undoLastAction()).toBe(true);
-  expect(game.powerSurge).toEqual({ owner: players[2], multiplier: 8 });
+  expect(game.powerSurge).toEqual({
+    owner: players[2],
+    multiplier: 8,
+    turnsRemaining: null,
+  });
   expect(game.redoLastAction()).toBe(true);
-  expect(game.powerSurge).toEqual({ owner: players[3], multiplier: 16 });
+  expect(game.powerSurge).toEqual({
+    owner: players[3],
+    multiplier: 16,
+    turnsRemaining: null,
+  });
 
   expect(await players[0].playCard(wildFour, 'red')).toBe(true);
   expect(game.powerSurge).toBeNull();
@@ -576,30 +613,37 @@ test('four consecutive Power Surges stack to ×16 and apply that multiplier once
   expect(players[1].hand.cards).toHaveLength(65);
 });
 
-test('a Power Surge played after another card renews the deadline at the current multiplier', async () => {
+test('a Power Surge on the last active turn stacks across other cards and resets the deadline', async () => {
   const first = action('powerSurge', 'red');
-  const second = action('powerSurge', 'blue');
-  const refresh = action('powerSurge', 'blue');
-  const bridge = number('blue', 4);
-  const ordinary = number('blue', 9);
-  const drawTwo = action('draw2', 'blue');
+  const second = action('powerSurge', 'red');
+  const bridge = number('red', 4);
+  const ordinary = number('red', 9);
+  const fourth = number('red', 6);
+  const fifth = number('red', 5);
+  const drawTwo = action('draw2', 'red');
   const {
     game,
-    players: [a, b, c, d],
+    players: [a, b],
   } = setupRound([
-    [first, ordinary, number('red', 1)],
-    [second, drawTwo, number('red', 2)],
-    [bridge, number('green', 3)],
-    [refresh, number('green', 6)],
+    [first, ordinary, fourth, drawTwo, number('red', 1)],
+    [bridge, second, fifth, number('red', 2)],
   ]);
   expect(await a.playCard(first)).toBe(true);
-  expect(await b.playCard(second)).toBe(true);
-  expect(await c.playCard(bridge)).toBe(true);
-  expect(await d.playCard(refresh)).toBe(true);
-  expect(game.powerSurge).toEqual({ owner: d, multiplier: 4 });
+  expect(await b.playCard(bridge)).toBe(true);
   expect(await a.playCard(ordinary)).toBe(true);
-  expect(await b.playCard(drawTwo)).toBe(true);
-  expect(game.drawCountFor(c)).toBe(8);
+  expect(game.powerSurge?.turnsRemaining).toBe(1);
+  expect(await b.playCard(second)).toBe(true);
+  expect(game.powerSurge).toEqual({
+    owner: b,
+    multiplier: 4,
+    turnsRemaining: null,
+  });
+  expect(await a.playCard(fourth)).toBe(true);
+  expect(game.powerSurge?.turnsRemaining).toBe(2);
+  expect(await b.playCard(fifth)).toBe(true);
+  expect(game.powerSurge?.turnsRemaining).toBe(1);
+  expect(await a.playCard(drawTwo)).toBe(true);
+  expect(game.drawCountFor(b)).toBe(8);
   expect(game.powerSurge).toBeNull();
 });
 

@@ -56,6 +56,26 @@ test('draws from the top of the pile in order', async () => {
   expect(cards).toEqual(original.slice(0, -2));
 });
 
+test('value-first sorting puts all Wild cards above all colored cards', () => {
+  const player = hand.parent;
+  hand.cards = [...deck.drawPile.cards];
+  const wildCards = hand.cards
+    .filter(card => card.color === 'all')
+    .sort((a, b) => a.value - b.value);
+
+  player.sortHandByValue(false);
+  expect(hand.cards.slice(-wildCards.length)).toEqual(wildCards);
+  const surgeIndex = hand.cards.findLastIndex(
+    card => card.type === 'powerSurge'
+  );
+  expect(surgeIndex).toBeLessThan(hand.cards.indexOf(wildCards[0]));
+
+  player.sortHandByValue(false, true);
+  expect(hand.cards.slice(0, wildCards.length)).toEqual(
+    [...wildCards].sort((a, b) => b.value - a.value)
+  );
+});
+
 test('shuffling changes the order without losing or duplicating cards', () => {
   const cards = deck.drawPile.cards;
   const original = [...cards];

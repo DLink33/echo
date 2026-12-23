@@ -2,11 +2,109 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Deck } from '../src/components/deck.js';
+import { Game } from '../src/components/game.js';
 import { loadGameArt } from '../src/display.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test('holding H shows help for the top visible card and releases it on keyup', async () => {
+  const canvas = Object.assign(new EventTarget(), {
+    width: 500,
+    height: 500,
+    clientWidth: 250,
+    clientHeight: 250,
+    clientLeft: 4,
+    clientTop: 4,
+    getBoundingClientRect: () => ({ left: 20, top: 30 }),
+    getContext: () => ({
+      clearRect() {},
+      save() {},
+      drawImage() {},
+      restore() {},
+    }),
+  });
+  const createElement = () => ({
+    children: [],
+    style: {},
+    offsetWidth: 170,
+    offsetHeight: 100,
+    setAttribute() {},
+    append(...children) {
+      this.children.push(...children);
+    },
+    remove: vi.fn(),
+  });
+  const body = createElement();
+  const document = Object.assign(new EventTarget(), {
+    body,
+    createElement,
+    getElementById: () => canvas,
+    querySelector: () => null,
+  });
+  const window = Object.assign(new EventTarget(), {
+    innerWidth: 300,
+    innerHeight: 300,
+  });
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('window', window);
+  vi.stubGlobal(
+    'Image',
+    class {
+      width = 1065;
+      height = 500;
+      async decode() {}
+    }
+  );
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(Card.prototype, 'draw').mockImplementation(() => {});
+  await loadGameArt();
+
+  const game = new Game(false, { showFaces: false });
+  vi.spyOn(game, 'loop').mockImplementation(() => {});
+  game.run();
+  const [tooltip] = body.children;
+  const [name, description] = tooltip.children;
+  const discard = game.startingCards.find(card => card.type === 'hotPotato');
+  const opponentCard = game.startingCards.find(
+    card => card.type === 'shield' && card.color === 'blue'
+  );
+  const { deck, players } = game.echo;
+  deck.discardPile.cards.push(discard);
+  players[1].hand.cards.push(opponentCard);
+  game.actors = [discard, opponentCard];
+  const position = { x: 420, y: 440, theta: 0 };
+  discard.setPosition(position);
+  opponentCard.setPosition(position);
+
+  const dispatch = (target, type, properties) =>
+    target.dispatchEvent(Object.assign(new Event(type), properties));
+  dispatch(canvas, 'mousemove', { clientX: 234, clientY: 254 });
+  dispatch(document, 'keydown', { key: 'h' });
+  game.draw();
+  expect(tooltip.hidden).toBe(true);
+
+  game.showFaces = true;
+  game.draw();
+  expect(tooltip.hidden).toBe(false);
+  expect(name.textContent).toBe('Blue Shield');
+  expect(description.textContent).toContain('Hot Potato');
+  expect(Number.parseInt(tooltip.style.top, 10)).toBeLessThan(254);
+  expect(
+    Number.parseInt(tooltip.style.left, 10) + tooltip.offsetWidth
+  ).toBeLessThan(300);
+
+  game.showFaces = false;
+  opponentCard.setPosition({ ...position, x: 300 });
+  game.draw();
+  expect(name.textContent).toBe('Hot Potato');
+  expect(description.textContent).toContain('five-play countdown');
+  dispatch(document, 'keyup', { key: 'h' });
+  expect(tooltip.hidden).toBe(true);
+  game.stop();
+  expect(tooltip.remove).toHaveBeenCalledOnce();
 });
 
 test('creates a card with the supplied properties', () => {

@@ -1,0 +1,23 @@
+.card-help {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 24px));
+  padding: 9px 12px;
+  border: 1px solid #56657a;
+  border-radius: 8px;
+  background: #131a24;
+  color: #eef2f7;
+  box-shadow: 0 4px 12px #0006;
+  font: 0.875rem/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.card-help strong {
+  color: #8ad8bd;
+}
+
+.card-help p {
+  margin: 4px 0 0;
+}

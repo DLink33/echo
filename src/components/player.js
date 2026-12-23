@@ -105,10 +105,13 @@ export class Player extends Actor {
     this.adjustCardPositions(true);
   }
   sortHandByValue(adjust = true, reverse = false) {
-    this.hand.cards.sort(
-      (a, b) =>
-        (reverse ? b.value - a.value : a.value - b.value) || compareColors(a, b)
-    );
+    const direction = reverse ? -1 : 1;
+    this.hand.cards.sort((a, b) => {
+      const wildOrder = Number(a.color === 'all') - Number(b.color === 'all');
+      return (
+        direction * (wildOrder || a.value - b.value) || compareColors(a, b)
+      );
+    });
     if (adjust) {
       this.adjustCardPositions(false);
     }
