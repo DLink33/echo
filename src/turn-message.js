@@ -34,7 +34,9 @@ function currentTurnMessage(game) {
     const selected = companions.map(next => next.toString()).join(' → ');
     const instruction = game.comboReady
       ? card.type === 'sequence' && !companions.length
-        ? 'Click the discard pile to play alone, or select a run of at least two consecutive cards.'
+        ? card.color === 'all'
+          ? 'Click the discard pile to play alone, or select a run of at least two consecutive cards.'
+          : `Click the discard pile to play alone, or start a run with a ${card.color} number or Mimic.`
         : 'Click the discard pile to play.'
       : card.type === 'bomb'
         ? `Select one to three ${card.color} or Wild cards.`

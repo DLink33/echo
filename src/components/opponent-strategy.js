@@ -58,7 +58,9 @@ function companionOptions(card, hand, counter) {
     const run = bestCompanions(card, hand);
     const options = [[]];
     if (run.length >= 2) {
-      options.push(run, [...run].reverse());
+      options.push(run);
+      if (canAddCompanion(card, [], run.at(-1)))
+        options.push([...run].reverse());
       if (run.length > 2) options.push(run.slice(0, 2));
     }
     return options;
@@ -70,20 +72,26 @@ function companionOptions(card, hand, counter) {
 // Score each rank at most once; two copies of a seven cannot form 7, 7.
 function sequencePotential(hand) {
   let best = 0;
+  const numbers = hand.filter(card => card.type === 'number');
+  const ranks = new Set(numbers.map(card => card.value));
   for (const color of new Set(
     hand.filter(c => c.type === 'sequence').map(c => c.color)
   )) {
-    const ranks = new Set(
-      hand
-        .filter(
-          c => c.type === 'number' && (color === 'all' || color === c.color)
-        )
-        .map(c => c.value)
-    );
+    const starts =
+      color === 'all'
+        ? ranks
+        : new Set(
+            numbers.filter(card => card.color === color).map(card => card.value)
+          );
     let potential = 0;
     for (const rank of ranks) {
-      if (ranks.has(rank + 1)) potential += 1.5;
-      else if (ranks.has(rank + 2)) potential += 0.5;
+      if (ranks.has(rank + 1) && (starts.has(rank) || starts.has(rank + 1)))
+        potential += 1.5;
+      else if (
+        ranks.has(rank + 2) &&
+        (starts.has(rank) || starts.has(rank + 2))
+      )
+        potential += 0.5;
     }
     best = Math.max(best, potential);
   }

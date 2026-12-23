@@ -17,10 +17,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('includes three copies of 2, 5, and 8 in every color', () => {
+test('includes two copies of every number in each color', () => {
   const cards = deck.drawPile.cards;
-  expect(cards.filter(card => card.color !== 'all')).toHaveLength(160);
-  expect(cards.filter(card => card.type === 'number')).toHaveLength(88);
+  expect(cards.filter(card => card.color !== 'all')).toHaveLength(152);
+  expect(cards.filter(card => card.type === 'number')).toHaveLength(80);
   for (const color of COLORS) {
     const ranks = cards
       .filter(card => card.type === 'number' && card.color === color)
@@ -29,15 +29,15 @@ test('includes three copies of 2, 5, and 8 in every color', () => {
       { length: 10 },
       (_, rank) => ranks.filter(value => value === rank).length
     );
-    expect(counts).toEqual([1, 2, 3, 2, 2, 3, 2, 2, 3, 2]);
+    expect(counts).toEqual(Array(10).fill(2));
   }
   expect(new Set(cards.map(card => card.id)).size).toBe(cards.length);
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 186 cards and two of each colored action per color', () => {
+test('a complete deck contains 178 cards and two of each colored action per color', () => {
   const cards = deck.drawPile.cards;
-  expect(cards).toHaveLength(186);
+  expect(cards).toHaveLength(178);
   const coloredTypes = [
     'reverse',
     'skip',

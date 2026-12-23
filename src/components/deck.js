@@ -7,7 +7,7 @@ const DRAW_STACK_OFFSET_CARDS = 4;
 const DRAW_STACK_OFFSET = 4;
 const DISCARD_MIN_TILT = 5;
 const DISCARD_MAX_TILT = 10;
-const EXTRA_NUMBER_RANKS = [2, 5, 8];
+const NUMBER_COPIES = 2;
 const COLORED_ACTION_COPIES = 2;
 
 export class Deck extends Actor {
@@ -31,9 +31,7 @@ export class Deck extends Actor {
     let id = 0;
     for (const color of COLORS) {
       for (let rank = 0; rank <= 9; rank++) {
-        const copies =
-          rank === 0 ? 1 : 2 + Number(EXTRA_NUMBER_RANKS.includes(rank));
-        for (let copy = 0; copy < copies; copy++) {
+        for (let copy = 0; copy < NUMBER_COPIES; copy++) {
           this.drawPile.cards.push(
             new Card({
               value: rank,

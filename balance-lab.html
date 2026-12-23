@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="styles/balance-lab.css" />
+    <title>Balance Lab · ECHO</title>
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <div>
+          <h1>Balance Lab</h1>
+          <p>Compare ECHO decks and rules with reproducible bot games.</p>
+        </div>
+        <nav aria-label="ECHO tools">
+          <a href="index.html">Play ECHO</a>
+          <a href="deal-tester.html">Game debugger</a>
+        </nav>
+      </header>
+
+      <div class="workspace">
+        <form id="setup" class="panel">
+          <h2>Simulation setup</h2>
+          <div class="fields">
+            <label class="full"
+              >Seed <input name="seed" maxlength="100" required
+            /></label>
+            <label
+              >Deals
+              <input name="deals" type="number" min="1" max="50000" required
+            /></label>
+            <label
+              >Seats
+              <select name="players">
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+              </select>
+            </label>
+            <label
+              >Starting hand
+              <input name="handSize" type="number" min="1" max="30" required
+            /></label>
+            <label
+              >Turn limit
+              <input name="maxTurns" type="number" min="1" max="3000" required
+            /></label>
+          </div>
+          <fieldset>
+            <legend>Computer opponents</legend>
+            <div id="profiles" class="fields"></div>
+            <label class="checkbox"
+              ><input type="checkbox" name="rotateSeats" /> Rotate profiles
+              through every seat for each deal</label
+            >
+          </fieldset>
+
+          <details>
+            <summary>
+              Deck composition <output id="deck-count"></output>
+            </summary>
+            <p>
+              Colored counts apply to each color. Wild counts are for the full
+              deck.
+            </p>
+            <div class="table-scroll">
+              <table id="deck-editor">
+                <thead>
+                  <tr>
+                    <th scope="col">Card</th>
+                    <th scope="col">Copies</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
+          <details>
+            <summary>Rule settings</summary>
+            <div id="rules" class="fields rules"></div>
+            <p>
+              The draw cap includes Hot Potato extras from the same draw. Hand
+              Refresh exchanges are exempt.
+            </p>
+          </details>
+          <details>
+            <summary>Fixed opening hand</summary>
+            <label
+              >Cards reserved for Seat 1
+              <input
+                name="opening"
+                placeholder="echo-sequence, mimic:red"
+                aria-describedby="opening-help"
+              />
+            </label>
+            <p id="opening-help">
+              Use comma-separated card keys from the deck table. Add a color
+              after a colon to reserve that color.
+            </p>
+          </details>
+
+          <div class="actions">
+            <button id="run" class="primary" type="submit">
+              Run simulation
+            </button>
+            <button id="stop" type="button" disabled>Stop</button>
+          </div>
+          <div class="actions secondary">
+            <button id="reset" type="button">Reset setup</button>
+            <button id="save-config" type="button">Download setup</button>
+            <label class="button" for="load-config">Import setup</label>
+            <input
+              id="load-config"
+              type="file"
+              accept=".json,application/json"
+              class="visually-hidden"
+            />
+          </div>
+        </form>
+
+        <div class="reports">
+          <section class="panel" aria-labelledby="results-heading">
+            <div class="section-heading">
+              <h2 id="results-heading">Results</h2>
+              <div class="actions secondary">
+                <button id="pin" type="button" disabled>Pin as baseline</button>
+                <button id="clear-pin" type="button" hidden>
+                  Clear baseline
+                </button>
+              </div>
+            </div>
+            <p id="status" role="status">Ready to run a simulation.</p>
+            <progress
+              id="progress"
+              aria-label="Simulation progress"
+              hidden
+            ></progress>
+            <p id="baseline-status" hidden></p>
+            <div id="overview" hidden></div>
+            <div class="actions secondary" id="downloads" hidden>
+              <button id="save-report" type="button">
+                Download report JSON
+              </button>
+              <button id="save-rounds" type="button">
+                Download rounds CSV
+              </button>
+            </div>
+          </section>
+
+          <section
+            id="details"
+            class="reports"
+            hidden
+            aria-label="Simulation details"
+          ></section>
+          <section
+            id="replay-panel"
+            class="panel"
+            hidden
+            aria-labelledby="replay-heading"
+          >
+            <h2 id="replay-heading">Round replay</h2>
+            <form id="replay" class="inline-form">
+              <label
+                >Deal <input name="deal" type="number" min="1" required
+              /></label>
+              <label
+                >Rotation <input name="rotation" type="number" min="0" required
+              /></label>
+              <button type="submit">Replay round</button>
+              <button type="button" id="largest-draw">
+                Replay largest draw
+              </button>
+            </form>
+            <p id="replay-status" role="status"></p>
+            <ol id="trace" hidden></ol>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="src/balance/lab.js"></script>
+  </body>
+</html>

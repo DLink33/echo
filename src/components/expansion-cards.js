@@ -35,6 +35,10 @@ export function* sequenceAssignments(cards) {
   }
 }
 
+function canStartRun(sequence, first) {
+  return sequence.color === 'all' || first.color === sequence.color;
+}
+
 export function canAddCompanion(card, selected, next) {
   if (next === card || selected.includes(next)) return false;
   if (card.type === 'bomb') {
@@ -45,7 +49,7 @@ export function canAddCompanion(card, selected, next) {
 
   if (
     (next.type !== 'number' && next.type !== 'mimic') ||
-    (card.color !== 'all' && next.color !== card.color)
+    (!selected.length && !canStartRun(card, next))
   ) {
     return false;
   }
@@ -63,23 +67,38 @@ export function bestCompanions(card, hand) {
   }
 
   const numbers = new Map();
+  const starts = new Map();
   const mimics = [];
+  let startingMimic;
   for (const next of hand) {
-    if (!canAddCompanion(card, [], next)) continue;
-    if (next.type === 'mimic') mimics.push(next);
-    else numbers.set(next.value, next);
+    const matchesStart = canStartRun(card, next);
+    if (next.type === 'mimic') {
+      mimics.push(next);
+      if (matchesStart) startingMimic ??= next;
+    } else if (next.type === 'number') {
+      numbers.set(next.value, next);
+      if (matchesStart) starts.set(next.value, next);
+    }
   }
 
   let best = [];
-  for (const start of new Set([...numbers.keys(), ...NUMBER_RANKS])) {
-    const run = [];
-    let mimicIndex = 0;
-    for (const rank of NUMBER_RANKS.slice(start)) {
-      const next = numbers.get(rank) ?? mimics[mimicIndex++];
-      if (!next) break;
-      run.push(next);
+  const startingRanks = startingMimic
+    ? [...new Set([...starts.keys(), ...NUMBER_RANKS])]
+    : [...starts.keys()];
+  for (const step of [1, -1]) {
+    for (const start of startingRanks) {
+      const first = starts.get(start) ?? startingMimic;
+      const availableMimics =
+        first.type === 'mimic' ? mimics.filter(next => next !== first) : mimics;
+      const run = [first];
+      let mimicIndex = 0;
+      for (let rank = start + step; rank >= 0 && rank <= 9; rank += step) {
+        const next = numbers.get(rank) ?? availableMimics[mimicIndex++];
+        if (!next) break;
+        run.push(next);
+      }
+      if (run.length > best.length) best = run;
     }
-    if (run.length > best.length) best = run;
   }
   return hasEnoughCompanions(card, best) ? best : [];
 }

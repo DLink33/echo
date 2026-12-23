@@ -54,9 +54,7 @@ The page opens idle. Simulations run locally in a browser worker, and the lab re
 
 | Card           |             Per color | Echo copies |   Total |
 | -------------- | --------------------: | ----------: | ------: |
-| Number 0       |                     1 |           0 |       4 |
-| Numbers 1, 3, 4, 6, 7, 9 | 12 (2 of each) |         0 |      48 |
-| Numbers 2, 5, 8 |        9 (3 of each) |           0 |      36 |
+| Numbers 0–9    |        20 (2 of each) |           0 |      80 |
 | Reverse        |                     2 |           0 |       8 |
 | Skip           |                     2 |           0 |       8 |
 | Draw Two       |                     2 |           0 |       8 |
@@ -74,7 +72,7 @@ The page opens idle. Simulations run locally in a browser worker, and the lab re
 | Draw to Seven  |                     0 |           2 |       2 |
 | Hot Potato     |                     0 |           4 |       4 |
 | Echo Shield    |                     0 |           2 |       2 |
-| **Total**      |                **40** |      **26** | **186** |
+| **Total**      |                **38** |      **26** | **178** |
 
 ### Echo cards
 
@@ -83,7 +81,7 @@ If an Echo card would be the opening discard, it goes back into the deck and ano
 When building a Bomb or Sequence play, selected cards lift above your hand. Click a selected Bomb fuel card again to remove it. In a Sequence, clicking a selected companion removes it and any cards selected after it. Click the lead card again or press **Esc** to cancel the selection.
 
 - **Echo Sequence (4)** plays on any discard. Click the Sequence and then the discard pile to play it alone and choose the active color. To play a run, first select at least two consecutive number cards in either direction and in any mix of colors. Click the discard pile to confirm. The last card sets the color and number to match next.
-- **Color Sequence (8, two per color)** can be played when its color is active or when a Color Sequence or Echo Sequence is the top discard. Click it to play immediately if you have no run. If you have a run, select at least two consecutive cards of its color and click the discard pile, or click the pile without selecting companions to play it alone. A solo play sets the active color to the Sequence’s printed color. The last number in a run sets the next match.
+- **Color Sequence (8, two per color)** can be played when its color is active or when a Color Sequence or Echo Sequence is the top discard. If you build a run, the first number card or Mimic must match the Sequence’s printed color. The rest can be any color as long as the values are consecutive and keep going up or down. Click the discard pile to confirm a run of at least two cards or to play the Sequence alone. With no run available, clicking the Sequence plays it immediately. A solo play sets the active color to the Sequence’s printed color. The last card in a run sets the next color and number to match.
 - **Bomb (8, two per color)** matches by color or symbol. Click the Bomb, select one to three cards of its color or Echos in your hand, then click the discard pile to confirm. The Bomb goes on top and the other cards have no effect. You can play any Bomb by itself on top of another Bomb. The player who placed the previous Bomb draws two cards for each fuel card they used, even if players passed in between. A Bomb played by itself costs two cards if countered. The new Bomb can be countered while it stays on top, so each detonation targets the player who placed the Bomb directly beneath it. If you empty your hand with a Bomb, the next player can counter to make you draw and keep the round going. You win if they have no Bomb or click the draw pile to let your win stand.
 - **Echo Battle (4)** compares the sum of the number cards remaining in your hand with the next player's. A matching Shield from the challenged player cancels the Battle before either total is revealed. If the Battle goes ahead, both totals appear in front of the players’ hands before the lower total draws four. Ties draw nothing. The challenged player keeps their regular turn.
 - **Hand Refresh (4)** returns the rest of your hand to the bottom of the draw pile, then draws the same number of cards. If you play it as your last card, draw one. Choose the active color after seeing your new hand, then play passes to the next player.

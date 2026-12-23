@@ -647,7 +647,7 @@ test.each(['blue', 'all'])(
   'Mimic can end a %s Sequence at a chosen rank',
   async color => {
     vi.useFakeTimers();
-    const mimic = action('mimic', 'blue');
+    const mimic = action('mimic', 'green');
     const sequence = action('sequence', color);
     const four = number('blue', 4);
     const {
@@ -667,6 +667,7 @@ test.each(['blue', 'all'])(
     expect(await play).toBe(true);
     expect(choice.mock.calls[0][1]).toEqual(['5', '3']);
     expect(game.matchSymbol).toBe('3');
+    expect(game.activeColor).toBe('green');
     expect(game.mimicFaces.get(mimic)).toBe(3);
   }
 );
@@ -1380,7 +1381,7 @@ test('a computer plays the longest available Sequence and can go out with it', a
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
 });
 
-test('Color Sequence requires its active color on other cards and accepts only complete runs of that color', async () => {
+test('a Color Sequence run must start in its color and can finish in another color', async () => {
   const sequence = action('sequence', 'blue');
   const blueSeven = number('blue', 7);
   const blueSix = number('blue', 6);
@@ -1391,7 +1392,7 @@ test('Color Sequence requires its active color on other cards and accepts only c
     deck,
     players: [user, opponent],
   } = setupRound(
-    [[sequence, blueSeven, redSix], [action('sequence', 'red')]],
+    [[sequence, blueSeven, redSix], [action('sequence', 'blue')]],
     [],
     wild
   );
@@ -1405,16 +1406,43 @@ test('Color Sequence requires its active color on other cards and accepts only c
 
   game.wildColor = 'blue';
   expect(game.canPlayCard(user, sequence)).toBe(true);
-  expect(await user.playCard(sequence, undefined, [blueSeven, redSix])).toBe(
+  expect(await user.playCard(sequence, undefined, [redSix, blueSeven])).toBe(
     false
   );
-  expect(await user.playCard(sequence, undefined, [blueSeven, blueSix])).toBe(
+  expect(await user.playCard(sequence, undefined, [blueSeven, redSix])).toBe(
     true
   );
-  expect(deck.discardPile.cards).toEqual([wild, sequence, blueSeven, blueSix]);
-  expect(user.hand.cards).toEqual([redSix]);
+  expect(deck.discardPile.cards).toEqual([wild, sequence, blueSeven, redSix]);
+  expect(game.activeColor).toBe('red');
+  expect(game.matchSymbol).toBe('6');
+  expect(user.hand.cards).toEqual([blueSix]);
   expect(game.canPlayCard(opponent, opponent.hand.cards[0])).toBe(false);
 });
+
+test.each(['easy', 'medium', 'hard'])(
+  '%s can finish with a descending mixed-color run anchored by a matching Mimic',
+  async level => {
+    const sequence = action('sequence', 'blue');
+    const blueMimic = action('mimic', 'blue');
+    const run = [blueMimic, number('red', 1), number('green', 0)];
+    const {
+      game,
+      deck,
+      players: [, opponent],
+    } = setupRound(
+      [[number('red', 5)], [run[2], sequence, run[0], run[1]]],
+      [],
+      number('blue', 8)
+    );
+    game.setPlayerDifficulty(1, level);
+    game.advanceTurn(game.roundController.signal, 1);
+
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
+    expect(game.mimicFaces.get(blueMimic)).toBe(2);
+    expect(game.echo.winner).toBe(opponent);
+  }
+);
 
 test.each(['red', 'all'])(
   'a Color Sequence can follow a solo %s Sequence without companions',
@@ -1463,10 +1491,10 @@ test.each([number('red', 0), action('sequence', 'blue')])(
   }
 );
 
-test('a Color Sequence can be confirmed alone even with a matching run available', async () => {
+test('a Color Sequence can be confirmed alone even with a mixed-color run available', async () => {
   vi.useFakeTimers();
   const sequence = action('sequence', 'red');
-  const run = [number('red', 3), number('red', 4)];
+  const run = [number('red', 3), number('blue', 4)];
   const red = number('red', 7);
   const blue = number('blue', 4);
   const {
@@ -1480,6 +1508,7 @@ test('a Color Sequence can be confirmed alone even with a matching run available
   game.isRunning = true;
   const click = boardClicks(game);
   click(sequence);
+  expect(game.comboSelection.card).toBe(sequence);
   click(deck.discardPile);
   await vi.runAllTimersAsync();
   expect(deck.discardPile.cards.at(-1)).toBe(sequence);

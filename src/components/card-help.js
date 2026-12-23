@@ -48,7 +48,7 @@ function describeCard(card) {
   if (type === 'sequence') {
     const play = wild
       ? 'Play on any discard. Click the discard pile to play alone and choose the active color, or first select at least two consecutive numbers in any mix of colors.'
-      : `Play when ${color} is active or when any Sequence card is on top of the discard pile. A click plays this card alone if you have no run. If you have a run, select at least two consecutive ${color} numbers or confirm the card by itself.`;
+      : `Play when ${color} is active or when any Sequence card is on top of the discard pile. For a run, start with a ${color} number or Mimic. The remaining cards can be any color. If you have no run, click this card to play it alone.`;
     return {
       name: wild ? 'Echo Sequence' : `${colorName} Sequence`,
       description: `${play}\n\nSelect the numbers in ascending or descending order, then click the discard pile to confirm. The last number sets the color and number to match next.`,

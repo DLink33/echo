@@ -1,0 +1,90 @@
+import { ECHO_SHIELD_NAME } from './expansion-cards.js';
+
+function shieldName(card) {
+  return card.color === 'all' ? ECHO_SHIELD_NAME : `${card.color} Shield`;
+}
+
+export function showShieldResponse(canvas, cards, attack, signal) {
+  signal.throwIfAborted();
+  const priorFocus = document.activeElement;
+  const controls = document.createElement('div');
+  controls.className = 'shield-response';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', `Block ${attack}?`);
+
+  const accept = document.createElement('button');
+  accept.type = 'button';
+  accept.className = 'shield-accept';
+  accept.textContent = '✓';
+  const decline = document.createElement('button');
+  decline.type = 'button';
+  decline.className = 'shield-decline';
+  decline.textContent = '×';
+  decline.title = `Accept ${attack}`;
+  decline.setAttribute('aria-label', decline.title);
+  controls.append(accept, decline);
+
+  const alternate = cards.length > 1 ? document.createElement('button') : null;
+  if (alternate) {
+    alternate.type = 'button';
+    alternate.className = 'shield-alternate';
+    controls.append(alternate);
+  }
+
+  let index = 0;
+  let resolve;
+  const choice = new Promise(done => {
+    resolve = done;
+  });
+  const position = lift => {
+    const bounds = canvas.getBoundingClientRect();
+    const scaleX = canvas.clientWidth / canvas.width;
+    const scaleY = canvas.clientHeight / canvas.height;
+    const { x, y } = cards[index].pos;
+    const halfWidth = controls.offsetWidth / 2 + 4;
+    const center = bounds.left + canvas.clientLeft + x * scaleX;
+    controls.style.left = `${Math.max(halfWidth, Math.min(window.innerWidth - halfWidth, center))}px`;
+    controls.style.top = `${bounds.top + canvas.clientTop + (y - lift - 50) * scaleY - 5}px`;
+  };
+  const refresh = () => {
+    accept.title = `Block ${attack} with ${shieldName(cards[index])}`;
+    accept.setAttribute('aria-label', accept.title);
+    if (alternate)
+      alternate.textContent = `Choose ${shieldName(cards[1 - index])}`;
+  };
+  const finish = card => {
+    signal.removeEventListener('abort', abort);
+    const restoreFocus = controls.contains(document.activeElement);
+    controls.remove();
+    if (restoreFocus && priorFocus?.isConnected)
+      priorFocus.focus({ preventScroll: true });
+    resolve(card);
+  };
+  const abort = () => finish(null);
+  signal.addEventListener('abort', abort, { once: true });
+  accept.addEventListener('click', () => finish(cards[index]));
+  decline.addEventListener('click', () => finish(null));
+  alternate?.addEventListener('click', () => {
+    index = 1 - index;
+    refresh();
+  });
+  controls.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(null);
+    }
+  });
+
+  refresh();
+  document.body.append(controls);
+  position(0);
+  accept.focus({ preventScroll: true });
+  return {
+    attack,
+    choice,
+    position,
+    get card() {
+      return cards[index];
+    },
+  };
+}
