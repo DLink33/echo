@@ -530,7 +530,17 @@ export class Game {
       }
     }
 
-    const topCard = this.echo.deck.discardPile.cards.at(-1);
+    const { deck } = this.echo;
+    const topCard = deck.discardPile.cards.at(-1);
+    if (card.type === 'sequence' && card.color !== 'all') {
+      const activeColor =
+        topCard?.color === 'all' ? this.wildColor : topCard?.color;
+      return card.color === activeColor;
+    }
+    if (card.type === 'refresh' && player.hand.cards.length === 1) {
+      // Once Refresh is on top, the old top discard can also be recycled.
+      return Boolean(topCard || deck.drawPile.cards.length);
+    }
     return (
       card.color === 'all' ||
       !topCard ||
@@ -704,6 +714,12 @@ export class Game {
         break;
       }
       case 'refresh': {
+        if (!player.hand.cards.length) {
+          await draw(player, 1);
+          signal.throwIfAborted();
+          this.turnEffect = `${player.name} drew one after playing their last card, Hand Refresh.`;
+          break;
+        }
         const count = await deck.refreshHand(
           player.hand,
           DRAW_DURATION,

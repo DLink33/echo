@@ -84,6 +84,36 @@ test('a computer plays the longest available Sequence and can go out with it', a
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
 });
 
+test('Color Sequence requires its active color and a run of numbers in that color', async () => {
+  const sequence = action('sequence', 'blue');
+  const blueSeven = number('blue', 7);
+  const blueSix = number('blue', 6);
+  const redSix = number('red', 6);
+  const wild = action('wild');
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([[sequence, blueSeven, redSix], [number('red', 5)]], [], wild);
+  game.wildColor = 'blue';
+  expect(game.canPlayCard(user, sequence)).toBe(false);
+
+  user.hand.cards.push(blueSix);
+  game.wildColor = 'red';
+  expect(game.canPlayCard(user, sequence)).toBe(false);
+
+  game.wildColor = 'blue';
+  expect(game.canPlayCard(user, sequence)).toBe(true);
+  expect(await user.playCard(sequence, undefined, [blueSeven, redSix])).toBe(
+    false
+  );
+  expect(await user.playCard(sequence, undefined, [blueSeven, blueSix])).toBe(
+    true
+  );
+  expect(deck.discardPile.cards).toEqual([wild, sequence, blueSeven, blueSix]);
+  expect(user.hand.cards).toEqual([redSix]);
+});
+
 test('a Bomb consumes its fuel without effects and a counter makes the bomber draw six', async () => {
   const bomb = action('bomb', 'red');
   const counter = action('bomb', 'blue');
@@ -198,6 +228,45 @@ test('Hand Refresh replaces the remaining cards and puts them under the draw pil
   expect(old.every(card => !card.faceUp)).toBe(true);
   expect(game.wildColor).toBe('yellow');
   expect(game.activePlayer).toBe(opponent);
+});
+
+test.each(['draw pile', 'discard pile'])(
+  'a final Hand Refresh draws one from the %s and passes the turn',
+  async source => {
+    const refresh = action('refresh');
+    const opening = number('red', 0);
+    const stock = number('yellow', 5);
+    const {
+      game,
+      deck,
+      players: [user, opponent],
+    } = setupRound(
+      [[refresh], [number('yellow', 6)]],
+      source === 'draw pile' ? [stock] : [],
+      opening
+    );
+
+    expect(await user.playCard(refresh, 'yellow')).toBe(true);
+    expect(user.hand.cards).toEqual([source === 'draw pile' ? stock : opening]);
+    expect(deck.discardPile.cards.at(-1)).toBe(refresh);
+    expect(game.wildColor).toBe('yellow');
+    expect(game.echo.winner).toBeNull();
+    expect(game.activePlayer).toBe(opponent);
+  }
+);
+
+test('a final Hand Refresh stays in hand if there is no card it can draw', async () => {
+  const refresh = action('refresh');
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([[refresh], [number('yellow', 6)]]);
+  deck.discardPile.cards.length = 0;
+
+  expect(await user.playCard(refresh, 'yellow')).toBe(false);
+  expect(user.hand.cards).toEqual([refresh]);
+  expect(game.echo.winner).toBeNull();
 });
 
 test.each([1, 8])(

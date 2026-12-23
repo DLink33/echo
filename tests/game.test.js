@@ -73,7 +73,7 @@ test('deals seven cards per seat and waits for the face-up opener to land', asyn
 
   await vi.advanceTimersByTimeAsync(560);
   expect(players.map(player => player.hand.cards.length)).toEqual([7, 7, 7, 7]);
-  expect(deck.drawPile.cards).toHaveLength(91);
+  expect(deck.drawPile.cards).toHaveLength(93);
   expect(deck.discardPile.cards).toEqual([opener]);
   expect(game.actors.at(-1)).toBe(opener);
   expect(opener.faceUp).toBe(true);

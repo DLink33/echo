@@ -15,7 +15,16 @@ export const WILD_COLOR_SWATCHES = {
 };
 
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
-var SPECIAL_CARD_NAMES = ['back1', 'back2', 'wild', 'wild4'];
+var SPECIAL_CARD_NAMES = [
+  'back1',
+  'back2',
+  'wild',
+  'wild4',
+  'sequence',
+  'battle',
+  'refresh',
+  'draw7',
+];
 var CARD_SYMBOLS = [
   '0',
   '1',
@@ -30,6 +39,8 @@ var CARD_SYMBOLS = [
   '+2',
   'X',
   '<->',
+  'Bomb',
+  'Sequence',
 ];
 
 var SPRITE_MAP;
@@ -38,7 +49,10 @@ let BG_IMG;
 export async function loadGameArt() {
   const cards = new URL('./assets/echo-cards.png', import.meta.url);
   const board = new URL('./assets/echo-bg.png', import.meta.url);
-  await Promise.all([loadSpriteBoard(cards.href, 5, 13), loadBoardBg(board.href)]);
+  await Promise.all([
+    loadSpriteBoard(cards.href, CARD_COLORS.length + 1, CARD_SYMBOLS.length),
+    loadBoardBg(board.href),
+  ]);
 }
 
 export const loadBoardBg = async (bgImgPath) => {
@@ -62,7 +76,7 @@ export function loadSpriteBoard(spriteBoardImgPath, numRows, numCols) {
           let spriteHeight = spriteBoard.height / numRows;
 
           // Adds the first row of special sprites to the map
-          for (let k = 0; k < 4; k++) {
+          for (let k = 0; k < SPECIAL_CARD_NAMES.length; k++) {
             let name = `${SPECIAL_CARD_NAMES[k]}`;
             let x = k * spriteWidth;
             let y = 0;
@@ -274,7 +288,7 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
-    if (Card.color === 'all' || SPECIAL_CARD_NAMES.includes(Card.type)) {
+    if (Card.color === 'all') {
       key = `${Card.type}`;
     } else {
       key = `${Card.color}${Card.symbol}`;

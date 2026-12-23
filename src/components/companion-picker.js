@@ -13,14 +13,15 @@ export async function chooseCompanions(card, hand, signal) {
   const heading = document.createElement('h2');
   heading.id = 'companion-heading';
   heading.textContent =
-    card.type === 'bomb'
-      ? `${card.color} Bomb`
-      : EXPANSION_CARD_NAMES[card.type];
+    card.color === 'all'
+      ? EXPANSION_CARD_NAMES[card.type]
+      : `${card.color} ${EXPANSION_CARD_NAMES[card.type]}`;
+  const numbers = card.color === 'all' ? 'numbers' : `${card.color} numbers`;
   const instructions = document.createElement('p');
   instructions.textContent =
     card.type === 'bomb'
       ? `Choose up to three ${card.color} or Wild cards. Only the Bomb takes effect.`
-      : 'Choose two or more consecutive numbers in either direction. The last card sets the match.';
+      : `Choose two or more consecutive ${numbers} in either direction. The last card sets the match.`;
   const choices = document.createElement('div');
   choices.className = 'companion-choices';
   const summary = document.createElement('p');

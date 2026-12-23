@@ -14,7 +14,12 @@ export function canAddCompanion(card, selected, next) {
     );
   }
 
-  if (next.type !== 'number') return false;
+  if (
+    next.type !== 'number' ||
+    (card.color !== 'all' && next.color !== card.color)
+  ) {
+    return false;
+  }
   if (!selected.length) return true;
 
   const step = next.value - selected.at(-1).value;
@@ -34,7 +39,7 @@ export function bestCompanions(card, hand) {
 
   const numbers = new Map();
   for (const next of hand) {
-    if (next.type === 'number') numbers.set(next.value, next);
+    if (canAddCompanion(card, [], next)) numbers.set(next.value, next);
   }
 
   let best = [];

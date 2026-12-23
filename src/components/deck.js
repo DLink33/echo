@@ -123,7 +123,8 @@ export class Deck extends Actor {
 
     const additions = [
       ...COLORS.map(color => ({ type: 'bomb', color, value: 15 })),
-      ...Array.from({ length: 3 }, () => ({ type: 'sequence', value: 16 })),
+      ...COLORS.map(color => ({ type: 'sequence', color, value: 16 })),
+      { type: 'sequence', value: 16 },
       ...Array.from({ length: 2 }, () => ({ type: 'battle', value: 17 })),
       ...Array.from({ length: 2 }, () => ({ type: 'refresh', value: 18 })),
       { type: 'draw7', value: 19 },

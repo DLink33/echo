@@ -17,9 +17,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('keeps the original cards alongside colored Bombs and unique IDs', () => {
+test('keeps the original cards alongside the new colored cards and unique IDs', () => {
   const cards = deck.drawPile.cards;
-  expect(cards.filter(card => card.color !== 'all')).toHaveLength(104);
+  expect(cards.filter(card => card.color !== 'all')).toHaveLength(108);
   expect(cards.filter(card => card.type === 'number')).toHaveLength(76);
   expect(cards.filter(card => card.type === 'wild4')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'wild')).toHaveLength(4);
@@ -27,13 +27,15 @@ test('keeps the original cards alongside colored Bombs and unique IDs', () => {
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 120 cards with the agreed Echo card counts', () => {
+test('a complete deck contains 122 cards with the agreed Echo card counts', () => {
   const cards = deck.drawPile.cards;
-  expect(cards).toHaveLength(120);
+  expect(cards).toHaveLength(122);
   expect(
     cards.filter(card => card.type === 'bomb').map(card => card.color)
   ).toEqual(COLORS);
-  expect(cards.filter(card => card.type === 'sequence')).toHaveLength(3);
+  expect(
+    cards.filter(card => card.type === 'sequence').map(card => card.color)
+  ).toEqual([...COLORS, 'all']);
   expect(cards.filter(card => card.type === 'battle')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'refresh')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'draw7')).toHaveLength(1);
