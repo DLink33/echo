@@ -47,7 +47,8 @@ export class OpponentMemory {
         chanceInHand(this.recipe.bombs - known.bombs, total, size),
       shieldChance: (size, color) =>
         chanceInHand(
-          remaining('shields', 'all') + (color === 'all' ? 0 : remaining('shields', color)),
+          remaining('shields', 'all') +
+            (color === 'all' ? 0 : remaining('shields', color)),
           total,
           size
         ),

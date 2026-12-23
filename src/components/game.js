@@ -879,7 +879,8 @@ export class Game {
     if (card.type === 'mimic')
       return this.mimicChoices(card, topCard).length > 0;
     if (
-      card.color !== 'all' && (card.type === 'shield' || card.type === 'sequence')
+      card.color !== 'all' &&
+      (card.type === 'shield' || card.type === 'sequence')
     ) {
       const activeColor =
         topCard?.color === 'all' ? this.wildColor : topCard?.color;
@@ -1102,9 +1103,11 @@ export class Game {
       if (chooseAfterRefresh)
         await this.setCommittedWildColor(player, color, signal);
       if (echoSource) {
-        const name = effectType === 'shield' && effectCard.color === 'all'
-          ? ECHO_SHIELD_NAME
-          : (STANDARD_ACTION_NAMES[effectType] ?? EXPANSION_CARD_NAMES[effectType]);
+        const name =
+          effectType === 'shield' && effectCard.color === 'all'
+            ? ECHO_SHIELD_NAME
+            : (STANDARD_ACTION_NAMES[effectType] ??
+              EXPANSION_CARD_NAMES[effectType]);
         this.turnEffect = [`Echo copied ${name}.`, this.turnEffect]
           .filter(Boolean)
           .join(' ');

@@ -17,31 +17,43 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('keeps the original cards alongside the new colored cards and unique IDs', () => {
+test('includes three copies of 2, 5, and 8 in every color', () => {
   const cards = deck.drawPile.cards;
-  expect(cards.filter(card => card.color !== 'all')).toHaveLength(124);
-  expect(cards.filter(card => card.type === 'number')).toHaveLength(76);
+  expect(cards.filter(card => card.color !== 'all')).toHaveLength(144);
+  expect(cards.filter(card => card.type === 'number')).toHaveLength(88);
+  for (const color of COLORS) {
+    const ranks = cards
+      .filter(card => card.type === 'number' && card.color === color)
+      .map(card => card.value);
+    const counts = Array.from(
+      { length: 10 },
+      (_, rank) => ranks.filter(value => value === rank).length
+    );
+    expect(counts).toEqual([1, 2, 3, 2, 2, 3, 2, 2, 3, 2]);
+  }
   expect(cards.filter(card => card.type === 'wild4')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'wild')).toHaveLength(4);
   expect(new Set(cards.map(card => card.id)).size).toBe(cards.length);
   expect(deck.discardPile.cards).toHaveLength(0);
 });
 
-test('a complete deck contains 150 cards with the agreed Echo card counts', () => {
+test('a complete deck contains 170 cards with the agreed Sequence and Echo counts', () => {
   const cards = deck.drawPile.cards;
-  expect(cards).toHaveLength(150);
+  expect(cards).toHaveLength(170);
   expect(cards.filter(card => card.color === 'all')).toHaveLength(26);
   expect(
     cards.filter(card => card.type === 'bomb').map(card => card.color)
   ).toEqual(COLORS);
   expect(
     cards.filter(card => card.type === 'sequence').map(card => card.color)
-  ).toEqual([...COLORS, 'all', 'all']);
+  ).toEqual([...COLORS.flatMap(color => [color, color, color]), 'all', 'all']);
   expect(cards.filter(card => card.type === 'battle')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'refresh')).toHaveLength(4);
   expect(cards.filter(card => card.type === 'draw7')).toHaveLength(2);
   expect(cards.filter(card => card.type === 'hotPotato')).toHaveLength(4);
-  expect(cards.filter(card => card.type === 'shield').map(card => card.color)).toEqual([...COLORS, 'all', 'all']);
+  expect(
+    cards.filter(card => card.type === 'shield').map(card => card.color)
+  ).toEqual([...COLORS, 'all', 'all']);
   for (const type of ['echo', 'mimic', 'powerSurge']) {
     expect(
       cards.filter(card => card.type === type).map(card => card.color)

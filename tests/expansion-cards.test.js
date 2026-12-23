@@ -755,10 +755,15 @@ test('Hot Potato adds three cards to a draw resolved during another player’s t
   expect(game.turnEffect).toContain('draw 3.');
 });
 
-test.each([true, false])(
-  'Shield defuses Hot Potato at one with final card = %s',
-  async finalCard => {
-    const shield = action('shield', 'red');
+test.each([
+  ['red', true],
+  ['red', false],
+  ['all', true],
+  ['all', false],
+])(
+  'A %s Shield defuses Hot Potato at one with final card = %s',
+  async (color, finalCard) => {
+    const shield = action('shield', color);
     const stock = Array.from({ length: 4 }, (_, rank) => number('green', rank));
     const {
       game,
@@ -774,10 +779,13 @@ test.each([true, false])(
     game.hotPotato = 1;
     const surge = { owner: user, multiplier: 2, turnsRemaining: null };
     game.powerSurge = surge;
-    expect(await user.playCard(shield)).toBe(true);
+    expect(
+      await user.playCard(shield, color === 'all' ? 'blue' : undefined)
+    ).toBe(true);
     expect(game.hotPotato).toBe(0);
     expect(game.turnEffect).toContain('defused Hot Potato');
     expect(game.powerSurge).toBe(surge);
+    expect(game.wildColor).toBe(color === 'all' ? 'blue' : null);
     expect(deck.discardPile.cards.at(-1)).toBe(shield);
     expect(deck.drawPile.cards).toEqual([...stock].reverse());
     expect(game.echo.winner).toBe(finalCard ? user : null);
@@ -1047,17 +1055,24 @@ test('Hot Potato counts down in logo colors and jitters the draw pile until coll
   expect(labels.mock.calls.some(([label]) => /^\d+$/.test(label))).toBe(false);
 });
 
-test.each([
-  ['draw2', 'red', undefined],
-  ['skip', 'red', undefined],
-  ['wild4', 'all', 'blue'],
-  ['draw7', 'all', 'blue'],
-  ['battle', 'all', 'blue'],
-])(
-  'a matching Shield blocks %s, makes the attacker draw, and gives the defender their turn',
-  async (type, color, wildColor) => {
+test.each(
+  [
+    ['draw2', 'red', undefined],
+    ['skip', 'red', undefined],
+    ['wild4', 'all', 'blue'],
+    ['draw7', 'all', 'blue'],
+    ['battle', 'all', 'blue'],
+  ].flatMap(attack =>
+    ['matching', 'echo'].map(shieldType => [...attack, shieldType])
+  )
+)(
+  'a Shield blocks %s (%s, chosen color %s) with a %s Shield',
+  async (type, color, wildColor, shieldType) => {
     const attack = action(type, color);
-    const shield = action('shield', wildColor ?? color);
+    const shield = action(
+      'shield',
+      shieldType === 'echo' ? 'all' : (wildColor ?? color)
+    );
     const fallback = number('yellow', 3);
     const stock = Array.from({ length: 8 }, (_, rank) => number('green', rank));
     const {
@@ -1076,6 +1091,9 @@ test.each([
     expect(defender.hand.cards).toEqual([fallback]);
     expect(game.activePlayer).toBe(defender);
     expect(game.pendingDraw).toBe(0);
+    expect(game.wildColor).toBe(
+      shieldType === 'echo' ? (wildColor ?? color) : null
+    );
     expect(game.hotPotato).toBe(1);
     expect(game.turnEffect).toContain('Player 2 blocked');
     expect(game.turnEffect).toContain('Player 1 drew one.');
@@ -1170,38 +1188,51 @@ test.each(['blue', 'red'])(
   }
 );
 
-test('the original bomber can Shield a detonation using the countering Bomb’s color', async () => {
-  const bomb = action('bomb', 'red');
-  const counter = action('bomb', 'blue');
-  const shield = action('shield', 'blue');
-  const fuel = number('red', 2);
-  const stock = Array.from({ length: 6 }, (_, rank) => number('green', rank));
-  const {
-    game,
-    deck,
-    players: [bomber, counterPlayer, next],
-  } = setupRound(
-    [
-      [bomb, fuel, shield, number('yellow', 7)],
-      [counter, number('blue', 8)],
-      [number('green', 3)],
-    ],
-    stock
-  );
-  game.isRunning = true;
-  const choice = vi
-    .spyOn(cardChoice, 'chooseCardOption')
-    .mockResolvedValue('Play blue Shield');
-  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
-  expect(await counterPlayer.playCard(counter)).toBe(true);
-  expect(choice).toHaveBeenCalledOnce();
-  expect(deck.discardPile.cards.slice(-3)).toEqual([bomb, counter, shield]);
-  expect(deck.drawPile.cards).toEqual(stock.slice(1).reverse());
-  expect(counterPlayer.hand.cards).toContain(stock[0]);
-  expect(bomber.hand.cards).toHaveLength(1);
-  expect(game.activePlayer).toBe(next);
-  expect(game.pendingBomb).toBeNull();
-});
+test.each(['colored', 'echo'])(
+  'the original bomber can block a detonation with a %s Shield',
+  async shieldType => {
+    const bomb = action('bomb', 'red');
+    const counter = action('bomb', 'blue');
+    const coloredShield = action('shield', 'blue');
+    const echoShield = action('shield');
+    const shield = shieldType === 'echo' ? echoShield : coloredShield;
+    const fuel = number('red', 2);
+    const stock = Array.from({ length: 6 }, (_, rank) => number('green', rank));
+    const {
+      game,
+      deck,
+      players: [bomber, counterPlayer, next],
+    } = setupRound(
+      [
+        [bomb, fuel, coloredShield, echoShield, number('yellow', 7)],
+        [counter, number('blue', 8)],
+        [number('green', 3)],
+      ],
+      stock
+    );
+    game.isRunning = true;
+    const choice = vi
+      .spyOn(cardChoice, 'chooseCardOption')
+      .mockResolvedValue(
+        shieldType === 'echo' ? 'Play Echo Shield' : 'Play blue Shield'
+      );
+    expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+    expect(await counterPlayer.playCard(counter)).toBe(true);
+    expect(choice).toHaveBeenCalledExactlyOnceWith(
+      'Block Bomb detonation?',
+      ['Play blue Shield', 'Play Echo Shield'],
+      game.roundController.signal,
+      'Take effect'
+    );
+    expect(deck.discardPile.cards.slice(-3)).toEqual([bomb, counter, shield]);
+    expect(deck.drawPile.cards).toEqual(stock.slice(1).reverse());
+    expect(counterPlayer.hand.cards).toContain(stock[0]);
+    expect(bomber.hand.cards).toHaveLength(2);
+    expect(game.wildColor).toBe(shieldType === 'echo' ? 'blue' : null);
+    expect(game.activePlayer).toBe(next);
+    expect(game.pendingBomb).toBeNull();
+  }
+);
 
 test('a Shield played as the defender’s last card wins the round', async () => {
   const skip = action('skip', 'red');

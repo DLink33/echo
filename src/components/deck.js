@@ -7,6 +7,7 @@ const DRAW_STACK_OFFSET_CARDS = 4;
 const DRAW_STACK_OFFSET = 4;
 const DISCARD_MIN_TILT = 5;
 const DISCARD_MAX_TILT = 10;
+const EXTRA_NUMBER_RANKS = [2, 5, 8];
 
 export class Deck extends Actor {
   constructor(params = {}) {
@@ -21,52 +22,31 @@ export class Deck extends Actor {
   }
   createDeck() {
     let id = 0;
-    // for each color...
-    for (let i = 0; i < 4; i++) {
-      // Add one zero card
-      this.drawPile.cards.push(
-        new Card({
-          value: 0,
-          type: 'number',
-          color: COLORS[i],
-          symbol: '0',
-          pos: this.pos,
-          vel: this.vel,
-          id: ++id,
-        })
-      );
-      for (var j = 1; j <= 9; j++) {
-        // Add two version of the 1-9
-        this.drawPile.cards.push(
-          new Card({
-            value: j,
-            type: 'number',
-            color: COLORS[i],
-            symbol: j.toString(),
-            pos: this.pos,
-            vel: this.vel,
-            id: ++id,
-          })
-        );
-        this.drawPile.cards.push(
-          new Card({
-            value: j,
-            type: 'number',
-            color: COLORS[i],
-            symbol: j.toString(),
-            pos: this.pos,
-            vel: this.vel,
-            id: ++id,
-          })
-        );
+    for (const color of COLORS) {
+      for (let rank = 0; rank <= 9; rank++) {
+        const copies =
+          rank === 0 ? 1 : 2 + Number(EXTRA_NUMBER_RANKS.includes(rank));
+        for (let copy = 0; copy < copies; copy++) {
+          this.drawPile.cards.push(
+            new Card({
+              value: rank,
+              type: 'number',
+              color,
+              symbol: String(rank),
+              pos: this.pos,
+              vel: this.vel,
+              id: ++id,
+            })
+          );
+        }
       }
       // Add the special cards
-      for (j = 1; j <= 2; j++) {
+      for (let copy = 0; copy < 2; copy++) {
         this.drawPile.cards.push(
           new Card({
             value: 10,
             type: 'reverse',
-            color: COLORS[i],
+            color,
             symbol: '<->',
             pos: this.pos,
             vel: this.vel,
@@ -77,7 +57,7 @@ export class Deck extends Actor {
           new Card({
             value: 11,
             type: 'skip',
-            color: COLORS[i],
+            color,
             symbol: 'X',
             pos: this.pos,
             vel: this.vel,
@@ -88,7 +68,7 @@ export class Deck extends Actor {
           new Card({
             value: 12,
             type: 'draw2',
-            color: COLORS[i],
+            color,
             symbol: '+2',
             pos: this.pos,
             vel: this.vel,
@@ -98,7 +78,7 @@ export class Deck extends Actor {
       }
     }
     // Add the wilds
-    for (j = 0; j < 4; j++) {
+    for (let copy = 0; copy < 4; copy++) {
       this.drawPile.cards.push(
         new Card({
           value: 13,
@@ -125,7 +105,13 @@ export class Deck extends Actor {
 
     const additions = [
       ...COLORS.map(color => ({ type: 'bomb', color, value: 15 })),
-      ...COLORS.map(color => ({ type: 'sequence', color, value: 16 })),
+      ...COLORS.flatMap(color =>
+        Array.from({ length: 3 }, () => ({
+          type: 'sequence',
+          color,
+          value: 16,
+        }))
+      ),
       ...Array.from({ length: 2 }, () => ({ type: 'sequence', value: 16 })),
       ...Array.from({ length: 4 }, () => ({ type: 'battle', value: 17 })),
       ...Array.from({ length: 4 }, () => ({ type: 'refresh', value: 18 })),
@@ -135,9 +121,18 @@ export class Deck extends Actor {
       ...COLORS.map(color => ({ type: 'powerSurge', color, value: 22 })),
       ...Array.from({ length: 4 }, () => ({ type: 'hotPotato', value: 23 })),
       ...COLORS.map(color => ({ type: 'shield', color, value: 24 })),
-      ...Array.from({ length: 2 }, () => ({ type: 'shield', value: 24, symbol: ECHO_SHIELD_NAME })),
+      ...Array.from({ length: 2 }, () => ({
+        type: 'shield',
+        value: 24,
+        symbol: ECHO_SHIELD_NAME,
+      })),
     ];
-    for (const { type, color = 'all', value, symbol = EXPANSION_CARD_NAMES[type] } of additions) {
+    for (const {
+      type,
+      color = 'all',
+      value,
+      symbol = EXPANSION_CARD_NAMES[type],
+    } of additions) {
       this.drawPile.cards.push(
         new Card({
           type,

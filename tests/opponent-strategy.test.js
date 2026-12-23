@@ -201,6 +201,15 @@ test('Hard decides from public information even when opponents and stock are fac
   expect(chooseOpponentMove(game, game.activePlayer, 'hard').card).toBeTruthy();
 });
 
+test('unseen Shield odds count an Echo Shield for every attack color', () => {
+  const echoShield = action('shield');
+  const redShield = action('shield', 'red');
+  const memory = new OpponentMemory([echoShield, redShield, ...stock(3)]);
+  expect(memory.unseen([], []).shieldChance(1, 'red')).toBeCloseTo(2 / 5);
+  expect(memory.unseen([], []).shieldChance(1, 'blue')).toBeCloseTo(1 / 5);
+  expect(memory.unseen([], [echoShield]).shieldChance(1, 'blue')).toBe(0);
+});
+
 test('seat settings survive a reset and only computer-controlled seats can be stepped', async () => {
   const game = table([num('red', 1), num('blue', 2)]);
   expect(game.getPlayerDifficulty(0)).toBe('human');
