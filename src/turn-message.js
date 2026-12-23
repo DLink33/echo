@@ -45,7 +45,7 @@ function currentTurnMessage(game) {
 
   if (game.isBombFinishPending) {
     return player.isUser
-      ? 'Play any Bomb to win, or click the draw pile to let their Bomb win.'
+      ? 'Counter with any Bomb, or click the draw pile to let their Bomb win.'
       : `${player.name} can counter the final Bomb.`;
   }
 

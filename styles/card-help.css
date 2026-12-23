@@ -3,7 +3,7 @@
   z-index: 2;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(17rem, calc(100vw - 24px));
+  max-width: min(23rem, calc(100vw - 24px));
   padding: 9px 12px;
   border: 1px solid #56657a;
   border-radius: 8px;
@@ -20,4 +20,5 @@
 
 .card-help p {
   margin: 4px 0 0;
+  white-space: pre-line;
 }

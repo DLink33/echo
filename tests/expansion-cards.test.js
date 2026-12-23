@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
 import * as cardChoice from '../src/components/card-choice.js';
+import * as wildColorPicker from '../src/components/wild-color-picker.js';
 import * as display from '../src/display.js';
 
 beforeEach(() => {
@@ -242,10 +243,10 @@ test('Echo replays the original action with Power Surge and matches its color', 
   } = setupRound(
     [[surge, red, blue], [copy, number('blue', 2)], [number('red', 6)]],
     Array.from({ length: 4 }, (_, rank) => number('green', rank)),
-    drawTwo
+    number('red', 9)
   );
-  deck.discardPile.cards.push(number('red', 9));
   expect(await owner.playCard(surge)).toBe(true);
+  deck.discardPile.cards.push(drawTwo, number('red', 1));
   expect(await copier.playCard(copy)).toBe(true);
   expect(deck.discardPile.cards.slice(-2)).toEqual([copy, drawTwo]);
   expect(game.drawCountFor(target)).toBe(4);
@@ -255,6 +256,77 @@ test('Echo replays the original action with Power Surge and matches its color', 
   expect(game.canPlayCard(owner, blue)).toBe(true);
   expect(game.canPlayCard(owner, red)).toBe(false);
 });
+
+test.each([
+  { multiplier: 1, shielded: false, penalty: 4 },
+  { multiplier: 2, shielded: false, penalty: 8 },
+  { multiplier: 2, shielded: true, penalty: 0 },
+])(
+  'Echo replays Wild Draw Four with ×$multiplier and a Shield present = $shielded',
+  async ({ multiplier, shielded, penalty }) => {
+    vi.useFakeTimers();
+    const earlier = action('draw2', 'red');
+    const wildFour = action('wild4');
+    const copy = action('echo', 'red');
+    const shield = action('shield', 'blue');
+    const blue = number('blue', 4);
+    const red = number('red', 4);
+    const {
+      game,
+      deck,
+      players: [user, target, next],
+    } = setupRound(
+      [
+        [copy, number('red', 8)],
+        shielded ? [shield, number('red', 6)] : [number('red', 6)],
+        [blue, red],
+      ],
+      Array.from({ length: 8 }, (_, rank) => number('green', rank)),
+      earlier
+    );
+    deck.discardPile.cards.push(wildFour, number('red', 9));
+    if (multiplier > 1)
+      game.powerSurge = { owner: user, multiplier, turnsRemaining: null };
+    game.isRunning = true;
+    const choose = vi
+      .spyOn(wildColorPicker, 'chooseWildColor')
+      .mockImplementation(async () => {
+        expect(deck.discardPile.cards.slice(-2)).toEqual([copy, wildFour]);
+        expect(user.hand.cards).not.toContain(copy);
+        return 'blue';
+      });
+
+    const play = user.playCard(copy);
+    expect(choose).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    expect(await play).toBe(true);
+    expect(choose).toHaveBeenCalledExactlyOnceWith(
+      game.roundController.signal,
+      {
+        required: true,
+      }
+    );
+    expect(game.activePlayer).toBe(target);
+    expect(game.drawCountFor(target)).toBe(penalty || 1);
+    expect(game.powerSurge).toBeNull();
+    expect(game.turnEffect).toContain('Echo copied Wild Draw Four.');
+
+    if (shielded) {
+      expect(deck.discardPile.cards.at(-1)).toBe(shield);
+      expect(game.pendingDraw).toBe(0);
+      expect(user.hand.cards).toHaveLength(2);
+    } else {
+      expect(game.wildColor).toBe('blue');
+      const draw = game.drawCards(target);
+      await vi.runAllTimersAsync();
+      expect(await draw).toBe(true);
+      expect(target.hand.cards).toHaveLength(1 + penalty);
+      expect(game.activePlayer).toBe(next);
+      expect(game.canPlayCard(next, blue)).toBe(true);
+      expect(game.canPlayCard(next, red)).toBe(false);
+    }
+  }
+);
 
 test.each(['finish', 'reset'])(
   'Echo moves the original action card and can %s safely',
@@ -330,7 +402,7 @@ test.each([
   ['reverse', 'draw2', false, 2],
   ['draw2', 'reverse', true, 0],
 ])(
-  'Echo copies the later Bomb fuel action when %s is followed by %s',
+  'Echo skips the Bomb and copies its latest fuel when %s is followed by %s',
   async (earlierType, laterType, direction, penalty) => {
     const bomb = action('bomb', 'red');
     const earlier = action(earlierType, 'red');
@@ -339,6 +411,7 @@ test.each([
     const copy = action('echo', 'red');
     const {
       game,
+      deck,
       players: [bomber, intervening, copier, next],
     } = setupRound([
       [bomb, earlier, later, number('red', 3)],
@@ -356,8 +429,112 @@ test.each([
     expect(game.echo.direction).toBe(direction);
     expect(game.activePlayer).toBe(direction ? intervening : next);
     expect(game.pendingDraw).toBe(penalty);
+    expect(deck.discardPile.cards.at(-1)).toBe(later);
+    expect(deck.discardPile.cards).toContain(bomb);
   }
 );
+
+test.each([
+  ['wild', 'all', { wildColor: 'blue' }, 1],
+  ['battle', 'all', { wildColor: 'blue' }, 5],
+  ['refresh', 'all', { wildColor: 'blue' }, 1],
+  ['draw7', 'all', { wildColor: 'blue' }, 7],
+  ['hotPotato', 'all', { wildColor: 'blue', hotPotato: 5 }, 1],
+  ['powerSurge', 'red', { powerSurge: { multiplier: 2 } }, 1],
+  ['shield', 'red', { hotPotato: 0 }, 1],
+  ['reverse', 'red', {}, 1],
+  ['skip', 'red', {}, 1],
+])(
+  'Echo replays %s through the normal card rules',
+  async (type, color, state, targetSize) => {
+    const source = action(type, color);
+    const copy = action('echo', 'red');
+    const highCard = number('red', 9);
+    const stock = Array.from({ length: 6 }, (_, rank) =>
+      number('yellow', rank)
+    );
+    const {
+      game,
+      deck,
+      players: [user, target, next],
+    } = setupRound(
+      [[copy, highCard], [number('red', 1)], [number('red', 7)]],
+      stock,
+      source
+    );
+    // Earlier Echoes and ordinary number cards are transparent to the search.
+    deck.discardPile.cards.push(action('echo', 'red'), number('red', 3));
+    if (type === 'shield') game.hotPotato = 1;
+
+    expect(await user.playCard(copy, 'blue')).toBe(true);
+    expect(deck.discardPile.cards.slice(-2)).toEqual([copy, source]);
+    expect(game).toMatchObject(state);
+    expect(target.hand.cards).toHaveLength(targetSize);
+    expect(game.activePlayer).toBe(
+      ['reverse', 'skip'].includes(type) ? next : target
+    );
+    if (type === 'refresh') expect(user.hand.cards).toEqual([stock[0]]);
+  }
+);
+
+test.each(['red', 'all'])(
+  'Echo skips a %s Sequence and its numbers to replay an earlier action',
+  async color => {
+    const sequence = action('sequence', color);
+    const three = number('red', 3);
+    const four = number('red', 4);
+    const copy = action('echo', 'red');
+    const drawTwo = action('draw2', 'red');
+    const {
+      game,
+      deck,
+      players: [runner, copier, next],
+    } = setupRound(
+      [
+        [sequence, three, four, number('yellow', 8)],
+        [copy, number('blue', 3)],
+        [number('red', 9)],
+      ],
+      [],
+      drawTwo
+    );
+    expect(await runner.playCard(sequence, undefined, [three, four])).toBe(
+      true
+    );
+    expect(await copier.playCard(copy)).toBe(true);
+    expect(deck.discardPile.cards).toEqual([
+      sequence,
+      three,
+      four,
+      copy,
+      drawTwo,
+    ]);
+    expect(game.activePlayer).toBe(next);
+    expect(game.drawCountFor(next)).toBe(2);
+  }
+);
+
+test('Echo restores the number chosen for a Mimic', async () => {
+  const mimic = action('mimic', 'red');
+  const copy = action('echo', 'red');
+  const {
+    game,
+    deck,
+    players: [user, copier],
+  } = setupRound(
+    [
+      [mimic, number('yellow', 9)],
+      [copy, number('green', 7)],
+    ],
+    [],
+    number('blue', 5)
+  );
+  expect(await user.playCard(mimic)).toBe(true);
+  expect(await copier.playCard(copy)).toBe(true);
+  expect(deck.discardPile.cards.slice(-2)).toEqual([copy, mimic]);
+  expect(game.matchSymbol).toBe('5');
+  expect(game.mimicFaces.get(mimic)).toBe(5);
+});
 
 test('Mimic can match a number across colors and leaves its printed color active', async () => {
   const mimic = action('mimic', 'blue');
@@ -1180,8 +1357,36 @@ test('a Bomb consumes its fuel without effects and a counter makes the bomber dr
   expect(deck.discardPile.cards.at(-1)).toBe(counter);
   expect(user.hand.cards).toHaveLength(7);
   expect(opponent.hand.cards).toHaveLength(1);
-  expect(game.pendingBomb).toBeNull();
+  expect(game.pendingBomb).toBe(opponent);
   expect(game.activePlayer).toBe(third);
+});
+
+test('each Bomb in a chain makes only the previous Bomb player draw six', async () => {
+  const [first, second, third] = ['red', 'blue', 'green'].map(color =>
+    action('bomb', color)
+  );
+  const fuel = number('red', 2);
+  const endChain = number('green', 8);
+  const { game, deck, players } = setupRound(
+    [
+      [first, fuel, endChain],
+      [second, number('blue', 8)],
+      [third, number('green', 8)],
+    ],
+    Array.from({ length: 12 }, (_, rank) => number('yellow', rank % 10))
+  );
+  const [firstPlayer, secondPlayer, thirdPlayer] = players;
+  expect(await firstPlayer.playCard(first, undefined, [fuel])).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(players.map(player => player.hand.cards.length)).toEqual([7, 1, 2]);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(players.map(player => player.hand.cards.length)).toEqual([7, 7, 1]);
+  expect(deck.discardPile.cards.slice(-3)).toEqual([first, second, third]);
+  expect(game.pendingBomb).toBe(thirdPlayer);
+  expect(game.activePlayer).toBe(firstPlayer);
+  expect(game.turnEffect).toContain(`detonated ${secondPlayer.name}’s Bomb`);
+  expect(await firstPlayer.playCard(endChain)).toBe(true);
+  expect(game.pendingBomb).toBeNull();
 });
 
 test('a Bomb counter after two passes makes only the original bomber draw six', async () => {
@@ -1229,30 +1434,40 @@ test('a Bomb counter after two passes makes only the original bomber draw six', 
   expect(secondPasser.hand.cards).toEqual([secondHand, declinedDraw]);
   expect(counterPlayer.hand.cards).toEqual([counterHand]);
   expect(game.activePlayer).toBe(bomber);
-  expect(game.pendingBomb).toBeNull();
+  expect(game.pendingBomb).toBe(counterPlayer);
 });
 
-test.each(['counter', 'accept', 'no counter'])(
+test.each(['counter', 'matching Echo only', 'accept', 'no counter'])(
   'resolves a final Bomb when the next player chooses %s',
   async choice => {
     const bomb = action('bomb', 'red');
     const fuel = number('red', 2);
     const counter = action('bomb', 'green');
+    const matchingEcho = action('echo', 'red');
+    const hasCounter = ['counter', 'accept'].includes(choice);
     const match = number('red', 4);
     const {
       game,
-      players: [user, opponent],
-    } = setupRound([
-      [bomb, fuel],
-      choice === 'no counter' ? [match] : [match, counter],
-      [action('bomb', 'yellow')],
-    ]);
+      players: [user, opponent, third],
+    } = setupRound(
+      [
+        [bomb, fuel],
+        hasCounter
+          ? [match, counter, matchingEcho]
+          : choice === 'matching Echo only'
+            ? [match, matchingEcho]
+            : [match],
+        [action('bomb', 'yellow'), number('yellow', 3)],
+      ],
+      Array.from({ length: 12 }, (_, rank) => number('blue', rank % 10))
+    );
 
     expect(await user.playCard(bomb, undefined, [fuel])).toBe(true);
-    if (choice !== 'no counter') {
+    if (hasCounter) {
       expect(game.echo.winner).toBeNull();
       expect(game.activePlayer).toBe(opponent);
       expect(game.canPlayCard(opponent, match)).toBe(false);
+      expect(game.canPlayCard(opponent, matchingEcho)).toBe(false);
       expect(
         await (choice === 'counter'
           ? opponent.playCard(counter)
@@ -1260,8 +1475,18 @@ test.each(['counter', 'accept', 'no counter'])(
       ).toBe(true);
     }
 
-    expect(game.echo.winner).toBe(choice === 'counter' ? opponent : user);
-    expect(game.pendingBomb).toBeNull();
+    if (choice === 'counter') {
+      expect(game.echo.winner).toBeNull();
+      expect(user.hand.cards).toHaveLength(6);
+      expect(game.activePlayer).toBe(third);
+      expect(game.pendingBomb).toBe(opponent);
+      expect(await game.playOpponentTurn()).toBe(true);
+      expect(opponent.hand.cards).toHaveLength(8);
+      expect(game.pendingBomb).toBe(third);
+    } else {
+      expect(game.echo.winner).toBe(user);
+      expect(game.pendingBomb).toBeNull();
+    }
   }
 );
 

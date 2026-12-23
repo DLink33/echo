@@ -43,7 +43,14 @@ const BATTLE_REVEAL_DURATION = 1500;
 const HOT_POTATO_COUNTDOWN = 5;
 const HOT_POTATO_PENALTY = 4;
 const POWER_SURGE_EXTRA_TURNS = 2;
-const ECHO_ACTIONS = { skip: 'Skip', reverse: 'Reverse', draw2: 'Draw Two' };
+const STANDARD_ACTION_NAMES = {
+  skip: 'Skip',
+  reverse: 'Reverse',
+  draw2: 'Draw Two',
+  wild: 'Wild',
+  wild4: 'Wild Draw Four',
+};
+const ECHO_EXCLUDED_TYPES = new Set(['number', 'echo', 'bomb', 'sequence']);
 const DRAW_TARGET = 7;
 const OPPONENT_DELAY = 650;
 const SHUFFLE_SPREAD_MS = 490;
@@ -117,7 +124,7 @@ export class Game {
   }
 
   canCounterBomb(player) {
-    return Boolean(this.pendingBomb && this.pendingBomb !== player);
+    return Boolean(player && this.pendingBomb);
   }
 
   get matchSymbol() {
@@ -792,8 +799,7 @@ export class Game {
     if (card.type === 'bomb' && this.canCounterBomb(player)) return true;
     if (this.isBombFinishPending) return false;
 
-    const { deck } = this.echo;
-    const topCard = deck.discardPile.cards.at(-1);
+    const topCard = this.echo.deck.discardPile.cards.at(-1);
     if (card.type === 'mimic')
       return this.mimicChoices(card, topCard).length > 0;
     if (
@@ -811,7 +817,7 @@ export class Game {
     }
     if (card.type === 'refresh' && player.hand.cards.length === 1) {
       // Once Refresh is on top, the old top discard can also be recycled.
-      return Boolean(topCard || deck.drawPile.cards.length);
+      return Boolean(topCard || this.echo.deck.drawPile.cards.length);
     }
     return (
       card.color === 'all' ||
@@ -828,18 +834,20 @@ export class Game {
     const { signal } = this.roundController;
     const { deck } = this.echo;
     const previousBomb = this.pendingBomb;
-    const isCounter = card.type === 'bomb' && this.canCounterBomb(player);
-    const countersFinalBomb = isCounter && !previousBomb.hand.cards.length;
     const isCombo = this.usesCompanions(player, card);
-    const chooseAfterRefresh =
-      card.type === 'refresh' && !player.isUser && color === undefined;
     const echoSource =
       card.type === 'echo'
-        ? deck.discardPile.cards.findLast(next =>
-            Object.hasOwn(ECHO_ACTIONS, next.type)
+        ? deck.discardPile.cards.findLast(
+            next => !ECHO_EXCLUDED_TYPES.has(next.type)
           )
         : null;
-    const effectType = echoSource?.type ?? card.type;
+    const effectCard = echoSource ?? card;
+    const effectType = effectCard.type;
+    const chooseAfterRefresh =
+      effectType === 'refresh' && !player.isUser && color === undefined;
+    const replaysWild = echoSource?.color === 'all';
+    if (replaysWild && color !== undefined && !COLORS.includes(color))
+      return false;
     let multiplier = 1;
     clearTimeout(this.opponentTimer);
     this.playInProgress = true;
@@ -931,8 +939,6 @@ export class Game {
       this.pendingBomb = null;
       this.turnEffect = '';
       this.mimicRank = mimicRank;
-      if (echoSource)
-        this.turnEffect = `Echo copied ${ECHO_ACTIONS[effectType]}.`;
       if (effectType === 'skip' || Object.hasOwn(DRAW_PENALTIES, effectType)) {
         multiplier = this.consumePowerSurge();
         if (multiplier > 1) {
@@ -979,10 +985,24 @@ export class Game {
       if (echoSource && !(await this.replayEcho(echoSource, signal))) {
         return false;
       }
+      if (replaysWild && !chooseAfterRefresh) {
+        this.wildColor =
+          color ??
+          (player.isUser && this.isRunning
+            ? await chooseWildColor(signal, { required: true })
+            : preferredWildColor(player.hand.cards));
+        signal.throwIfAborted();
+      }
+      if (echoSource?.type === 'mimic') {
+        this.mimicRank = this.mimicFaces.get(echoSource) ?? 0;
+        if (!this.mimicFaces.has(echoSource)) {
+          await this.transformMimic(echoSource, this.mimicRank, signal);
+        }
+      }
       effectShield = await this.resolveExpansionEffect(
         player,
-        card,
-        isCounter ? previousBomb : null,
+        effectCard,
+        previousBomb,
         signal
       );
       signal.throwIfAborted();
@@ -1003,6 +1023,13 @@ export class Game {
       }
       if (chooseAfterRefresh)
         this.wildColor = preferredWildColor(player.hand.cards);
+      if (echoSource) {
+        const name =
+          STANDARD_ACTION_NAMES[effectType] ?? EXPANSION_CARD_NAMES[effectType];
+        this.turnEffect = [`Echo copied ${name}.`, this.turnEffect]
+          .filter(Boolean)
+          .join(' ');
+      }
     } catch (error) {
       if (signal.aborted) return false;
       throw error;
@@ -1020,11 +1047,7 @@ export class Game {
     const defender = turnShield ?? effectShield;
     let winner = null;
     if (defender && !defender.hand.cards.length) winner = defender;
-    else if (
-      countersFinalBomb ||
-      (!player.hand.cards.length && !canCounterFinish)
-    )
-      winner = player;
+    else if (!player.hand.cards.length && !canCounterFinish) winner = player;
     const penalty =
       !winner && !turnShield && seat !== this.echo.currentPlayer
         ? (DRAW_PENALTIES[effectType] ?? 0) * multiplier
@@ -1147,17 +1170,16 @@ export class Game {
     switch (card.type) {
       case 'bomb': {
         if (!previousBomb) {
-          if (opponent && opponent !== player) this.pendingBomb = player;
+          this.pendingBomb = player;
           break;
         }
 
         const prefix = `${player.name} detonated ${previousBomb.name}’s Bomb.`;
-        if (!previousBomb.hand.cards.length) {
-          this.turnEffect = prefix;
-          break;
-        }
         this.turnEffect = prefix;
-        if (await this.tryShield(previousBomb, 'Bomb detonation', signal)) {
+        if (
+          previousBomb !== player &&
+          (await this.tryShield(previousBomb, 'Bomb detonation', signal))
+        ) {
           this.consumePowerSurge();
           return previousBomb;
         }
@@ -1168,6 +1190,7 @@ export class Game {
         signal.throwIfAborted();
         this.turnEffect = `${prefix} ${previousBomb.name} drew ${count}.`;
         await this.resolveHotPotatoDraw(previousBomb, count, signal);
+        this.pendingBomb = player;
         break;
       }
       case 'battle': {

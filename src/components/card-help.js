@@ -8,55 +8,63 @@ const STANDARD_NAMES = {
   wild4: 'Wild Draw Four',
 };
 
-const DESCRIPTIONS = {
-  number: 'Match the active color or the number on top of the discard pile.',
+const MATCH_ACTION = 'Match the active color or the symbol on the top discard.';
+const PLAY_WILD = 'Play on any discard and choose the active color.';
+
+const EFFECTS = {
   reverse:
-    'Match its color or symbol to reverse the turn order. With two players, you take another turn.',
-  skip: 'Match its color or symbol to skip the next player.',
+    'Reverse the direction of play. The player who was immediately before you takes the next turn. With two players, you take another turn.',
+  skip: 'The next player loses their turn. Power Surge skips additional players, up to all your opponents. A skipped player can block with a Shield of this color and take the turn.',
   draw2:
-    'Match its color or symbol. The next player draws two and loses their turn.',
-  wild: 'Play on any discard and choose the next color.',
+    'The next player draws two cards and loses their turn. Power Surge multiplies the draw. A Shield of this color blocks the attack and gives the defender their turn.',
+  wild: 'Play passes to the next player. Use this card to switch to a color you hold or keep the current color active.',
   wild4:
-    'Play on any discard and choose a color. The next player draws four and loses their turn.',
-  bomb: 'Match its color or symbol and add one to three cards of that color or Wilds. A Bomb of any color can counter and make the original bomber draw six.',
-  echo: 'Match its color or symbol. Move the latest Skip, Reverse, or Draw Two in the discard pile to the top and replay it.',
+    'The next player draws four cards and loses their turn. Power Surge multiplies the draw. A Shield of the chosen color blocks the attack and gives the defender their turn.',
+  bomb: 'Select one to three cards of this color or Wilds as fuel, then click the discard pile. Fuel cards have no effect of their own. To counter a Bomb, play any Bomb by itself. The previous Bomb’s player draws six, and your Bomb can be countered in turn.',
+  echo: 'Move the latest eligible action in the discard pile to the top and replay it. Search past number cards, Echoes, Bombs, and Sequences. Choose the color for a Wild after it lands. A copied Mimic restores its previous number.',
   mimic:
-    'Play as any number of its printed color, including in a Sequence. On another color, match the number already on top.',
+    'When its color is active, choose a number from 0 to 9. On another color, copy the number on top. Mimic takes that numbered face in its printed color. It can fill a gap in a Sequence and counts as zero in Wild Battle.',
   battle:
-    'Choose a color and challenge the next player. Add the numbers in each hand. The lower total draws four. A matching Shield can cancel the battle before the reveal.',
+    'Compare your number-card total with the next player’s. The lower total draws four, multiplied by any active Power Surge. A tie is safe for both players. The challenged player can block with a Shield of the chosen color before totals are revealed.',
   refresh:
-    'Choose a color. Put the rest of your hand under the draw pile and draw the same number. If this is your last card, draw one.',
+    'Put the rest of your hand under the draw pile, then draw the same number of cards. If Hand Refresh was your last card, draw one and pass the turn.',
   draw7:
-    'Choose a color. The next player draws up to seven cards and takes their usual turn.',
+    'The next player draws until they hold seven cards, then takes their usual turn. A player holding seven or more keeps their hand. A Shield of the chosen color can block the draw.',
   hotPotato:
-    'Choose a color and start a five-draw countdown. Each voluntary or forced draw counts once. The player who reaches zero draws four extra, multiplied by any active Power Surge. Playing Shield at one defuses it.',
+    'Start or reset the five-draw countdown. Each voluntary or forced draw counts once, even when several cards are drawn together. The draw that reaches zero costs that player four extra cards, multiplied by any active Power Surge. Play Shield on your turn at one to defuse it.',
   powerSurge:
-    'Match its color or symbol to boost the next eligible action. Play another Surge to double and refresh the boost. If unused, it lasts through your next turn and the turn after.',
+    'Double the next Skip or the draw penalty from Draw Two, Wild Draw Four, Bomb, Wild Battle, or Hot Potato. Another Surge doubles the active multiplier and restarts its duration. An unused boost lasts through the latest Surge player’s next turn and the turn after it.',
   shield:
-    'Play on its active color or use it to block a matching attack and make the attacker draw one. Play it when Hot Potato is at one to defuse the countdown.',
+    'Play when its color is active, or use it to block a matching Skip, draw attack, Wild Battle, or Bomb detonation. Match the chosen color for a Wild attack. The attacker draws one card. Play Shield on your turn when Hot Potato is at one to defuse it.',
 };
 
 function describeCard(card) {
-  const color = card.color[0].toUpperCase() + card.color.slice(1);
-  const typeName = STANDARD_NAMES[card.type] ?? EXPANSION_CARD_NAMES[card.type];
-  if (card.type === 'sequence') {
-    return card.color === 'all'
-      ? {
-          name: 'Wild Sequence',
-          description:
-            'Play on any discard with two or more consecutive numbers in either direction. Colors can mix. Click the discard pile to confirm.',
-        }
-      : {
-          name: `${color} Sequence`,
-          description:
-            'Play when its color is active. Select two or more consecutive numbers of that color or play it alone, then click the discard pile.',
-        };
+  const { type, color, symbol } = card;
+  const wild = color === 'all';
+  const colorName = color[0].toUpperCase() + color.slice(1);
+  const typeName = STANDARD_NAMES[type] ?? EXPANSION_CARD_NAMES[type] ?? symbol;
+  const name = wild ? typeName : `${colorName} ${typeName}`;
+
+  if (type === 'sequence') {
+    const play = wild
+      ? 'Play on any discard. Select at least two consecutive numbers in any mix of colors.'
+      : `Play when ${color} is active. Play this card alone or select at least two consecutive ${color} numbers.`;
+    return {
+      name: wild ? 'Wild Sequence' : `${colorName} Sequence`,
+      description: `${play}\n\nSelect the numbers in ascending or descending order, then click the discard pile to confirm. The last number sets the color and number to match next.`,
+    };
   }
-  return {
-    name:
-      card.color === 'all' ? typeName : `${color} ${typeName ?? card.symbol}`,
-    description: DESCRIPTIONS[card.type],
-  };
+  if (type === 'number') {
+    return {
+      name,
+      description: `Play when ${color} is active or the top discard shows ${symbol}.\n\nThis card contributes ${symbol} to your Wild Battle total and can be part of a consecutive run in a Sequence.`,
+    };
+  }
+  const effect = EFFECTS[type];
+  if (type === 'mimic' || type === 'shield')
+    return { name, description: effect };
+  const play = wild ? PLAY_WILD : MATCH_ACTION;
+  return { name, description: `${play}\n\n${effect}` };
 }
 
 export class CardHelp {
