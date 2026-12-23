@@ -201,16 +201,19 @@ export class Deck extends Actor {
       Math.max(0, this.discardPile.cards.length - 1)
     );
   }
-  async drawCards(hand, numCards = 1, ms, signal) {
+  async drawCards(hand, numCards = 1, ms, signal, onDrawStart) {
     signal?.throwIfAborted();
     const count = Math.min(numCards, this.drawableCount);
     const fromDrawPile = Math.min(count, this.drawPile.cards.length);
     if (fromDrawPile > 0) {
+      onDrawStart?.(count);
       await this.transferCards(this.drawPile, hand, fromDrawPile, ms, signal);
     }
     if (count > fromDrawPile) {
       signal?.throwIfAborted();
       await this.refillDrawPile(signal);
+      signal?.throwIfAborted();
+      if (!fromDrawPile) onDrawStart?.(count);
       await this.transferCards(
         this.drawPile,
         hand,
@@ -221,7 +224,7 @@ export class Deck extends Actor {
     }
     return count;
   }
-  async refreshHand(hand, ms, signal) {
+  async refreshHand(hand, ms, signal, onDrawStart) {
     signal?.throwIfAborted();
     const returned = hand.cards.splice(0);
     if (!returned.length) return 0;
@@ -245,7 +248,7 @@ export class Deck extends Actor {
       card.setPosition(this.drawPileCardPosition(index));
       card.transform.resetMove();
     }
-    return this.drawCards(hand, returned.length, ms, signal);
+    return this.drawCards(hand, returned.length, ms, signal, onDrawStart);
   }
   async refillDrawPile(signal) {
     const discards = this.discardPile.cards;

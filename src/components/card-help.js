@@ -29,11 +29,11 @@ const DESCRIPTIONS = {
   draw7:
     'Choose a color. The next player draws up to seven cards and takes their usual turn.',
   hotPotato:
-    'Choose a color and start a five-play countdown. The player who reaches zero draws four. Playing Shield at one defuses it.',
+    'Choose a color and start a five-draw countdown. Each voluntary or forced draw counts once. The player who reaches zero draws four extra, multiplied by any active Power Surge. Playing Shield at one defuses it.',
   powerSurge:
     'Match its color or symbol to boost the next eligible action. Play another Surge to double and refresh the boost. If unused, it lasts through your next turn and the turn after.',
   shield:
-    'Play on its active color or use it to block a matching attack. Play it when Hot Potato is at one to defuse the countdown.',
+    'Play on its active color or use it to block a matching attack and make the attacker draw one. Play it when Hot Potato is at one to defuse the countdown.',
 };
 
 function describeCard(card) {

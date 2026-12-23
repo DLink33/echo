@@ -100,7 +100,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   opponentCard.setPosition({ ...position, x: 300 });
   game.draw();
   expect(name.textContent).toBe('Hot Potato');
-  expect(description.textContent).toContain('five-play countdown');
+  expect(description.textContent).toContain('five-draw countdown');
   dispatch(document, 'keyup', { key: 'h' });
   expect(tooltip.hidden).toBe(true);
   game.stop();
