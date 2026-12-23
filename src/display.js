@@ -44,6 +44,7 @@ var CARD_SYMBOLS = [
 ];
 
 var SPRITE_MAP;
+let mimicTiles;
 let BG_IMG;
 
 export async function loadGameArt() {
@@ -106,6 +107,7 @@ export function loadSpriteBoard(spriteBoardImgPath, numRows, numCols) {
           }
 
           SPRITE_MAP = spriteMap;
+          mimicTiles = makeMimicTiles(spriteWidth, spriteHeight);
           console.log(SPRITE_MAP); // for debugging
           resolve();
         })
@@ -284,7 +286,57 @@ export function cardContainsPoint(card, x, y, lift = 0) {
   );
 }
 
-export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
+export function drawBattleTotals(ctx, { totals, loser }) {
+  const offset = 88;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { player, total } of totals) {
+    const angle = degToRads(player.pos.theta);
+    const x = player.pos.x + Math.sin(angle) * offset;
+    const y = player.pos.y - Math.cos(angle) * offset;
+    const winner = loser && loser !== player;
+    const accent = winner ? '#8ad8bd' : loser ? '#ff9a9e' : '#d9e1f0';
+    const label = winner ? 'Won' : loser ? 'Lost' : 'Tie';
+
+    ctx.beginPath();
+    ctx.roundRect(x - 34, y - 27, 68, 54, 8);
+    ctx.fillStyle = '#131a24';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText(String(total), x, y - 8);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(label, x, y + 13);
+  }
+  ctx.restore();
+}
+
+function makeMimicTiles(width, height) {
+  const columns = Math.max(1, Math.round(width / 5));
+  const rows = Math.max(1, Math.round(height / 5));
+  return Array.from({ length: columns * rows }, (_, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = Math.round(column * width / columns);
+    const y = Math.round(row * height / rows);
+    return {
+      x: x - width / 2,
+      y: y - height / 2,
+      width: Math.round((column + 1) * width / columns) - x,
+      height: Math.round((row + 1) * height / rows) - y,
+      // Scramble the reveal order without using the deck’s random stream.
+      order: Math.imul(index + 1, 0x9e3779b1) >>> 0,
+    };
+  }).sort((a, b) => a.order - b.order);
+}
+
+export function drawCard(Card, faceUp = Card.faceUp, lift = 0, tilt = 0, mimic = null) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
@@ -297,10 +349,45 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
     //key = 'back1';
     key = 'back2'; // if a alternate back design is desired
   }
-  let sprite = SPRITE_MAP[key];
   ctx.save();
   ctx.translate(Card.pos.x, Card.pos.y - lift);
-  ctx.rotate(degToRads(Card.pos.theta));
+  ctx.rotate(degToRads(Card.pos.theta + tilt));
+  if (faceUp && mimic) {
+    drawMimicFace(ctx, Card, key, mimic);
+  } else {
+    drawCardFace(ctx, Card, key);
+  }
+  ctx.restore();
+}
+
+function drawMimicFace(ctx, card, originalKey, { rank, progress }) {
+  const targetKey = `${card.color}${rank}`;
+  const count = Math.floor(mimicTiles.length * progress);
+  if (count <= 0 || count >= mimicTiles.length) {
+    drawCardFace(ctx, card, count <= 0 ? originalKey : targetKey);
+    return;
+  }
+
+  const { spriteWidth: width, spriteHeight: height } = SPRITE_MAP.back2;
+  const tiles = mimicTiles.slice(0, count);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-width / 2, -height / 2, width, height);
+  for (const tile of tiles) ctx.rect(tile.x, tile.y, tile.width, tile.height);
+  ctx.clip('evenodd');
+  drawCardFace(ctx, card, originalKey);
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  for (const tile of tiles) ctx.rect(tile.x, tile.y, tile.width, tile.height);
+  ctx.clip();
+  drawCardFace(ctx, card, targetKey);
+  ctx.restore();
+}
+
+function drawCardFace(ctx, Card, key) {
+  const sprite = SPRITE_MAP[key];
   if (!sprite) {
     const { spriteWidth: width, spriteHeight: height } = SPRITE_MAP.back2;
     const swatch = WILD_COLOR_SWATCHES[Card.color];
@@ -320,7 +407,6 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
     for (const [index, line] of lines.entries()) {
       ctx.fillText(line, 0, (index - (lines.length - 1) / 2) * 15, width - 8);
     }
-    ctx.restore();
     return;
   }
   ctx.drawImage(
@@ -334,7 +420,6 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
     sprite.spriteWidth,
     sprite.spriteHeight
   );
-  ctx.restore();
 }
 
 export function clearCanvas(width = 500, height = 500) {

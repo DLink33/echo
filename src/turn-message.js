@@ -7,7 +7,12 @@ export function turnMessage(game) {
       activeEffects.push(`Mimic is ${top.color} ${game.matchSymbol}.`);
     if (game.hotPotato)
       activeEffects.push(`Hot Potato countdown is ${game.hotPotato}.`);
-    if (game.powerSurge) activeEffects.push('Power Surge is active.');
+    if (game.powerSurge) {
+      const { multiplier, owner } = game.powerSurge;
+      activeEffects.push(
+        `Power Surge ×${multiplier} expires at the start of ${owner.name}’s next turn.`
+      );
+    }
   }
   return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');
 }
@@ -18,6 +23,23 @@ function currentTurnMessage(game) {
 
   const player = game.activePlayer;
   if (!player) return 'Deal cards to begin.';
+
+  if (player.isUser && game.comboSelection) {
+    const { card, companions } = game.comboSelection;
+    const selected = companions.map(next => next.toString()).join(' → ');
+    const instruction = game.comboReady
+      ? 'Click the discard pile to play.'
+      : card.type === 'bomb'
+        ? `Select one to three ${card.color} or Wild cards.`
+        : 'Select a run of at least two consecutive cards in order.';
+    return [
+      selected,
+      instruction,
+      'Click the lead card again or press Esc to cancel.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
 
   if (game.isBombFinishPending) {
     return player.isUser

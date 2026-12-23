@@ -25,7 +25,7 @@ test('a card starts face down and flips in both directions', () => {
   expect(card.faceUp).toBe(false);
 });
 
-test('draws the new card faces from the matching cells of the shipped sheet', async () => {
+test('draws cards from the shipped sheet and tiles Mimic into a numbered face', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.stubGlobal(
     'Image',
@@ -43,6 +43,13 @@ test('draws the new card faces from the matching cells of the shipped sheet', as
     rotate: vi.fn(),
     drawImage: vi.fn(),
     restore: vi.fn(),
+    beginPath: vi.fn(),
+    roundRect: vi.fn(),
+    rect: vi.fn(),
+    clip: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn(),
   };
   vi.stubGlobal('document', {
     getElementById: () => ({ getContext: () => ctx }),
@@ -74,4 +81,33 @@ test('draws the new card faces from the matching cells of the shipped sheet', as
   ].entries()) {
     expectCell(type, 'all', index + 4, 0);
   }
+
+  const mimic = cards.find(
+    card => card.type === 'mimic' && card.color === 'blue'
+  );
+  mimic.draw(true, 0, 0, { rank: 7, progress: 0.5 });
+  expect(ctx.rect).toHaveBeenCalledTimes(281);
+  const revealedTiles = ctx.rect.mock.calls.slice(141);
+  expect(revealedTiles).toHaveLength(140);
+  expect(
+    revealedTiles.every(
+      ([, , width, height]) => (width === 5 || width === 6) && height === 5
+    )
+  ).toBe(true);
+  expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
+    7 * 71,
+    200,
+    71,
+    100,
+  ]);
+
+  ctx.rect.mockClear();
+  mimic.draw(true, 0, 0, { rank: 7, progress: 1 });
+  expect(ctx.rect).not.toHaveBeenCalled();
+  expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
+    7 * 71,
+    200,
+    71,
+    100,
+  ]);
 });

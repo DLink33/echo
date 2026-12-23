@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
 import * as cardChoice from '../src/components/card-choice.js';
-import * as companionPicker from '../src/components/companion-picker.js';
+import * as display from '../src/display.js';
 
 beforeEach(() => {
   vi.stubGlobal('document', {
@@ -41,7 +41,29 @@ function setupRound(
   return { game, deck, players };
 }
 
-test('the debugger retains the full action log and rewinds the cards and log together', async () => {
+function boardClicks(game) {
+  for (const [index, card] of game.echo.players[0].hand.cards.entries()) {
+    card.setPosition({ x: 75 + index * 75, y: 428, theta: 0 });
+  }
+  vi.spyOn(display, 'cardContainsPoint').mockImplementation(
+    (card, x, y, lift = 0) =>
+      Math.abs(x - card.pos.x) <= 35 && Math.abs(y - card.pos.y + lift) <= 50
+  );
+  const canvas = {
+    width: 500,
+    height: 500,
+    clientWidth: 500,
+    clientHeight: 500,
+  };
+  return card =>
+    game.handleBoardClick({
+      currentTarget: canvas,
+      offsetX: card.pos.x,
+      offsetY: card.pos.y - game.cardLiftFor(card, 0),
+    });
+}
+
+test('the debugger rewinds and restores the full action log and clears redo after a new play', async () => {
   const numbers = Array.from({ length: 8 }, (_, rank) =>
     number('red', rank + 1)
   );
@@ -56,6 +78,7 @@ test('the debugger retains the full action log and rewinds the cards and log tog
     true
   );
   expect(game.canUndo).toBe(false);
+  expect(game.canRedo).toBe(false);
   for (const card of numbers.slice(0, 6)) {
     expect(await game.activePlayer.playCard(card)).toBe(true);
   }
@@ -68,10 +91,28 @@ test('the debugger retains the full action log and rewinds the cards and log tog
   expect(players[1].hand.cards).toEqual([numbers[5], numbers[7]]);
   expect(game.activePlayer).toBe(players[1]);
   expect(loggedCards()).toEqual(numbers.slice(0, 5));
+  expect(game.undoLastAction()).toBe(true);
+  expect(loggedCards()).toEqual(numbers.slice(0, 4));
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.activePlayer).toBe(players[1]);
+  expect(loggedCards()).toEqual(numbers.slice(0, 5));
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.canRedo).toBe(false);
+  expect(deck.discardPile.cards).toEqual([opening, ...numbers.slice(0, 6)]);
+  expect(players[1].hand.cards).toEqual([numbers[7]]);
+  expect(loggedCards()).toEqual(numbers.slice(0, 6));
 
+  expect(game.undoLastAction()).toBe(true);
+  expect(game.canRedo).toBe(true);
+  expect(await players[1].playCard(numbers[7])).toBe(true);
+  expect(game.redoLastAction()).toBe(false);
+  expect(loggedCards()).toEqual([...numbers.slice(0, 5), numbers[7]]);
+
+  expect(game.undoLastAction()).toBe(true);
   game.resetDeck();
   expect(game.debugHistory.actions).toEqual([]);
   expect(game.canUndo).toBe(false);
+  expect(game.canRedo).toBe(false);
 });
 
 test('undo restores an amplified draw penalty, then restores the active Power Surge', async () => {
@@ -118,9 +159,23 @@ test('undo restores an amplified draw penalty, then restores the active Power Su
   expect(game.undoLastAction()).toBe(true);
   expect(game.activePlayer).toBe(attacker);
   expect(game.pendingDraw).toBe(0);
-  expect(game.powerSurge).toBe(owner);
+  expect(game.powerSurge).toEqual({ owner, multiplier: 2 });
   expect(game.wildColor).toBeNull();
   expect(attacker.hand.cards).toContain(wildFour);
+
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.pendingDraw).toBe(8);
+  expect(game.wildColor).toBe('blue');
+  expect(game.powerSurge).toBeNull();
+  expect(game.activePlayer).toBe(target);
+  expect(deck.discardPile.cards.at(-1)).toBe(wildFour);
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.pendingDraw).toBe(0);
+  expect(game.activePlayer).toBe(owner);
+  expect(target.hand.cards.slice(1)).toEqual(stock);
+  expect(deck.drawPile.cards).toEqual([]);
+  expect(game.debugHistory.actions.at(-1).message).toBe('drew 8 cards.');
+  expect(game.autoPlayOpponents).toBe(false);
 });
 
 test('undoing a pass restores the option to play the card that was drawn', async () => {
@@ -149,7 +204,7 @@ test('undoing a pass restores the option to play the card that was drawn', async
   expect(deck.drawPile.cards).toEqual([drawn]);
 });
 
-test('undo reopens a round after the winning play', async () => {
+test('undo reopens a round and redo restores the original winner', async () => {
   const last = number('red', 5);
   const {
     game,
@@ -163,37 +218,46 @@ test('undo reopens a round after the winning play', async () => {
   expect(game.echo.gameOver).toBe(false);
   expect(game.activePlayer).toBe(user);
   expect(user.hand.cards).toEqual([last]);
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.echo.winner).toBe(user);
+  expect(game.echo.gameOver).toBe(true);
+  expect(game.activePlayer).toBeNull();
+  expect(user.hand.cards).toEqual([]);
 });
 
-test('Echo copies the latest eligible discard and uses its own color with Power Surge', async () => {
+test('Echo replays the original action with Power Surge and matches its color', async () => {
   const surge = action('powerSurge', 'red');
   const copy = action('echo', 'red');
   const drawTwo = action('draw2', 'blue');
+  const blue = number('blue', 4);
+  const red = number('red', 5);
   const {
     game,
     deck,
     players: [owner, copier, target],
   } = setupRound(
-    [[surge, number('red', 5)], [copy, number('blue', 2)], [number('red', 6)]],
+    [[surge, red, blue], [copy, number('blue', 2)], [number('red', 6)]],
     Array.from({ length: 4 }, (_, rank) => number('green', rank)),
     drawTwo
   );
   deck.discardPile.cards.push(number('red', 9));
   expect(await owner.playCard(surge)).toBe(true);
   expect(await copier.playCard(copy)).toBe(true);
-  expect(deck.discardPile.cards.at(-1)).toBe(copy);
+  expect(deck.discardPile.cards.slice(-2)).toEqual([copy, drawTwo]);
   expect(game.drawCountFor(target)).toBe(4);
   expect(game.powerSurge).toBeNull();
   expect(await game.drawCards(target)).toBe(true);
   expect(target.hand.cards).toHaveLength(5);
+  expect(game.canPlayCard(owner, blue)).toBe(true);
+  expect(game.canPlayCard(owner, red)).toBe(false);
 });
 
 test.each(['finish', 'reset'])(
-  'Echo reveals the copied card over the discard pile and can %s safely',
+  'Echo moves the original action card and can %s safely',
   async outcome => {
     vi.useFakeTimers();
     vi.restoreAllMocks();
-    vi.spyOn(cardChoice, 'chooseCardOption').mockResolvedValue('Play Echo');
+    const choice = vi.spyOn(cardChoice, 'chooseCardOption');
     const actionCard = action('draw2', 'blue');
     const copy = action('echo', 'red');
     const opening = number('red', 9);
@@ -204,46 +268,57 @@ test.each(['finish', 'reset'])(
     } = setupRound(
       [[copy, number('red', 3)], [number('blue', 4)]],
       [],
-      actionCard
+      actionCard,
+      true
     );
     deck.discardPile.cards.push(opening);
+    actionCard.setPosition(deck.discardPile.pos);
     game.isRunning = true;
     const play = user.playCard(copy);
 
     await vi.advanceTimersByTimeAsync(300);
-    const replay = game.echoReplay;
-    expect(replay).toMatchObject({ type: 'draw2', color: 'blue' });
-    expect(replay).not.toBe(actionCard);
+    expect(choice).not.toHaveBeenCalled();
+    expect(game.actors.at(-1)).toBe(actionCard);
     expect(deck.discardPile.cards).toEqual([actionCard, opening, copy]);
     expect(game.pendingDraw).toBe(0);
     expect(game.activePlayer).toBe(user);
 
-    await vi.advanceTimersByTimeAsync(130);
+    await vi.advanceTimersByTimeAsync(175);
     game.update();
-    expect(replay.pos.x).toBeGreaterThan(deck.discardPile.pos.x);
+    expect(actionCard.pos.x).toBeCloseTo(deck.discardPile.pos.x + 44);
 
     if (outcome === 'reset') {
       game.resetDeck();
-      expect(game.echoReplay).toBeNull();
       await vi.runAllTimersAsync();
       expect(await play).toBe(false);
-      expect(game.echoReplay).toBeNull();
+      expect(deck.discardPile.cards).toEqual([]);
+      expect(
+        deck.drawPile.cards.filter(card => card === actionCard)
+      ).toHaveLength(1);
       expect(game.activePlayer).toBeNull();
       expect(game.pendingDraw).toBe(0);
       return;
     }
 
-    await vi.advanceTimersByTimeAsync(350);
-    expect(game.echoReplay).toBe(replay);
-    expect(replay.pos).toEqual(deck.discardPile.pos);
+    await vi.advanceTimersByTimeAsync(320);
+    game.update();
+    expect(actionCard.pos.x).toBeCloseTo(deck.discardPile.pos.x + 44);
+    await vi.advanceTimersByTimeAsync(145);
+    expect(game.actors.at(-1)).toBe(actionCard);
+    expect(actionCard.pos).toEqual(deck.discardPile.pos);
+    expect(deck.discardPile.cards).toEqual([opening, copy, actionCard]);
     expect(game.pendingDraw).toBe(0);
 
     await vi.runAllTimersAsync();
     expect(await play).toBe(true);
-    expect(game.echoReplay).toBeNull();
-    expect(deck.discardPile.cards).toEqual([actionCard, opening, copy]);
+    game.update();
+    expect(game.actors.at(-1)).toBe(actionCard);
+    expect(deck.discardPile.cards).toEqual([opening, copy, actionCard]);
     expect(game.activePlayer).toBe(opponent);
     expect(game.drawCountFor(opponent)).toBe(2);
+    expect(game.undoLastAction()).toBe(true);
+    expect(deck.discardPile.cards).toEqual([actionCard, opening]);
+    expect(user.hand.cards).toContain(copy);
   }
 );
 
@@ -303,9 +378,45 @@ test('Mimic can match a number across colors and leaves its printed color active
   expect(game.canPlayCard(opponent, redThree)).toBe(false);
 });
 
+test('a played Mimic reveals the chosen number before the turn advances and Undo reverses it', async () => {
+  vi.useFakeTimers();
+  const mimic = action('mimic', 'red');
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound(
+    [[mimic, number('yellow', 9)], [number('blue', 5)]],
+    [],
+    number('red', 0),
+    true
+  );
+  game.isRunning = true;
+  vi.spyOn(cardChoice, 'chooseCardOption').mockResolvedValue('5');
+  const play = user.playCard(mimic);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(game.mimicTransform).toMatchObject({ card: mimic, rank: 5 });
+  expect(game.activePlayer).toBe(user);
+  expect(deck.discardPile.cards.at(-1)).toBe(mimic);
+
+  await vi.runAllTimersAsync();
+  expect(await play).toBe(true);
+  expect(game.mimicTransform).toBeNull();
+  expect(game.mimicFaces.get(mimic)).toBe(5);
+  expect(game.activePlayer).toBe(opponent);
+
+  expect(game.undoLastAction()).toBe(true);
+  expect(game.mimicFaces.has(mimic)).toBe(false);
+  expect(user.hand.cards).toContain(mimic);
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.mimicFaces.get(mimic)).toBe(5);
+  expect(deck.discardPile.cards.at(-1)).toBe(mimic);
+});
+
 test.each(['blue', 'all'])(
   'Mimic can end a %s Sequence at a chosen rank',
   async color => {
+    vi.useFakeTimers();
     const mimic = action('mimic', 'blue');
     const sequence = action('sequence', color);
     const four = number('blue', 4);
@@ -321,9 +432,12 @@ test.each(['blue', 'all'])(
     const choice = vi
       .spyOn(cardChoice, 'chooseCardOption')
       .mockResolvedValue('3');
-    expect(await user.playCard(sequence, undefined, [four, mimic])).toBe(true);
+    const play = user.playCard(sequence, undefined, [four, mimic]);
+    await vi.runAllTimersAsync();
+    expect(await play).toBe(true);
     expect(choice.mock.calls[0][1]).toEqual(['5', '3']);
     expect(game.matchSymbol).toBe('3');
+    expect(game.mimicFaces.get(mimic)).toBe(3);
   }
 );
 
@@ -331,37 +445,69 @@ test('Hot Potato counts combinations once, ignores drawing, and resolves before 
   const potato = action('hotPotato');
   const sequence = action('sequence', 'red');
   const run = [number('red', 1), number('red', 2)];
+  const userPlay = number('red', 7);
+  const runnerPlay = number('red', 9);
+  const passerPlay = number('red', 6);
   const last = number('red', 4);
   const stock = [
     number('green', 3),
     ...Array.from({ length: 4 }, (_, rank) => number('yellow', rank)),
   ];
-  const middle = number('red', 3);
   const {
     game,
-    players: [user, runner, passer, fourth],
+    players: [user, runner, passer],
   } = setupRound(
     [
-      [potato, last],
-      [sequence, ...run, number('red', 9)],
-      [number('blue', 7)],
-      [middle, number('blue', 9)],
+      [potato, userPlay, last],
+      [sequence, ...run, runnerPlay, number('blue', 9)],
+      [passerPlay, number('blue', 7)],
     ],
     stock
   );
   expect(await user.playCard(potato, 'red')).toBe(true);
-  expect(game.hotPotato).toBe(3);
+  expect(game.hotPotato).toBe(5);
   expect(await runner.playCard(sequence, undefined, run)).toBe(true);
-  expect(game.hotPotato).toBe(2);
+  expect(game.hotPotato).toBe(4);
   expect(await game.drawCards(passer)).toBe(true);
+  expect(game.hotPotato).toBe(4);
+  expect(await user.playCard(userPlay)).toBe(true);
+  expect(game.hotPotato).toBe(3);
+  expect(await runner.playCard(runnerPlay)).toBe(true);
   expect(game.hotPotato).toBe(2);
-  expect(await fourth.playCard(middle)).toBe(true);
+  expect(await passer.playCard(passerPlay)).toBe(true);
   expect(game.hotPotato).toBe(1);
   expect(await user.playCard(last)).toBe(true);
   expect(game.hotPotato).toBe(0);
   expect(game.echo.winner).toBeNull();
   expect(user.hand.cards).toHaveLength(4);
 });
+
+test.each([true, false])(
+  'Shield defuses Hot Potato at one with final card = %s',
+  async finalCard => {
+    const shield = action('shield', 'red');
+    const stock = Array.from({ length: 4 }, (_, rank) => number('green', rank));
+    const {
+      game,
+      deck,
+      players: [user, opponent],
+    } = setupRound(
+      [
+        finalCard ? [shield] : [shield, number('blue', 7)],
+        [number('yellow', 8)],
+      ],
+      stock
+    );
+    game.hotPotato = 1;
+    expect(await user.playCard(shield)).toBe(true);
+    expect(game.hotPotato).toBe(0);
+    expect(game.turnEffect).toContain('defused Hot Potato');
+    expect(deck.discardPile.cards.at(-1)).toBe(shield);
+    expect(deck.drawPile.cards).toEqual([...stock].reverse());
+    expect(game.echo.winner).toBe(finalCard ? user : null);
+    expect(game.activePlayer).toBe(finalCard ? null : opponent);
+  }
+);
 
 test('Power Surge doubles Skip and expires at its owner’s next turn if unused', async () => {
   const surge = action('powerSurge', 'red');
@@ -388,12 +534,248 @@ test('Power Surge doubles Skip and expires at its owner’s next turn if unused'
   ]);
   const [owner, other] = next.players;
   expect(await owner.playCard(otherSurge)).toBe(true);
-  expect(next.game.powerSurge).toBe(owner);
+  expect(next.game.powerSurge).toEqual({ owner, multiplier: 2 });
   expect(await other.playCard(ordinary)).toBe(true);
   expect(next.game.powerSurge).toBeNull();
 });
 
-test('accepts a descending mixed-color Sequence through the user picker', async () => {
+test('four consecutive Power Surges stack to ×16 and apply that multiplier once', async () => {
+  const surges = ['red', 'blue', 'green', 'yellow'].map(color =>
+    action('powerSurge', color)
+  );
+  const wildFour = action('wild4');
+  const stock = Array.from({ length: 64 }, (_, rank) =>
+    number('green', rank % 10)
+  );
+  const { game, players } = setupRound(
+    surges.map((surge, seat) => [
+      surge,
+      number('red', seat),
+      ...(seat === 0 ? [wildFour] : []),
+    ]),
+    stock,
+    number('red', 0),
+    true
+  );
+  for (const [seat, surge] of surges.entries()) {
+    expect(await players[seat].playCard(surge)).toBe(true);
+    expect(game.powerSurge).toEqual({
+      owner: players[seat],
+      multiplier: 2 ** (seat + 1),
+    });
+  }
+  expect(game.undoLastAction()).toBe(true);
+  expect(game.powerSurge).toEqual({ owner: players[2], multiplier: 8 });
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.powerSurge).toEqual({ owner: players[3], multiplier: 16 });
+
+  expect(await players[0].playCard(wildFour, 'red')).toBe(true);
+  expect(game.powerSurge).toBeNull();
+  expect(game.drawCountFor(players[1])).toBe(64);
+  expect(await game.drawCards(players[1])).toBe(true);
+  expect(players[1].hand.cards).toHaveLength(65);
+});
+
+test('a Power Surge played after another card renews the deadline at the current multiplier', async () => {
+  const first = action('powerSurge', 'red');
+  const second = action('powerSurge', 'blue');
+  const refresh = action('powerSurge', 'blue');
+  const bridge = number('blue', 4);
+  const ordinary = number('blue', 9);
+  const drawTwo = action('draw2', 'blue');
+  const {
+    game,
+    players: [a, b, c, d],
+  } = setupRound([
+    [first, ordinary, number('red', 1)],
+    [second, drawTwo, number('red', 2)],
+    [bridge, number('green', 3)],
+    [refresh, number('green', 6)],
+  ]);
+  expect(await a.playCard(first)).toBe(true);
+  expect(await b.playCard(second)).toBe(true);
+  expect(await c.playCard(bridge)).toBe(true);
+  expect(await d.playCard(refresh)).toBe(true);
+  expect(game.powerSurge).toEqual({ owner: d, multiplier: 4 });
+  expect(await a.playCard(ordinary)).toBe(true);
+  expect(await b.playCard(drawTwo)).toBe(true);
+  expect(game.drawCountFor(c)).toBe(8);
+  expect(game.powerSurge).toBeNull();
+});
+
+test('Power Surge labels and tilts only the discard pile while the boost is active', async () => {
+  const surge = action('powerSurge', 'red');
+  const skip = action('skip', 'red');
+  const handCard = number('red', 8);
+  const stock = number('green', 0);
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound(
+    [
+      [surge, handCard],
+      [skip, number('red', 2)],
+    ],
+    [stock]
+  );
+  const [opening] = deck.discardPile.cards;
+  const tilts = new Map();
+  vi.spyOn(Card.prototype, 'draw').mockImplementation(function (_, __, tilt) {
+    tilts.set(this, tilt);
+  });
+  const fillText = vi.fn();
+  vi.spyOn(display, 'getCanvasCtx').mockReturnValue({
+    save() {},
+    restore() {},
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    fillText,
+  });
+  vi.spyOn(display, 'clearCanvas').mockImplementation(() => {});
+  vi.spyOn(display, 'drawBg').mockImplementation(() => {});
+  vi.spyOn(display, 'drawWildColorGlow').mockImplementation(() => {});
+  vi.spyOn(game.turnGlow, 'draw').mockImplementation(() => {});
+
+  expect(await user.playCard(surge)).toBe(true);
+  const position = surge.getPosition();
+  game.draw(19);
+  expect(fillText).toHaveBeenCalledWith(
+    '×2',
+    deck.discardPile.pos.x + 64,
+    deck.discardPile.pos.y + 37.5
+  );
+  const firstTilt = tilts.get(surge);
+  expect(Math.abs(firstTilt)).toBeGreaterThan(0);
+  expect(Math.abs(firstTilt)).toBeLessThan(2);
+  expect(tilts.get(opening)).toBe(firstTilt);
+  expect(tilts.get(handCard)).toBe(0);
+  expect(tilts.get(stock)).toBe(0);
+
+  opening.transform.setMove(
+    opening.getPosition(),
+    deck.discardPile.pos,
+    150,
+    progress => progress
+  );
+  game.draw(80);
+  expect(tilts.get(surge)).not.toBe(firstTilt);
+  expect(tilts.get(opening)).toBe(0);
+  expect(surge.pos).toEqual(position);
+
+  expect(await opponent.playCard(skip)).toBe(true);
+  fillText.mockClear();
+  game.draw(19);
+  expect(fillText.mock.calls.some(([label]) => label.startsWith('×'))).toBe(
+    false
+  );
+  expect(tilts.get(surge)).toBe(0);
+  expect(tilts.get(skip)).toBe(0);
+});
+
+test.each([
+  ['draw2', 'red', undefined],
+  ['skip', 'red', undefined],
+  ['wild4', 'all', 'blue'],
+  ['draw7', 'all', 'blue'],
+  ['battle', 'all', 'blue'],
+])(
+  'a matching Shield blocks %s and leaves the defender’s regular turn',
+  async (type, color, wildColor) => {
+    const attack = action(type, color);
+    const shield = action('shield', wildColor ?? color);
+    const fallback = number('yellow', 3);
+    const stock = Array.from({ length: 8 }, (_, rank) => number('green', rank));
+    const {
+      game,
+      deck,
+      players: [attacker, defender],
+    } = setupRound(
+      [[attack, number('red', 8)], [shield, fallback], [number('red', 2)]],
+      stock
+    );
+    expect(await attacker.playCard(attack, wildColor)).toBe(true);
+    expect(deck.discardPile.cards.slice(-2)).toEqual([attack, shield]);
+    expect(deck.drawPile.cards).toEqual([...stock].reverse());
+    expect(defender.hand.cards).toEqual([fallback]);
+    expect(game.activePlayer).toBe(defender);
+    expect(game.pendingDraw).toBe(0);
+    expect(game.turnEffect).toContain('Player 2 blocked');
+  }
+);
+
+test.each(['blue', 'red'])(
+  'the player can accept a Wild Draw Four with a %s Shield in hand',
+  async shieldColor => {
+    const attack = action('wild4');
+    const shield = action('shield', shieldColor);
+    const {
+      game,
+      deck,
+      players: [user, attacker],
+    } = setupRound([
+      [shield, number('red', 7)],
+      [attack, number('blue', 8)],
+    ]);
+    game.isRunning = true;
+    const choice = vi
+      .spyOn(cardChoice, 'chooseCardOption')
+      .mockResolvedValue(null);
+    game.advanceTurn(game.roundController.signal, 1);
+    expect(await attacker.playCard(attack, 'blue')).toBe(true);
+    expect(choice).toHaveBeenCalledTimes(shieldColor === 'blue' ? 1 : 0);
+    expect(user.hand.cards).toContain(shield);
+    expect(deck.discardPile.cards.at(-1)).toBe(attack);
+    expect(game.drawCountFor(user)).toBe(4);
+  }
+);
+
+test('the original bomber can Shield a detonation using the countering Bomb’s color', async () => {
+  const bomb = action('bomb', 'red');
+  const counter = action('bomb', 'blue');
+  const shield = action('shield', 'blue');
+  const fuel = number('red', 2);
+  const stock = Array.from({ length: 6 }, (_, rank) => number('green', rank));
+  const {
+    game,
+    deck,
+    players: [bomber, counterPlayer, next],
+  } = setupRound(
+    [
+      [bomb, fuel, shield, number('yellow', 7)],
+      [counter, number('blue', 8)],
+      [number('green', 3)],
+    ],
+    stock
+  );
+  game.isRunning = true;
+  const choice = vi
+    .spyOn(cardChoice, 'chooseCardOption')
+    .mockResolvedValue('Play blue Shield');
+  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+  expect(await counterPlayer.playCard(counter)).toBe(true);
+  expect(choice).toHaveBeenCalledOnce();
+  expect(deck.discardPile.cards.slice(-3)).toEqual([bomb, counter, shield]);
+  expect(deck.drawPile.cards).toEqual([...stock].reverse());
+  expect(bomber.hand.cards).toHaveLength(1);
+  expect(game.activePlayer).toBe(next);
+  expect(game.pendingBomb).toBeNull();
+});
+
+test('a Shield played as the defender’s last card wins the round', async () => {
+  const skip = action('skip', 'red');
+  const shield = action('shield', 'red');
+  const {
+    game,
+    players: [user, defender],
+  } = setupRound([[skip, number('red', 6)], [shield], [number('blue', 3)]]);
+  expect(await user.playCard(skip)).toBe(true);
+  expect(game.echo.winner).toBe(defender);
+});
+
+test('a mixed-color Sequence is picked in descending order and confirmed on the discard pile', async () => {
+  vi.useFakeTimers();
   const sequence = action('sequence');
   const seven = number('green', 7);
   const six = number('blue', 6);
@@ -416,11 +798,21 @@ test('accepts a descending mixed-color Sequence through the user picker', async 
   );
   expect(await user.playCard(sequence, undefined, [five, five])).toBe(false);
   game.isRunning = true;
-  const picker = vi
-    .spyOn(companionPicker, 'chooseCompanions')
-    .mockResolvedValue([seven, six, five]);
-  expect(await user.playCard(sequence)).toBe(true);
-  expect(picker).toHaveBeenCalledOnce();
+  const click = boardClicks(game);
+  click(sequence);
+  click(seven);
+  click(five);
+  expect(game.comboSelection.companions).toEqual([seven]);
+  click(deck.discardPile);
+  expect(user.hand.cards).toHaveLength(5);
+  click(six);
+  click(five);
+  await vi.advanceTimersByTimeAsync(140);
+  expect(game.cardLiftFor(seven, 0)).toBeGreaterThan(22);
+  expect(game.comboSelection.companions).toEqual([seven, six, five]);
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
+  expect(game.comboSelection).toBeNull();
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, seven, six, five]);
   expect(user.hand.cards).toEqual([otherFive]);
   expect(game.wildColor).toBeNull();
@@ -474,20 +866,25 @@ test('Color Sequence requires its active color and accepts only complete runs of
   expect(user.hand.cards).toEqual([redSix]);
 });
 
-test('a Color Sequence without a run plays directly and can end the round', async () => {
+test('a Color Sequence without a run can be confirmed to end the round', async () => {
+  vi.useFakeTimers();
   const sequence = action('sequence', 'red');
   const {
     game,
+    deck,
     players: [user],
   } = setupRound([[sequence], [number('blue', 3)]]);
   game.isRunning = true;
-  const picker = vi.spyOn(companionPicker, 'chooseCompanions');
-  expect(await user.playCard(sequence)).toBe(true);
-  expect(picker).not.toHaveBeenCalled();
+  const click = boardClicks(game);
+  click(sequence);
+  expect(game.echo.winner).toBeNull();
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
   expect(game.echo.winner).toBe(user);
 });
 
-test('a player can choose Play alone even with a matching run available', async () => {
+test('a Color Sequence can be confirmed alone even with a matching run available', async () => {
+  vi.useFakeTimers();
   const sequence = action('sequence', 'red');
   const run = [number('red', 3), number('red', 4)];
   const red = number('red', 7);
@@ -501,12 +898,46 @@ test('a player can choose Play alone even with a matching run available', async 
     [red, blue],
   ]);
   game.isRunning = true;
-  vi.spyOn(companionPicker, 'chooseCompanions').mockResolvedValue([]);
-  expect(await user.playCard(sequence)).toBe(true);
+  const click = boardClicks(game);
+  click(sequence);
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
   expect(deck.discardPile.cards.at(-1)).toBe(sequence);
   expect(user.hand.cards).toEqual(run);
   expect(game.canPlayCard(opponent, red)).toBe(true);
   expect(game.canPlayCard(opponent, blue)).toBe(false);
+});
+
+test('a Bomb can be canceled, edited, and confirmed using cards in hand', async () => {
+  vi.useFakeTimers();
+  const bomb = action('bomb', 'red');
+  const red = number('red', 3);
+  const wild = action('wild');
+  const other = number('blue', 7);
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([[bomb, red, wild, other], [number('blue', 4)]]);
+  const click = boardClicks(game);
+  click(bomb);
+  click(red);
+  await vi.advanceTimersByTimeAsync(140);
+  expect(game.cardLiftFor(red, 0)).toBeGreaterThan(22);
+  await game.handleKeyDown({ key: 'Escape' });
+  expect(game.comboSelection).toBeNull();
+  expect(user.hand.cards).toHaveLength(4);
+  click(bomb);
+  click(other);
+  expect(game.comboReady).toBe(false);
+  click(red);
+  click(wild);
+  click(red);
+  expect(game.comboSelection.companions).toEqual([wild]);
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
+  expect(deck.discardPile.cards.slice(-2)).toEqual([wild, bomb]);
+  expect(user.hand.cards).toEqual([red, other]);
 });
 
 test('a computer can shed Color Sequence with just one matching number, while Wild Sequence still needs a run', async () => {
@@ -637,34 +1068,78 @@ test.each(['counter', 'accept', 'no counter'])(
   }
 );
 
-test('a final Battle adds cards before checking whether its player went out', async () => {
-  const battle = action('battle');
-  const stock = Array.from({ length: 4 }, (_, value) => number('red', value));
-  const {
-    game,
-    players: [user, opponent],
-  } = setupRound([[battle], [number('green', 1), action('wild4')]], stock);
+test.each(['resolve', 'reset'])(
+  'a final Battle shows both totals before %s',
+  async outcome => {
+    vi.useFakeTimers();
+    const battle = action('battle');
+    const stock = Array.from({ length: 4 }, (_, value) => number('red', value));
+    const {
+      game,
+      players: [user, opponent],
+    } = setupRound([[battle], [number('green', 1), action('wild4')]], stock);
 
-  expect(await user.playCard(battle, 'green')).toBe(true);
-  expect(user.hand.cards).toEqual(stock);
-  expect(game.wildColor).toBe('green');
-  expect(game.turnEffect).toContain('Player 1 0, Player 2 1');
-  expect(game.echo.winner).toBeNull();
-  expect(game.activePlayer).toBe(opponent);
-});
+    game.isRunning = true;
+    const play = user.playCard(battle, 'green');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(game.battleReveal).toEqual({
+      totals: [
+        { player: user, total: 0 },
+        { player: opponent, total: 1 },
+      ],
+      loser: user,
+    });
+    expect(game.playInProgress).toBe(true);
+    expect(user.hand.cards).toHaveLength(0);
+    expect(game.echo.winner).toBeNull();
+    expect(game.activePlayer).toBe(user);
+
+    if (outcome === 'reset') {
+      game.resetDeck();
+      expect(game.battleReveal).toBeNull();
+      await vi.runAllTimersAsync();
+      expect(await play).toBe(false);
+      expect(user.hand.cards).toHaveLength(0);
+      expect(game.activePlayer).toBeNull();
+      return;
+    }
+
+    await vi.runAllTimersAsync();
+    expect(await play).toBe(true);
+    expect(game.battleReveal).toBeNull();
+    expect(user.hand.cards).toEqual(stock);
+    expect(game.wildColor).toBe('green');
+    expect(game.turnEffect).toContain('Player 1 0, Player 2 1');
+    expect(game.echo.winner).toBeNull();
+    expect(game.activePlayer).toBe(opponent);
+  }
+);
 
 test('a tied Battle allows a final card win and leaves the draw pile alone', async () => {
+  vi.useFakeTimers();
   const battle = action('battle');
   const stock = [number('yellow', 8)];
   const {
     game,
     deck,
-    players: [user],
+    players: [user, opponent],
   } = setupRound(
     [[battle], [number('green', 0), action('draw2', 'red')]],
     stock
   );
-  expect(await user.playCard(battle, 'blue')).toBe(true);
+  game.isRunning = true;
+  const play = user.playCard(battle, 'blue');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(game.battleReveal).toEqual({
+    totals: [
+      { player: user, total: 0 },
+      { player: opponent, total: 0 },
+    ],
+    loser: null,
+  });
+  expect(game.echo.winner).toBeNull();
+  await vi.runAllTimersAsync();
+  expect(await play).toBe(true);
   expect(game.echo.winner).toBe(user);
   expect(deck.drawPile.cards).toEqual(stock);
 });

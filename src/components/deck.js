@@ -133,6 +133,7 @@ export class Deck extends Actor {
       ...COLORS.map(color => ({ type: 'powerSurge', color, value: 22 })),
       { type: 'hotPotato', value: 23 },
       { type: 'hotPotato', value: 23 },
+      ...COLORS.map(color => ({ type: 'shield', color, value: 24 })),
     ];
     for (const { type, color = 'all', value } of additions) {
       this.drawPile.cards.push(
@@ -174,19 +175,19 @@ export class Deck extends Actor {
     await dest.parent.adjustCardPositions();
     return;
   }
-  moveCardToPile(card, pile, ms) {
+  moveCardToPile(card, pile, ms, easing = 'easeOutCubic') {
     pile.cards.push(card);
     this.onCardTransferred?.(card);
-    return card.moveTo(pile.pos, ms, 'easeOutCubic');
+    return card.moveTo(pile.pos, ms, easing);
   }
-  async discardCard(source, card, ms, signal) {
+  async discardCard(source, card, ms, signal, easing) {
     signal?.throwIfAborted();
     const index = source.cards.indexOf(card);
     if (index === -1) return false;
 
     source.cards.splice(index, 1);
     card.faceUp = true;
-    await this.moveCardToPile(card, this.discardPile, ms);
+    await this.moveCardToPile(card, this.discardPile, ms, easing);
     signal?.throwIfAborted();
 
     card.setPosition(this.discardPile.pos);

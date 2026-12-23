@@ -11,11 +11,11 @@ python3 -m http.server 8000 --bind 127.0.0.1
 - [Game](http://127.0.0.1:8000/) opens the standard four-player game.
 - [Game debugger](http://127.0.0.1:8000/deal-tester.html) lets you configure the table, inspect the piles and turn state, and step through opponent actions with automatic play turned off.
 
-Scroll up in the game log below the board to see earlier actions in the current round. Click **Undo last action** to step back through a play, draw, or pass. Undo pauses automatic opponent turns so you can inspect the restored table or step forward manually.
+Scroll up in the game log below the board to see earlier actions in the current round. Use **Undo last action** and **Redo last action** to move backward and forward through plays, draws, and passes. Both pause automatic opponent turns so you can inspect the restored table. Playing a new action after Undo clears the redo history.
 
 In the game, press **Enter** to deal. In the tester, use **Deal hands** or **Deal full deck** to start a deal. Press **R** on either page or use **Reset deck** in the tester to restore the starting pile and empty the hands.
 
-On a standard deal, Player 1 usually starts. An opening Skip skips that player, Reverse starts with the dealer in the opposite direction, and Draw Two makes Player 1 draw two and lose their turn. For an opening Wild, Player 1 chooses the starting color. An opening Wild Draw Four is shuffled back into the draw pile and replaced.
+On a standard deal, Player 1 usually starts. An opening Skip skips that player, Reverse starts with the dealer in the opposite direction, and Draw Two makes Player 1 draw two and lose their turn. Player 1 can block an opening Skip or Draw Two with a matching Shield. For an opening Wild, Player 1 chooses the starting color. An opening Wild Draw Four is shuffled back into the draw pile and replaced.
 
 Press **S** on either page to switch your hand between color-first and number-first sorting.
 
@@ -37,6 +37,7 @@ After dealing, click a matching card in your hand when your edge of the table gl
 | Echo | 1 | 0 | 4 |
 | Mimic | 1 | 0 | 4 |
 | Power Surge | 1 | 0 | 4 |
+| Shield | 1 | 0 | 4 |
 | Wild | 0 | 4 | 4 |
 | Wild Draw Four | 0 | 4 | 4 |
 | Wild Sequence | 0 | 1 | 1 |
@@ -44,22 +45,25 @@ After dealing, click a matching card in your hand when your edge of the table gl
 | Hand Refresh | 0 | 2 | 2 |
 | Draw to Seven | 0 | 1 | 1 |
 | Hot Potato | 0 | 2 | 2 |
-| **Total** | **30** | **16** | **136** |
+| **Total** | **31** | **16** | **140** |
 
 ### Echo cards
 
 If an Echo card would be the opening discard, it goes back into the deck and another card opens play.
 
-- **Wild Sequence (1)** plays on any discard with at least two consecutive number cards from your hand, in either direction and across any colors. Click the numbers in order. The last number sets the next match.
-- **Color Sequence (4, one per color)** can be played alone when its color is active, even as your last card. If you have two or more consecutive numbers of that color, choose **Play alone** or add the numbers in ascending or descending order. The last number sets the next match.
-- **Bomb (4, one per color)** matches by color or symbol and takes one to three other cards of its color or Wilds. The Bomb goes on top and the other cards have no effect. While that Bomb stays on top, another player can counter it with a Bomb of any color by itself. The original bomber draws six, even if players passed in between. A counter ends the exchange. If you emptied your hand with a Bomb, you win unless the next player counters, in which case they win instead. A player offered that final counter can click the draw pile to let your win stand.
-- **Wild Battle (2)** compares the sum of the number cards remaining in your hand with the next player's. The lower total draws four and ties draw nothing. The next player keeps their turn.
+When building a Bomb or Sequence play, selected cards lift above your hand. Click a selected Bomb fuel card again to remove it. In a Sequence, clicking a selected companion removes it and any cards selected after it. Click the lead card again or press **Esc** to cancel the selection.
+
+- **Wild Sequence (1)** plays on any discard with at least two consecutive number cards from your hand, in either direction and across any colors. Click the Sequence, then click the numbers in order and click the discard pile to confirm. The last number sets the next match.
+- **Color Sequence (4, one per color)** can be played alone when its color is active, even as your last card. Click the Sequence and then the discard pile to play it alone, or first select two or more consecutive numbers of its color. The last number sets the next match.
+- **Bomb (4, one per color)** matches by color or symbol. Click the Bomb, select one to three cards of its color or Wilds in your hand, then click the discard pile to confirm. The Bomb goes on top and the other cards have no effect. While that Bomb stays on top, another player can counter it with a Bomb of any color by itself. The original bomber draws six, even if players passed in between. A counter ends the exchange. If you emptied your hand with a Bomb, you win unless the next player counters, in which case they win instead. A player offered that final counter can click the draw pile to let your win stand.
+- **Wild Battle (2)** compares the sum of the number cards remaining in your hand with the next player's. A matching Shield from the challenged player cancels the Battle before either total is revealed. If the Battle goes ahead, both totals appear in front of the players’ hands before the lower total draws four. Ties draw nothing. The challenged player keeps their regular turn.
 - **Hand Refresh (2)** returns the rest of your hand to the bottom of the draw pile, then draws the same number of cards. If you play it as your last card, draw one card and pass the turn.
 - **Draw to Seven (1)** makes the next player draw until they have seven cards, then take their normal turn. Players already holding seven or more draw nothing.
 
-- **Echo (4, one per color)** copies the most recent Skip, Reverse, or Draw Two still in the discard pile, including cards discarded under a Bomb. It keeps its printed color. With no eligible action, Echo plays as an ordinary colored discard.
-- **Mimic (4, one per color)** represents a number from 0 to 9 in its printed color. Pick a number when its color is active, or match a number already on top. Mimic can fill a position in either kind of Sequence, counts as zero in Wild Battle, and can fuel a Bomb of its color.
-- **Hot Potato (2)** starts a public countdown at three. Each subsequent play counts once, including a Sequence or Bomb with companions. Drawing and passing leave the countdown alone. The player who reaches zero draws four before the game checks for a win. A second Hot Potato counts as a play before starting a fresh countdown.
-- **Power Surge (4, one per color)** doubles the next eligible effect. Skip skips up to two other players, Draw Two becomes Draw Four, Wild Draw Four becomes Draw Eight, Bomb detonation becomes Draw Twelve, and Wild Battle makes the loser draw eight. Echo can apply the boost to copied Skip and Draw Two effects. The boost expires when it is used or the player who armed it starts their next turn. A new Power Surge replaces the existing boost.
+- **Echo (4, one per color)** replays the most recent Skip, Reverse, or Draw Two still in the discard pile, including cards discarded under a Bomb. Clicking Echo commits the play. The original action card moves to the top and sets the next color and symbol to match. With no eligible action, Echo plays as an ordinary colored discard.
+- **Mimic (4, one per color)** represents a number from 0 to 9 in its printed color. Pick a number when its color is active, or match a number already on top. When played as a number, Mimic transforms into that numbered face. It can fill a position in either kind of Sequence, counts as zero in Wild Battle, and can fuel a Bomb of its color.
+- **Hot Potato (2)** starts a public countdown at five. Each subsequent play counts once, including a Sequence or Bomb with companions. Drawing and passing leave the countdown alone. Play Shield on your turn when the countdown is at one to defuse Hot Potato. If Shield empties your hand, you win the round. Any other play that reaches zero makes its player draw four before the game checks for a win. A second Hot Potato counts as a play before starting a fresh countdown.
+- **Power Surge (4, one per color)** starts at ×2 and boosts the next eligible effect. Playing a Surge directly on another while the boost is active doubles it to ×4, ×8, or ×16. A Surge played with an intervening card keeps the current multiplier. Any new Surge refreshes the duration until its player’s next turn. The active multiplier appears beside the discard pile. Skip can skip up to that many other players. Draw Two, Wild Draw Four, Bomb detonation, and Wild Battle multiply their draw penalties by the boost. Echo can apply it to copied Skip and Draw Two effects.
+- **Shield (4, one per color)** can be discarded when its color is active or played in response to a matching attack. It blocks Draw Two, Wild Draw Four, Skip, Draw to Seven, Wild Battle, and the six-card penalty from a Bomb detonation. Match the color chosen for Wild attacks or the countering Bomb’s color for a detonation. A Shield against Skip restores the defender’s turn. Defensive plays are part of the attack’s resolution, so they do not tick Hot Potato separately. Playing your last Shield in defense wins the round.
 
 Wild Battle, Hand Refresh, Draw to Seven, and Hot Potato let you choose the active color. Battle resolves before the game checks for a win.

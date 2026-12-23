@@ -91,7 +91,6 @@
   width: min(30rem, calc(100% - 2rem));
 }
 
-.companion-choices,
 .companion-picker form {
   display: flex;
   flex-wrap: wrap;

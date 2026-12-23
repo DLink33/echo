@@ -1,8 +1,13 @@
 export class DebugHistory {
   entries = [];
+  redoEntries = [];
 
   get canUndo() {
     return this.entries.length > 0;
+  }
+
+  get canRedo() {
+    return this.redoEntries.length > 0;
   }
 
   get actions() {
@@ -19,6 +24,7 @@ export class DebugHistory {
       hotPotato,
       powerSurge,
       mimicRank,
+      mimicFaces,
       turnEffect,
       drawnCard,
     } = game;
@@ -31,6 +37,7 @@ export class DebugHistory {
         hotPotato,
         powerSurge,
         mimicRank,
+        mimicFaces: new Map(mimicFaces),
         turnEffect,
         drawnCard,
       },
@@ -50,25 +57,38 @@ export class DebugHistory {
 
   record(before, action) {
     this.entries.push({ before, action });
+    this.redoEntries.length = 0;
   }
 
-  restore(game) {
-    const { before } = this.entries.pop();
-    Object.assign(game.echo, before.round);
-    Object.assign(game, before.game);
-    for (const { pile, cards } of before.piles) pile.cards = cards;
+  undo(game) {
+    const { before, action } = this.entries.pop();
+    this.redoEntries.push({ after: this.capture(game), action });
+    this.restore(game, before);
+  }
+
+  redo(game) {
+    const { after, action } = this.redoEntries.pop();
+    this.entries.push({ before: this.capture(game), action });
+    this.restore(game, after);
+  }
+
+  restore(game, snapshot) {
+    Object.assign(game.echo, snapshot.round);
+    Object.assign(game, snapshot.game);
+    for (const { pile, cards } of snapshot.piles) pile.cards = cards;
     game.echo.players.forEach((player, seat) => {
-      player.sortByValue = before.handSort[seat];
+      player.sortByValue = snapshot.handSort[seat];
     });
-    for (const { card, faceUp, position } of before.cards) {
+    for (const { card, faceUp, position } of snapshot.cards) {
       card.transform.resetMove();
       card.setPosition(position);
       card.faceUp = faceUp;
     }
-    game.actors = before.cards.map(({ card }) => card);
+    game.actors = snapshot.cards.map(({ card }) => card);
   }
 
   clear() {
     this.entries.length = 0;
+    this.redoEntries.length = 0;
   }
 }

@@ -14,6 +14,7 @@ const turnDirection = document.querySelector('#turn-direction');
 const autoOpponents = document.querySelector('#auto-opponents');
 const stepOpponent = document.querySelector('#step-opponent');
 const undoAction = document.querySelector('#undo-action');
+const redoAction = document.querySelector('#redo-action');
 const playHistory = document.querySelector('#play-history');
 const playHistoryEmpty = document.querySelector('#play-history-empty');
 const status = document.querySelector('#deal-status');
@@ -64,6 +65,10 @@ stepOpponent.addEventListener('click', async () => {
 
 undoAction.addEventListener('click', () => {
   if (game?.undoLastAction()) autoOpponents.checked = game.autoPlayOpponents;
+});
+
+redoAction.addEventListener('click', () => {
+  if (game?.redoLastAction()) autoOpponents.checked = game.autoPlayOpponents;
 });
 
 form.addEventListener('submit', event => {
@@ -172,6 +177,7 @@ function refreshDebugState() {
   stepOpponent.disabled =
     !active || active.isUser || game.autoPlayOpponents || game.playInProgress;
   undoAction.disabled = !game.canUndo;
+  redoAction.disabled = !game.canRedo;
   const { scrollTop, scrollHeight, clientHeight } = playHistory;
   const followLatest =
     playHistory.hidden || scrollHeight - clientHeight - scrollTop <= 2;

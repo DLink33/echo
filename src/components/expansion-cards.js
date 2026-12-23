@@ -8,6 +8,7 @@ export const EXPANSION_CARD_NAMES = {
   mimic: 'Mimic',
   hotPotato: 'Hot Potato',
   powerSurge: 'Power Surge',
+  shield: 'Shield',
 };
 
 export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
