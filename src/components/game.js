@@ -42,6 +42,7 @@ const BATTLE_PENALTY = 4;
 const BATTLE_REVEAL_DURATION = 1500;
 const HOT_POTATO_COUNTDOWN = 5;
 const HOT_POTATO_PENALTY = 4;
+const HOT_POTATO_COLORS = ['#e94152', '#e6ae13', '#23985d', '#4974ed', '#fff'];
 const POWER_SURGE_EXTRA_TURNS = 2;
 const STANDARD_ACTION_NAMES = {
   skip: 'Skip',
@@ -295,6 +296,11 @@ export class Game {
       this.powerSurge && !this.echo.gameOver
         ? 1.25 * Math.sin(now / 19) + 0.45 * Math.sin(now / 12)
         : 0;
+    const hotPotato = this.echo.gameOver ? 0 : this.hotPotato;
+    const drawPileTilt = hotPotato
+      ? 1.2 * Math.sin(now / 17) + 0.55 * Math.sin(now / 11)
+      : 0;
+    const jitteringCards = hotPotato ? new Set(deck.drawPile.cards) : null;
     const visibleDiscards =
       this.showFaces === false || surgeTilt || this.mimicFaces.size
         ? new Set(deck.discardPile.cards)
@@ -310,8 +316,11 @@ export class Game {
         (userCards.includes(currentActor) || inDiscardPile)
           ? true
           : (this.showFaces ?? currentActor.faceUp);
-      const tilt =
-        inDiscardPile && !currentActor.transform.dest ? surgeTilt : 0;
+      let tilt = 0;
+      if (!currentActor.transform.dest) {
+        if (inDiscardPile) tilt = surgeTilt;
+        else if (jitteringCards?.has(currentActor)) tilt = drawPileTilt;
+      }
       let mimic = null;
       if (this.mimicTransform?.card === currentActor) {
         const { rank, start } = this.mimicTransform;
@@ -351,12 +360,19 @@ export class Game {
     }
     if (this.battleReveal) drawBattleTotals(ctx, this.battleReveal);
     this.drawCardCounts(ctx, now);
-    if (this.hotPotato) {
-      const { x, y } = deck.discardPile.pos;
-      ctx.fillStyle = 'white';
-      ctx.font = 'bold 14px sans-serif';
+    if (hotPotato) {
+      const { x, y } = deck.drawPile.pos;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x - 14, y + 55, 28, 23, 6);
+      ctx.fillStyle = '#131a24';
+      ctx.fill();
+      ctx.fillStyle = HOT_POTATO_COLORS[hotPotato - 1];
+      ctx.font = 'bold 18px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`Hot Potato ${this.hotPotato}`, x, y - 64);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(hotPotato), x, y + 66.5);
+      ctx.restore();
     }
     if (this.comboSelection && !this.playInProgress) {
       const { x, y } = deck.discardPile.pos;
@@ -380,7 +396,9 @@ export class Game {
         : this.drawnCard || !deck.drawableCount
           ? 'Pass turn'
           : `Draw ${drawCount || 1}`;
-      ctx.fillText(label, x, y + (deck.drawPile.cards.length ? 68 : 5));
+      const labelOffset = deck.drawPile.cards.length ? 68 : 5;
+      const countdownOffset = hotPotato && deck.drawPile.cards.length ? 24 : 0;
+      ctx.fillText(label, x, y + labelOffset + countdownOffset);
     }
     ctx.restore();
     this.cardHelp?.show(helpCard);

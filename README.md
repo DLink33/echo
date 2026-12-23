@@ -27,27 +27,27 @@ After dealing, click a matching card in your hand when your edge of the table gl
 
 ### Standard deck
 
-| Card | Per color | Wild copies | Total |
-| --- | ---: | ---: | ---: |
-| Number 0 | 1 | 0 | 4 |
-| Numbers 1–9 | 18 (2 of each number) | 0 | 72 |
-| Reverse | 2 | 0 | 8 |
-| Skip | 2 | 0 | 8 |
-| Draw Two | 2 | 0 | 8 |
-| Bomb | 1 | 0 | 4 |
-| Color Sequence | 1 | 0 | 4 |
-| Echo | 1 | 0 | 4 |
-| Mimic | 1 | 0 | 4 |
-| Power Surge | 1 | 0 | 4 |
-| Shield | 1 | 0 | 4 |
-| Wild | 0 | 4 | 4 |
-| Wild Draw Four | 0 | 4 | 4 |
-| Wild Sequence | 0 | 1 | 1 |
-| Wild Battle | 0 | 2 | 2 |
-| Hand Refresh | 0 | 2 | 2 |
-| Draw to Seven | 0 | 1 | 1 |
-| Hot Potato | 0 | 2 | 2 |
-| **Total** | **31** | **16** | **140** |
+| Card           |             Per color | Wild copies |   Total |
+| -------------- | --------------------: | ----------: | ------: |
+| Number 0       |                     1 |           0 |       4 |
+| Numbers 1–9    | 18 (2 of each number) |           0 |      72 |
+| Reverse        |                     2 |           0 |       8 |
+| Skip           |                     2 |           0 |       8 |
+| Draw Two       |                     2 |           0 |       8 |
+| Bomb           |                     1 |           0 |       4 |
+| Color Sequence |                     1 |           0 |       4 |
+| Echo           |                     1 |           0 |       4 |
+| Mimic          |                     1 |           0 |       4 |
+| Power Surge    |                     1 |           0 |       4 |
+| Shield         |                     1 |           0 |       4 |
+| Wild           |                     0 |           4 |       4 |
+| Wild Draw Four |                     0 |           4 |       4 |
+| Wild Sequence  |                     0 |           2 |       2 |
+| Wild Battle    |                     0 |           4 |       4 |
+| Hand Refresh   |                     0 |           4 |       4 |
+| Draw to Seven  |                     0 |           2 |       2 |
+| Hot Potato     |                     0 |           4 |       4 |
+| **Total**      |                **31** |      **24** | **148** |
 
 ### Echo cards
 
@@ -55,16 +55,16 @@ If an Echo card would be the opening discard, it goes back into the deck and ano
 
 When building a Bomb or Sequence play, selected cards lift above your hand. Click a selected Bomb fuel card again to remove it. In a Sequence, clicking a selected companion removes it and any cards selected after it. Click the lead card again or press **Esc** to cancel the selection.
 
-- **Wild Sequence (1)** plays on any discard with at least two consecutive number cards from your hand, in either direction and across any colors. Click the Sequence, then click the numbers in order and click the discard pile to confirm. The last number sets the next match.
+- **Wild Sequence (2)** plays on any discard with at least two consecutive number cards from your hand, in either direction and across any colors. Click the Sequence, then click the numbers in order and click the discard pile to confirm. The last number sets the next match.
 - **Color Sequence (4, one per color)** can be played alone when its color is active, even as your last card. Click the Sequence and then the discard pile to play it alone, or first select two or more consecutive numbers of its color. The last number sets the next match.
 - **Bomb (4, one per color)** matches by color or symbol. Click the Bomb, select one to three cards of its color or Wilds in your hand, then click the discard pile to confirm. The Bomb goes on top and the other cards have no effect. You can play any Bomb by itself on top of another Bomb. The player who placed the previous Bomb draws six, even if players passed in between. The new Bomb can be countered while it stays on top, so each detonation targets the player who placed the Bomb directly beneath it. If you empty your hand with a Bomb, the next player can counter to make you draw and keep the round going. You win if they have no Bomb or click the draw pile to let your win stand.
-- **Wild Battle (2)** compares the sum of the number cards remaining in your hand with the next player's. A matching Shield from the challenged player cancels the Battle before either total is revealed. If the Battle goes ahead, both totals appear in front of the players’ hands before the lower total draws four. Ties draw nothing. The challenged player keeps their regular turn.
-- **Hand Refresh (2)** returns the rest of your hand to the bottom of the draw pile, then draws the same number of cards. If you play it as your last card, draw one card and pass the turn.
-- **Draw to Seven (1)** makes the next player draw until they have seven cards, then take their normal turn. Players already holding seven or more draw nothing.
+- **Wild Battle (4)** compares the sum of the number cards remaining in your hand with the next player's. A matching Shield from the challenged player cancels the Battle before either total is revealed. If the Battle goes ahead, both totals appear in front of the players’ hands before the lower total draws four. Ties draw nothing. The challenged player keeps their regular turn.
+- **Hand Refresh (4)** returns the rest of your hand to the bottom of the draw pile, then draws the same number of cards. If you play it as your last card, draw one card and pass the turn.
+- **Draw to Seven (2)** makes the next player draw until they have seven cards, then take their normal turn. Players already holding seven or more draw nothing.
 
 - **Echo (4, one per color)** replays the most recent eligible action still in the discard pile. It searches past number cards, Echoes, Bombs, and both kinds of Sequence. Clicking Echo commits the play. The original action moves to the top, and you choose a color if it is a Wild that needs one. A copied Mimic restores its number, or becomes zero if it was discarded as fuel. A copied Shield can defuse Hot Potato at one. With no eligible action, play continues on Echo’s color.
 - **Mimic (4, one per color)** represents a number from 0 to 9 in its printed color. Pick a number when its color is active, or match a number already on top. When played as a number, Mimic transforms into that numbered face. It returns to its original face when recycled into the draw pile. It can fill a position in either kind of Sequence, counts as zero in Wild Battle, and can fuel a Bomb of its color.
-- **Hot Potato (2)** starts a public countdown at five. Each draw from the pile counts once, whether you draw voluntarily or a card effect makes you draw. Drawing several cards together counts once. The fifth draw makes that player take four extra cards. A Power Surge still active at detonation multiplies the extra cards and is spent. Play Shield on your turn at one to defuse Hot Potato, or play another Hot Potato to reset the countdown to five.
+- **Hot Potato (4)** starts a public countdown at five. Each draw from the pile counts once, whether you draw voluntarily or a card effect makes you draw. Drawing several cards together counts once. The fifth draw makes that player take four extra cards. A Power Surge still active at detonation multiplies the extra cards and is spent. Play Shield on your turn at one to defuse Hot Potato, or play another Hot Potato to reset the countdown to five.
 - **Power Surge (4, one per color)** starts at ×2 and boosts the next eligible effect. Any Power Surge played while the boost is active doubles it, even if other cards were played in between. Each new Surge refreshes the duration. If unused, the boost lasts through the latest Surge player’s next turn and the turn immediately after it. The active multiplier appears beside the discard pile. Skip can skip up to that many other players. Draw Two, Wild Draw Four, Bomb detonation, Wild Battle, and Hot Potato detonation multiply their draw penalties by the boost. Echo uses the same multiplier rules as the action it copies.
 - **Shield (4, one per color)** can be discarded when its color is active or played in response to a matching attack. It blocks Draw Two, Wild Draw Four, Skip, Draw to Seven, Wild Battle, and the six-card penalty from a Bomb detonation. When you block another player’s action, that player draws one card. This draw counts toward Hot Potato. Match the color chosen for Wild attacks or the countering Bomb’s color for a detonation. A Shield against Skip restores the defender’s turn. Playing your last Shield in defense wins the round.
 

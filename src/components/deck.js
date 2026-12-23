@@ -124,15 +124,14 @@ export class Deck extends Actor {
     const additions = [
       ...COLORS.map(color => ({ type: 'bomb', color, value: 15 })),
       ...COLORS.map(color => ({ type: 'sequence', color, value: 16 })),
-      { type: 'sequence', value: 16 },
-      ...Array.from({ length: 2 }, () => ({ type: 'battle', value: 17 })),
-      ...Array.from({ length: 2 }, () => ({ type: 'refresh', value: 18 })),
-      { type: 'draw7', value: 19 },
+      ...Array.from({ length: 2 }, () => ({ type: 'sequence', value: 16 })),
+      ...Array.from({ length: 4 }, () => ({ type: 'battle', value: 17 })),
+      ...Array.from({ length: 4 }, () => ({ type: 'refresh', value: 18 })),
+      ...Array.from({ length: 2 }, () => ({ type: 'draw7', value: 19 })),
       ...COLORS.map(color => ({ type: 'echo', color, value: 20 })),
       ...COLORS.map(color => ({ type: 'mimic', color, value: 21 })),
       ...COLORS.map(color => ({ type: 'powerSurge', color, value: 22 })),
-      { type: 'hotPotato', value: 23 },
-      { type: 'hotPotato', value: 23 },
+      ...Array.from({ length: 4 }, () => ({ type: 'hotPotato', value: 23 })),
       ...COLORS.map(color => ({ type: 'shield', color, value: 24 })),
     ];
     for (const { type, color = 'all', value } of additions) {

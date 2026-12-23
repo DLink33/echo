@@ -981,6 +981,60 @@ test('Power Surge labels and tilts only the discard pile while the boost is acti
   expect(tilts.get(skip)).toBe(0);
 });
 
+test('Hot Potato counts down in logo colors and jitters the draw pile until collected', async () => {
+  const stock = Array.from({ length: 7 }, (_, rank) => number('green', rank));
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([[number('red', 8)], [number('red', 9)]], stock);
+  const [discard] = deck.discardPile.cards;
+  const tilts = new Map();
+  vi.spyOn(Card.prototype, 'draw').mockImplementation(function (_, __, tilt) {
+    tilts.set(this, tilt);
+  });
+  const labels = vi.fn();
+  vi.spyOn(display, 'getCanvasCtx').mockReturnValue({
+    save() {},
+    restore() {},
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+    fillText(label, x, y) {
+      labels(label, x, y, this.fillStyle);
+    },
+  });
+  vi.spyOn(display, 'clearCanvas').mockImplementation(() => {});
+  vi.spyOn(display, 'drawBg').mockImplementation(() => {});
+  vi.spyOn(display, 'drawWildColorGlow').mockImplementation(() => {});
+  vi.spyOn(game.turnGlow, 'draw').mockImplementation(() => {});
+
+  const { x, y } = deck.drawPile.pos;
+  const colors = ['#fff', '#4974ed', '#23985d', '#e6ae13', '#e94152'];
+  for (const [index, color] of colors.entries()) {
+    game.hotPotato = 5 - index;
+    labels.mockClear();
+    game.draw(19);
+    expect(labels).toHaveBeenCalledWith(String(5 - index), x, y + 66.5, color);
+    expect(
+      labels.mock.calls.some(([label]) => label.includes('Hot Potato'))
+    ).toBe(false);
+    expect(tilts.get(stock[0])).not.toBe(0);
+    expect(tilts.get(discard)).toBe(0);
+    expect(tilts.get(user.hand.cards[0])).toBe(0);
+  }
+  const firstTilt = tilts.get(stock[0]);
+  game.draw(80);
+  expect(tilts.get(stock[0])).not.toBe(firstTilt);
+
+  expect(await game.drawCards(user)).toBe(true);
+  expect(game.hotPotato).toBe(0);
+  labels.mockClear();
+  game.draw(19);
+  expect(tilts.get(stock.at(-1))).toBe(0);
+  expect(labels.mock.calls.some(([label]) => /^\d+$/.test(label))).toBe(false);
+});
+
 test.each([
   ['draw2', 'red', undefined],
   ['skip', 'red', undefined],
