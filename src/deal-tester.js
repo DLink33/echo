@@ -1,6 +1,7 @@
 import { COMPUTER_LEVELS } from './components/opponent-strategy.js';
 import { Game } from './components/game.js';
 import { echoBombDemoDeck, ECHO_BOMB_DEMO_HAND_SIZE } from './components/echo-bomb-demo.js';
+import { shieldDemoDeck, SHIELD_DEMO_HAND_SIZE } from './components/shield-demo.js';
 import { loadGameArt } from './display.js';
 import { turnMessage } from './turn-message.js';
 
@@ -187,20 +188,24 @@ function useTable(table, demo = false) {
   return game;
 }
 
-async function dealEchoBombDemo() {
+function dealEchoBombDemo() {
+  return dealDemo('Echo Bomb', echoBombDemoDeck(), ECHO_BOMB_DEMO_HAND_SIZE);
+}
+
+async function dealDemo(name, startingCards, handSize, { playFirstOpponent = false } = {}) {
   pendingShuffle = null;
   const table = new Game(false, {
     numPlayers: 2,
-    startingCards: echoBombDemoDeck(),
+    startingCards,
     showFaces: true,
     debug: true,
   });
   table.setOpponentAutoPlay(false);
   useTable(table, true);
   setDeckControlsBusy(true);
-  status.textContent = 'Dealing the Echo Bomb demo…';
+  status.textContent = `Dealing the ${name} demo…`;
   const pendingDeal = table.deal({
-    handSize: ECHO_BOMB_DEMO_HAND_SIZE,
+    handSize,
     dealMethod: 'batch',
     dealDuration: 65,
   });
@@ -208,12 +213,13 @@ async function dealEchoBombDemo() {
   try {
     await pendingDeal;
     if (isCurrent()) {
-      status.textContent = turnMessage(table);
       canvas.focus({ preventScroll: true });
+      if (playFirstOpponent) await table.playOpponentTurn();
+      if (isCurrent()) status.textContent = turnMessage(table);
     }
   } catch (error) {
     console.error(error);
-    if (isCurrent()) status.textContent = 'The demo could not finish dealing.';
+    if (isCurrent()) status.textContent = `The ${name} demo could not start.`;
   } finally {
     if (isCurrent()) setDeckControlsBusy(false);
   }
@@ -396,8 +402,12 @@ try {
   prepareTable();
   showReadyDeck();
   resetButton.disabled = false;
-  if (new URLSearchParams(window.location.search).get('demo') === 'echo-bomb')
-    await dealEchoBombDemo();
+  const demo = new URLSearchParams(window.location.search).get('demo');
+  if (demo === 'echo-bomb') await dealEchoBombDemo();
+  if (demo === 'shield')
+    await dealDemo('Shield', shieldDemoDeck(), SHIELD_DEMO_HAND_SIZE, {
+      playFirstOpponent: true,
+    });
 } catch (error) {
   console.error(error);
   status.textContent = 'The card art could not load.';
