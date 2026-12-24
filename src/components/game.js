@@ -9,6 +9,11 @@ import {
 } from '../display.js';
 import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
+import {
+  EchoBombEffect,
+  drawEchoBombFace,
+  ECHO_BOMB_FACE,
+} from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
 import { STANDARD_RULES } from './game-rules.js';
@@ -57,7 +62,16 @@ const STANDARD_ACTION_NAMES = {
   wild: 'Wild',
   wild4: 'Wild Draw Four',
 };
-const ECHO_EXCLUDED_TYPES = new Set(['number', 'echo', 'bomb', 'sequence']);
+const ECHO_ACTION_TYPES = new Set([
+  ...Object.keys(STANDARD_ACTION_NAMES),
+  'battle',
+  'refresh',
+  'draw7',
+  'mimic',
+  'hotPotato',
+  'powerSurge',
+  'shield',
+]);
 const OPPONENT_DELAY = 650;
 const SHUFFLE_SPREAD_MS = 490;
 const SHUFFLE_WASH_MS = 620;
@@ -141,6 +155,7 @@ export class Game {
     const player = this.echo.players[seat];
     if (
       !player ||
+      (this.echoBombEffect && player === this.activePlayer) ||
       !(
         COMPUTER_LEVELS.includes(difficulty) ||
         (seat === 0 && difficulty === 'human')
@@ -166,8 +181,8 @@ export class Game {
   }
 
   getEchoSource() {
-    return this.echo.deck.discardPile.cards.findLast(
-      next => !ECHO_EXCLUDED_TYPES.has(next.type)
+    return this.echo.deck.discardPile.cards.findLast(next =>
+      ECHO_ACTION_TYPES.has(next.type)
     );
   }
 
@@ -186,6 +201,38 @@ export class Game {
 
   canCounterBomb(player) {
     return Boolean(player && this.pendingBomb);
+  }
+
+  echoBombCards(player) {
+    if (
+      !player ||
+      this.activePlayer !== player ||
+      !this.roundController ||
+      this.playInProgress ||
+      this.pendingDraw ||
+      (this.comboSelection && !this.comboSelection.bombs) ||
+      this.isBombFinishPending ||
+      this.echo.gameOver
+    ) {
+      return null;
+    }
+    const hand = player.hand.cards;
+    const bombs = COLORS.map(color =>
+      hand.find(card => card.color === color && this.isEligibleEchoBomb(card))
+    );
+    return bombs.every(Boolean) ? bombs : null;
+  }
+
+  canPlayEchoBomb(player) {
+    return Boolean(this.echoBombCards(player));
+  }
+
+  isEligibleEchoBomb(card) {
+    return (
+      card.type === 'bomb' &&
+      COLORS.includes(card.color) &&
+      (!this.drawPlayOptions || this.drawPlayOptions.has(card))
+    );
   }
 
   get matchSymbol() {
@@ -231,6 +278,10 @@ export class Game {
   handleBoardClick(event) {
     const player = this.echo.players[0];
     if (!player.isUser || this.shieldResponse) return;
+    if (this.echoBombEffect) {
+      this.echoBombEffect.click(boardPoint(event));
+      return;
+    }
     const card = this.userCardAt(event);
     const { discardPile, drawPile } = this.echo.deck;
     if (this.comboSelection) {
@@ -240,13 +291,25 @@ export class Game {
       } else if (this.comboReady) {
         const { x, y } = boardPoint(event);
         if (cardContainsPoint(discardPile, x, y)) {
-          const { card, companions } = this.comboSelection;
-          player.playCard(card, undefined, companions).catch(console.error);
+          const { bombs, card, companions } = this.comboSelection;
+          if (bombs?.length === COLORS.length) {
+            this.playEchoBomb(player).catch(console.error);
+          } else {
+            player
+              .playCard(bombs?.[0] ?? card, undefined, companions)
+              .catch(console.error);
+          }
         }
       }
       return;
     }
     if (card) {
+      if (this.isEligibleEchoBomb(card) && this.canPlayEchoBomb(player)) {
+        this.comboSelection = { bombs: [card], lifts: new Map() };
+        this.startComboLift(card);
+        this.onTurnChange?.();
+        return;
+      }
       if (
         this.usesCompanions(player, card) &&
         this.canPlayCard(player, card) &&
@@ -278,6 +341,12 @@ export class Game {
   }
   get comboReady() {
     const selection = this.comboSelection;
+    if (selection?.bombs) {
+      return (
+        selection.bombs.length === COLORS.length ||
+        (selection.bombs.length === 1 && this.canCounterBomb(this.activePlayer))
+      );
+    }
     return Boolean(
       selection && hasEnoughCompanions(selection.card, selection.companions)
     );
@@ -290,6 +359,34 @@ export class Game {
   }
   selectComboCompanion(card) {
     const selection = this.comboSelection;
+    if (selection.bombs) {
+      const { bombs, lifts } = selection;
+      const index = bombs.indexOf(card);
+      if (index !== -1) {
+        bombs.splice(index, 1);
+        lifts.delete(card);
+        if (!bombs.length) this.comboSelection = null;
+      } else if (
+        this.isEligibleEchoBomb(card) &&
+        !bombs.some(bomb => bomb.color === card.color)
+      ) {
+        bombs.push(card);
+        this.startComboLift(card);
+      } else if (
+        bombs.length === 1 &&
+        !this.canCounterBomb(this.activePlayer) &&
+        this.canPlayCard(this.activePlayer, bombs[0]) &&
+        canAddCompanion(bombs[0], [], card)
+      ) {
+        // A matching fuel card commits the selection to an ordinary Bomb.
+        this.comboSelection = { card: bombs[0], companions: [card], lifts };
+        this.startComboLift(card);
+      } else {
+        return;
+      }
+      this.onTurnChange?.();
+      return;
+    }
     if (card === selection.card) {
       this.comboSelection = null;
     } else {
@@ -338,7 +435,7 @@ export class Game {
       return;
     }
 
-    if (this.isRunning && this.dealFinished === deal) {
+    if (this.isRunning && !this.echoBombEffect && this.dealFinished === deal) {
       this.echo.players[0].toggleHandSort();
     }
   }
@@ -378,6 +475,7 @@ export class Game {
     const helpPoint = this.cardHelp?.boardPoint();
     let helpCard = null;
     for (const currentActor of this.actorsInDrawOrder()) {
+      if (this.echoBombEffect?.bombs.includes(currentActor)) continue;
       const inDiscardPile = visibleDiscards?.has(currentActor);
       const faceUp =
         this.showFaces === false &&
@@ -450,7 +548,13 @@ export class Game {
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        this.comboReady ? 'Click to play' : 'Select cards in hand',
+        this.comboSelection.bombs?.length === COLORS.length
+          ? 'Click to fuse'
+          : this.comboReady
+            ? 'Click to play'
+            : this.comboSelection.bombs
+              ? `Bombs ${this.comboSelection.bombs.length}/4`
+              : 'Select cards in hand',
         x,
         y + 68
       );
@@ -468,6 +572,26 @@ export class Game {
           : `Draw ${drawCount || 1}`;
       const labelOffset = deck.drawPile.cards.length ? 68 : 5;
       ctx.fillText(label, x, y + labelOffset);
+    }
+    if (this.echoBombEffect) {
+      this.echoBombEffect.draw(ctx, now);
+      if (
+        helpPoint &&
+        this.echoBombEffect.phase === 'hover' &&
+        cardContainsPoint(
+          { pos: this.echoBombEffect.hoverPosition(now) },
+          helpPoint.x,
+          helpPoint.y
+        )
+      )
+        helpCard = ECHO_BOMB_FACE;
+    } else if (this.echoBombWon) {
+      drawEchoBombFace(ctx, deck.discardPile.pos);
+      if (
+        helpPoint &&
+        cardContainsPoint(deck.discardPile, helpPoint.x, helpPoint.y)
+      )
+        helpCard = ECHO_BOMB_FACE;
     }
     ctx.restore();
     this.cardHelp?.show(helpCard);
@@ -567,9 +691,28 @@ export class Game {
   actorsInDrawOrder() {
     const shield = this.shieldResponse?.controls.card;
     if (shield) return [...this.actors.filter(card => card !== shield), shield];
+    if (this.echoRevealCard)
+      return [
+        ...this.actors.filter(card => card !== this.echoRevealCard),
+        this.echoRevealCard,
+      ];
+    let order = this.actors;
+    const { cards } = this.echo.deck.discardPile;
+    const top = cards.at(-1);
+    if (cards.length > 1) {
+      // Pile order takes precedence over actor order when discards overlap.
+      const discards = new Set(cards);
+      const lastDiscard = order.findLastIndex(card => discards.has(card));
+      const topIndex = order.indexOf(top);
+      if (topIndex >= 0 && topIndex < lastDiscard) {
+        order = [...order];
+        order.splice(topIndex, 1);
+        order.splice(lastDiscard, 0, top);
+      }
+    }
     const lifted = this.comboSelection?.lifts;
-    if (!lifted?.size) return this.actors;
-    return [...this.actors.filter(card => !lifted.has(card)), ...lifted.keys()];
+    if (!lifted?.size) return order;
+    return [...order.filter(card => !lifted.has(card)), ...lifted.keys()];
   }
   integrate() {
     this.draw();
@@ -672,7 +815,10 @@ export class Game {
   cancelRound() {
     clearTimeout(this.opponentTimer);
     this.roundController?.abort();
+    this.echoBombEffect = null;
+    this.echoBombWon = false;
     this.shieldResponse = null;
+    this.echoRevealCard = null;
     this.roundController = null;
     this.shuffleController?.abort();
     this.shuffleController = null;
@@ -936,6 +1082,95 @@ export class Game {
         : card.color === topCard.color || card.symbol === this.matchSymbol)
     );
   }
+  async playEchoBomb(player) {
+    const available = this.echoBombCards(player);
+    if (!available) return false;
+    const animate = this.isRunning && !this.headless;
+    const manual = animate && player.isUser;
+    const bombs = manual ? this.comboSelection?.bombs?.slice() : available;
+    if (
+      bombs?.length !== COLORS.length ||
+      new Set(bombs.map(card => card.color)).size !== COLORS.length ||
+      !bombs.every(
+        card =>
+          player.hand.cards.includes(card) && this.isEligibleEchoBomb(card)
+      )
+    )
+      return false;
+
+    const before = this.debugHistory?.capture(this);
+    const { signal } = this.roundController;
+    const { deck } = this.echo;
+    const rest = player.hand.cards.filter(card => !bombs.includes(card));
+    const effect = animate
+      ? new EchoBombEffect(
+          bombs,
+          bombs.map(card => ({
+            ...card.pos,
+            y: card.pos.y - this.cardLiftFor(card, this.getHoverLift()),
+          })),
+          deck.discardPile.pos
+        )
+      : null;
+    clearTimeout(this.opponentTimer);
+    this.playInProgress = true;
+    this.echoBombEffect = effect;
+    this.comboSelection = null;
+    this.setHoveredCard(null);
+    this.drawnCard = null;
+    this.drawPlayOptions = null;
+    this.wildColor = null;
+    this.mimicRank = null;
+    this.turnEffect = '';
+    this.onTurnChange?.();
+
+    try {
+      if (effect) await effect.animate('fusion', signal);
+      // Transfer the four ingredients together. The fused face is a visual,
+      // so the underlying deck still contains exactly its original cards.
+      await Promise.all(
+        bombs.map(card => deck.discardCard(player.hand, card, 0, signal))
+      );
+      signal.throwIfAborted();
+      if (effect) {
+        const ready = effect.awaitRelease(manual, signal);
+        this.onTurnChange?.();
+        await ready;
+        signal.throwIfAborted();
+        effect.setPhase('discard');
+        this.onTurnChange?.();
+      }
+      for (const card of rest) {
+        this.mimicFaces.delete(card);
+        if (!(await deck.discardCard(player.hand, card, 235, signal)))
+          return false;
+        signal.throwIfAborted();
+      }
+      if (effect) {
+        await effect.animate('slam', signal);
+        await effect.animate('shockwave', signal);
+      }
+    } catch (error) {
+      if (signal.aborted) return false;
+      throw error;
+    } finally {
+      if (!signal.aborted) {
+        this.playInProgress = false;
+        this.echoBombEffect = null;
+      }
+    }
+
+    this.echoBombWon = true;
+    this.turnEffect = `${player.name} detonated the Echo Bomb.`;
+    this.onEvent?.({ type: 'echoBomb', player, bombs, cards: rest });
+    this.debugHistory?.record(before, {
+      player: player.name,
+      message: `played Echo Bomb and won the round (${rest.length} additional cards discarded).`,
+    });
+    this.finishRound(player);
+    return true;
+  }
+
   async playCard(player, card, color, companions, chosenMimicRank) {
     if (!this.canPlayCard(player, card)) return false;
 
@@ -1347,6 +1582,7 @@ export class Game {
     if (this.isRunning) {
       signal.throwIfAborted();
       this.bringActorToFront(source);
+      this.echoRevealCard = source;
       const { pos } = pile;
       const revealed = { ...pos, x: pos.x + 88, y: pos.y - 24, theta: 12 };
       await source.moveTo(revealed, ECHO_REVEAL_DURATION, ECHO_EASING);
@@ -1360,6 +1596,7 @@ export class Game {
       signal,
       ECHO_EASING
     );
+    this.echoRevealCard = null;
     if (landed && this.isRunning) {
       await delay(ECHO_HOLD_DURATION);
     }
@@ -1642,7 +1879,8 @@ export class Game {
     )
       return 0;
     if (this.pendingDraw) return this.pendingDraw;
-    return player.hand.cards.some(card => this.canPlayCard(player, card))
+    return this.canPlayEchoBomb(player) ||
+      player.hand.cards.some(card => this.canPlayCard(player, card))
       ? 0
       : 1;
   }
@@ -1682,6 +1920,7 @@ export class Game {
     }
 
     const penalty = this.pendingDraw;
+    const alreadyHadEchoBomb = this.canPlayEchoBomb(player);
     const originalHand = penalty ? null : new Set(player.hand.cards);
     clearTimeout(this.opponentTimer);
     this.playInProgress = true;
@@ -1724,7 +1963,11 @@ export class Game {
       originalHand.add(drawnCard);
       this.drawPlayOptions = originalHand;
     }
-    if (this.canPlayCard(player, this.drawnCard)) {
+    const completedEchoBomb =
+      !alreadyHadEchoBomb &&
+      drawnCard?.type === 'bomb' &&
+      this.canPlayEchoBomb(player);
+    if (this.canPlayCard(player, this.drawnCard) || completedEchoBomb) {
       this.startTurn(signal);
     } else {
       if (!penalty && count > 0)
@@ -1785,6 +2028,8 @@ export class Game {
   async playOpponentTurn() {
     const player = this.activePlayer;
     if (!player || player.isUser || this.playInProgress) return false;
+    if (player.difficulty !== 'dumb' && this.canPlayEchoBomb(player))
+      return this.playEchoBomb(player);
 
     const { card, color, companions, mimicRank } = chooseOpponentMove(
       this,

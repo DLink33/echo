@@ -49,12 +49,13 @@ const EFFECTS = {
   ],
   bomb: [
     'Select one to three cards of the Bomb’s color or any wild cards as fuel, then click the discard pile. Fuel goes underneath the Bomb and its effects do not fire. Click a selected fuel card again to remove it, or click the Bomb or press Esc to cancel.',
-    'Any Bomb can counter a Bomb still on top, in any color and without fuel. The player who placed the Bomb underneath draws two cards per fuel card they used, or two if it had no fuel. Players who drew or passed in between are skipped over when identifying the target. The new Bomb can be countered again.',
-    'Power Surge multiplies the detonation draw. The original bomber can block with a Shield matching the countering Bomb’s color or with Echo Shield. The player who tried to detonate then draws one.',
+    'Any Bomb can counter a Bomb still on top, in any color and without fuel. If you hold all four Bomb colors, select one Bomb and click the discard pile to use it as a normal counter. The player who placed the Bomb underneath draws two cards per fuel card they used, or two if it had no fuel. Players who drew or passed in between are skipped over when identifying the target. The new Bomb can be countered again.',
+    'Power Surge multiplies the detonation draw. The original bomber can block with a Shield matching the countering Bomb’s color or with Echo Shield. The Shield covers the Bomb and ends the chain. The player who tried to detonate then draws one.',
     'If your Bomb empties your hand, the next player can counter to keep the round going. If they have no Bomb or choose to let your Bomb stand, you win.',
+    'Hold a red, blue, green, and yellow Bomb to unlock Echo Bomb. On your turn, click one Bomb of each color in any order. Click a selected Bomb again to remove it, or press Esc to start over. Click the discard pile to fuse all four, then click the hovering Echo Bomb. The rest of your hand discards one card at a time without firing any effects. The Echo Bomb lands and you win, even if the four Bombs were your whole hand. Echo Bomb needs no color match or fuel and cannot be blocked or countered.',
   ],
   echo: [
-    'Click to commit. Search backward through the discard pile for the most recent eligible action. Pass over ordinary numbers, colored Echo cards, Bombs, and both types of Sequence. Cards discarded as Bomb fuel can still be found. Standard Echo and Echo Shield are eligible.',
+    'Click to commit. Search backward for the most recent eligible action still in the discard pile. Pass over ordinary numbers, colored Echo cards, Bombs, and both types of Sequence. Cards discarded as Bomb fuel can still be found. Standard Echo and Echo Shield are eligible.',
     'The original card moves to the top and stays there. It becomes the active discard and its effect follows the usual rules, including Shields and Power Surge. If the replayed card needs a color, pick it after the replay animation, or after drawing the new hand for Hand Refresh.',
     'A copied Mimic uses its previous rank, or zero if it was discarded as fuel. A copied Shield can defuse Hot Potato at one. If there is no eligible action, the colored Echo stays on top and sets the active color.',
   ],
@@ -101,6 +102,11 @@ function describeCard(card) {
     description: paragraphs.join('\n\n'),
   });
 
+  if (type === 'echoBomb') {
+    return help(name, [
+      'Formed from one Bomb of each color. Click the hovering card to release it. Your remaining cards discard one at a time without firing their effects, then the Echo Bomb lands and wins the round. It cannot be blocked or countered.',
+    ]);
+  }
   if (type === 'sequence') {
     return help(wild ? 'Echo Sequence' : `${colorName} Sequence`, [
       wild

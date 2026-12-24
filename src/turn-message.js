@@ -29,6 +29,28 @@ function currentTurnMessage(game) {
   const player = game.activePlayer;
   if (!player) return 'Deal cards to begin.';
 
+  if (game.echoBombEffect) {
+    const { phase } = game.echoBombEffect;
+    if (phase === 'fusion') return 'The four Bombs are fusing.';
+    if (phase === 'hover' && player.isUser)
+      return 'Click the hovering Echo Bomb to release it.';
+    return `${player.name} is releasing the Echo Bomb.`;
+  }
+
+  if (player.isUser && game.comboSelection?.bombs) {
+    const { bombs } = game.comboSelection;
+    if (bombs.length === 4)
+      return 'All four colors are ready. Click the discard pile to fuse them, or click a selected Bomb to take it back.';
+    const lead = bombs[0];
+    let ordinary = '';
+    if (bombs.length === 1 && game.canPlayCard(player, lead)) {
+      ordinary = game.canCounterBomb(player)
+        ? ' Or click the discard pile now to counter with this Bomb alone.'
+        : ` Or select ${lead.color} or wild fuel to play this Bomb normally.`;
+    }
+    return `Selected ${bombs.map(card => card.color).join(', ')}. Choose a Bomb of each missing color.${ordinary} Press Esc to cancel.`;
+  }
+
   if (player.isUser && game.comboSelection) {
     const { card, companions } = game.comboSelection;
     const selected = companions.map(next => next.toString()).join(' → ');
@@ -55,6 +77,9 @@ function currentTurnMessage(game) {
       ? 'Counter with any Bomb, or click the draw pile to let their Bomb win.'
       : `${player.name} can counter the final Bomb.`;
   }
+
+  if (player.isUser && game.canPlayEchoBomb(player))
+    return 'You hold all four Bomb colors. Select one of each, then click the discard pile to fuse an Echo Bomb.';
 
   if (player.isUser && game.drawnCard) {
     return 'Play the card you drew or another matching card, or click the draw pile to pass.';

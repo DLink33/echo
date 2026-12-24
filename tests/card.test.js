@@ -95,12 +95,26 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   expect(
     Number.parseInt(tooltip.style.left, 10) + tooltip.offsetWidth
   ).toBeLessThan(300);
+  tooltip.scrollHeight = 240;
+  tooltip.clientHeight = 100;
+  const scroll = Object.assign(new Event('wheel', { cancelable: true }), {
+    deltaY: 40,
+    deltaMode: 0,
+  });
+  expect(canvas.dispatchEvent(scroll)).toBe(false);
+  expect(tooltip.scrollTop).toBe(40);
 
   game.showFaces = false;
   opponentCard.setPosition({ ...position, x: 300 });
   game.draw();
   expect(name.textContent).toBe('Hot Potato');
-  expect(description.textContent).toContain('five-draw countdown');
+  expect(description.textContent).toContain('countdown to five');
+  expect(tooltip.scrollTop).toBe(0);
+  for (const card of game.startingCards) {
+    game.cardHelp.show(card);
+    expect(name.textContent).toBeTruthy();
+    expect(description.textContent).not.toMatch(/undefined/);
+  }
   dispatch(document, 'keyup', { key: 'h' });
   expect(tooltip.hidden).toBe(true);
   game.stop();

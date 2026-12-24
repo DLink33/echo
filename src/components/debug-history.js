@@ -36,6 +36,7 @@ export class DebugHistory {
       // Evidence records are replaced rather than mutated by OpponentMemory.
       weakness: new Map(game.opponentMemory.weakness),
       game: {
+        echoBombWon: game.echoBombWon,
         wildColor,
         pendingDraw,
         armedBomb,

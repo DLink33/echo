@@ -45,7 +45,9 @@ export function summaryTable(report, baseline) {
   const ratio =
     (key, denominator = 'rounds') =>
     s =>
-      s[denominator] ? (100 * s[key]) / s[denominator] : null;
+      s[denominator] && s[key] !== undefined
+        ? (100 * s[key]) / s[denominator]
+        : null;
   const metrics = [
     ['Rounds finished', s => s.won],
     ['Rounds without a winner', s => s.rounds - s.won],
@@ -59,6 +61,7 @@ export function summaryTable(report, baseline) {
     ['Echo Sequence run', ratio('echoRun'), '%'],
     ['Shield block', ratio('shield'), '%'],
     ['Bomb counter', ratio('bomb'), '%'],
+    ['Echo Bomb win', ratio('echoBomb'), '%'],
     ['Surge reached ×4 or above', ratio('surge'), '%'],
     ['Draw of more than eight cards', ratio('longDraw'), '%'],
     ['Hand reached at least 15 cards', ratio('largeHand'), '%'],
@@ -118,10 +121,16 @@ export function reportDetails(report) {
   const winTable = (name, rows) =>
     table(name, ['Group', 'Entries', 'Decided', 'Wins', 'Win rate'], rows);
   const usage = [
-    ['Ordinary turns with zero legal faces', rate(choices.zero, ordinaryTurns)],
-    ['Ordinary turns with one legal face', rate(choices.one, ordinaryTurns)],
     [
-      'Ordinary turns with two or more legal faces',
+      'Ordinary turns with zero legal lead options',
+      rate(choices.zero, ordinaryTurns),
+    ],
+    [
+      'Ordinary turns with one legal lead option',
+      rate(choices.one, ordinaryTurns),
+    ],
+    [
+      'Ordinary turns with two or more legal lead options',
       rate(choices.more, ordinaryTurns),
     ],
     ['Decisions after a playable draw', choices.afterDraw],
@@ -155,6 +164,7 @@ export function reportDetails(report) {
       stat.defensive,
       stat.fuel,
       stat.runPieces,
+      stat.echoBomb,
       stat.refreshed,
       stat.heldAtEnd,
       stat.finish,
@@ -203,7 +213,7 @@ export function reportDetails(report) {
         'Player choices',
         ['Metric', 'Result'],
         usage,
-        'Identical copies count as one face. Sequence availability includes the color and run requirements. Ordinary turns exclude forced draws and final Bomb responses.'
+        'Identical copies count as one option. Echo Bomb is an additional lead option when available. Sequence availability includes the color and run requirements. Ordinary turns exclude forced draws and final Bomb responses.'
       ),
       true
     ),
@@ -219,6 +229,7 @@ export function reportDetails(report) {
           'Blocks',
           'Bomb fuel',
           'Run piece',
+          'Echo Bomb discard',
           'Exchanged',
           'Held at end',
           'Finishes',

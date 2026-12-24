@@ -13,6 +13,7 @@ const counter = () => ({
   leads: 0,
   fuel: 0,
   runPieces: 0,
+  echoBomb: 0,
   refreshed: 0,
   defensive: 0,
   finish: 0,
@@ -84,6 +85,7 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
   let echoRuns = 0;
   let shields = 0;
   let bombCounters = 0;
+  let echoBomb = false;
   let firstOne = null;
   let playedLast = null;
   let opener;
@@ -147,6 +149,14 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
         );
         break;
       }
+      case 'echoBomb':
+        echoBomb = true;
+        for (const item of [...event.bombs, ...event.cards])
+          exited(item, 'echoBomb');
+        log(
+          `${who} plays Echo Bomb and discards ${event.cards.length} remaining cards.`
+        );
+        break;
       case 'draw': {
         const { cards, drawn, before, reason, refill, combined } = event;
         for (const item of cards) entered(item);
@@ -206,6 +216,7 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
     const faces = new Set(
       legal.map(card => `${card.color}:${cardGroup(card)}`)
     );
+    if (game.canPlayEchoBomb(player)) faces.add('echoBomb');
     if (!game.pendingDraw && !game.isBombFinishPending) {
       const key = faces.size === 0 ? 'zero' : faces.size === 1 ? 'one' : 'more';
       totals.choices[key]++;
@@ -311,6 +322,7 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
       echoRuns,
       shields,
       bombCounters,
+      echoBomb,
       refills,
       opener,
       ...(trace ? { events } : {}),
@@ -349,6 +361,7 @@ export function summarize(rounds) {
     echoRun: count(round => round.echoRuns > 0),
     shield: count(round => round.shields > 0),
     bomb: count(round => round.bombCounters > 0),
+    echoBomb: count(round => round.echoBomb),
     surge: count(round => round.maxSurge >= 4),
     reshuffle: count(round => round.refills > 0),
     firstSeatWin: count(

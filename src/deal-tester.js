@@ -1,5 +1,6 @@
 import { COMPUTER_LEVELS } from './components/opponent-strategy.js';
 import { Game } from './components/game.js';
+import { echoBombDemoDeck, ECHO_BOMB_DEMO_HAND_SIZE } from './components/echo-bomb-demo.js';
 import { loadGameArt } from './display.js';
 import { turnMessage } from './turn-message.js';
 
@@ -14,6 +15,7 @@ const showFaces = document.querySelector('#show-faces');
 const turnDirection = document.querySelector('#turn-direction');
 const autoOpponents = document.querySelector('#auto-opponents');
 const stepOpponent = document.querySelector('#step-opponent');
+const loadEchoBombDemo = document.querySelector('#load-echo-bomb-demo');
 const undoAction = document.querySelector('#undo-action');
 const redoAction = document.querySelector('#redo-action');
 const playHistory = document.querySelector('#play-history');
@@ -26,6 +28,7 @@ const profiles = ['human', 'easy', 'easy', 'easy'];
 const difficultyControls = document.querySelector('#player-difficulties');
 let game;
 let pendingShuffle;
+let showingDemo = false;
 let startingDirection = turnDirection.value === 'cw';
 
 function showSeatControls() {
@@ -41,7 +44,7 @@ function showSeatControls() {
     select.value = profiles[seat];
     select.addEventListener('change', () => {
       profiles[seat] = select.value;
-      game?.setPlayerDifficulty(seat, select.value);
+      if (!showingDemo) game?.setPlayerDifficulty(seat, select.value);
       if (game) refreshDebugState();
     });
     label.append(select);
@@ -64,13 +67,13 @@ showFaces.addEventListener('change', () => {
 
 turnDirection.addEventListener('change', () => {
   startingDirection = turnDirection.value === 'cw';
-  if (!game) return;
+  if (!game || showingDemo) return;
   game.echo.direction = startingDirection;
   refreshDebugState();
 });
 
 autoOpponents.addEventListener('change', () => {
-  if (!game) return;
+  if (!game || showingDemo) return;
   game.setOpponentAutoPlay(autoOpponents.checked);
   refreshDebugState();
 });
@@ -132,9 +135,11 @@ document.addEventListener('keydown', event => {
 
 resetButton.addEventListener('click', resetDeck);
 shuffleButton.addEventListener('click', shuffleDeck);
+loadEchoBombDemo.addEventListener('click', dealEchoBombDemo);
 
 function resetDeck() {
   pendingShuffle = null;
+  if (showingDemo) prepareTable();
   game.resetDeck();
   game.echo.direction = startingDirection;
   showReadyDeck();
@@ -148,6 +153,7 @@ function prepareTable() {
   const numPlayers = Number(playerCount.value);
   const cardCount = deckSize.valueAsNumber;
   if (
+    !showingDemo &&
     game?.test === test &&
     game.echo.numPlayers === numPlayers &&
     game.startingCards.length === cardCount
@@ -155,16 +161,22 @@ function prepareTable() {
     return game;
   }
 
-  game?.stop();
-  game = new Game(test, {
+  const table = new Game(test, {
     numPlayers,
     deckSize: cardCount,
     showFaces: showFaces.checked,
     debug: true,
   });
-  profiles.slice(0, numPlayers).forEach((level, seat) => game.setPlayerDifficulty(seat, level));
-  game.echo.direction = startingDirection;
-  game.setOpponentAutoPlay(autoOpponents.checked);
+  profiles.slice(0, numPlayers).forEach((level, seat) => table.setPlayerDifficulty(seat, level));
+  table.echo.direction = startingDirection;
+  table.setOpponentAutoPlay(autoOpponents.checked);
+  return useTable(table);
+}
+
+function useTable(table, demo = false) {
+  game?.stop();
+  game = table;
+  showingDemo = demo;
   game.onTurnChange = () => {
     status.textContent = turnMessage(game);
     refreshDebugState();
@@ -175,6 +187,38 @@ function prepareTable() {
   return game;
 }
 
+async function dealEchoBombDemo() {
+  pendingShuffle = null;
+  const table = new Game(false, {
+    numPlayers: 2,
+    startingCards: echoBombDemoDeck(),
+    showFaces: true,
+    debug: true,
+  });
+  table.setOpponentAutoPlay(false);
+  useTable(table, true);
+  setDeckControlsBusy(true);
+  status.textContent = 'Dealing the Echo Bomb demo…';
+  const pendingDeal = table.deal({
+    handSize: ECHO_BOMB_DEMO_HAND_SIZE,
+    dealMethod: 'batch',
+    dealDuration: 65,
+  });
+  const isCurrent = () => game === table && table.dealFinished === pendingDeal;
+  try {
+    await pendingDeal;
+    if (isCurrent()) {
+      status.textContent = turnMessage(table);
+      canvas.focus({ preventScroll: true });
+    }
+  } catch (error) {
+    console.error(error);
+    if (isCurrent()) status.textContent = 'The demo could not finish dealing.';
+  } finally {
+    if (isCurrent()) setDeckControlsBusy(false);
+  }
+}
+
 function showReadyDeck() {
   status.textContent = `${game.startingCards.length} cards ready to deal.`;
   setDeckControlsBusy(false);
@@ -183,15 +227,18 @@ function showReadyDeck() {
 
 function refreshDebugState() {
   const { players, nextPlayer, deck, direction } = game.echo;
-  turnDirection.value = direction ? 'cw' : 'ccw';
+  if (!showingDemo) turnDirection.value = direction ? 'cw' : 'ccw';
   const active = game.activePlayer;
+  for (const [seat, select] of Array.from(difficultyControls.querySelectorAll('select')).entries()) {
+    select.disabled = !showingDemo && Boolean(game.echoBombEffect) && players[seat] === active;
+  }
   const topDiscard = deck.discardPile.cards.at(-1);
   const values = {
     'current-player': active?.name,
     'next-player': players[nextPlayer]?.name,
     'draw-pile-count': deck.drawPile.cards.length,
     'discard-pile-count': deck.discardPile.cards.length,
-    'top-discard': topDiscard && describeCard(topDiscard),
+    'top-discard': game.echoBombWon ? 'Echo Bomb' : topDiscard && describeCard(topDiscard),
     'wild-color': game.wildColor,
     'draw-penalty': game.pendingDraw || null,
     'cards-in-hand': players
@@ -265,6 +312,7 @@ function describeAction(action) {
 }
 
 function setDeckControlsBusy(busy) {
+  loadEchoBombDemo.disabled = busy;
   for (const button of dealButtons) button.disabled = busy;
   shuffleButton.disabled = busy || Boolean(game.dealFinished);
 }
@@ -348,6 +396,8 @@ try {
   prepareTable();
   showReadyDeck();
   resetButton.disabled = false;
+  if (new URLSearchParams(window.location.search).get('demo') === 'echo-bomb')
+    await dealEchoBombDemo();
 } catch (error) {
   console.error(error);
   status.textContent = 'The card art could not load.';

@@ -124,3 +124,26 @@ test('a tiny fixture report records seat rotation and replays an identical round
   expect(replayed).toEqual(report.rounds[1]);
   expect(events.at(-1).message).toBe('Player 1 wins.');
 });
+
+test('Balance Lab reports Echo Bomb wins separately from regular Bomb counters', async () => {
+  const config = defaultConfig();
+  const counts = Object.fromEntries(
+    Object.keys(config.counts).map(key => [key, 0])
+  );
+  const report = await simulateBalance({
+    ...config,
+    counts: { ...counts, 0: 2, bomb: 1 },
+    opening: ['bomb:red', 'bomb:blue', 'bomb:green', 'bomb:yellow'],
+    deals: 1,
+    players: 2,
+    handSize: 4,
+    maxTurns: 1,
+  });
+  expect(report.summary).toMatchObject({ won: 1, echoBomb: 1, bomb: 0 });
+  expect(report.rounds[0]).toMatchObject({ winner: 1, echoBomb: true });
+  expect(report.totals.cards.bomb).toMatchObject({
+    echoBomb: 4,
+    leads: 0,
+    fuel: 0,
+  });
+});

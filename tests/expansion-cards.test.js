@@ -22,6 +22,8 @@ afterEach(() => {
 const number = (color, value) =>
   new Card({ type: 'number', color, value, symbol: String(value) });
 const action = (type, color = 'all') => new Card({ type, color, symbol: type });
+const fourBombs = () =>
+  ['red', 'yellow', 'blue', 'green'].map(color => action('bomb', color));
 
 function setupRound(
   hands,
@@ -64,6 +66,192 @@ function boardClicks(game) {
       offsetY: card.pos.y - game.cardLiftFor(card, 0),
     });
 }
+
+test('Echo Bomb discards the four Bombs and the rest, wins, and can be undone', async () => {
+  vi.useFakeTimers();
+  const bombs = fourBombs();
+  const rest = [action('wild4'), action('refresh'), action('battle')];
+  const opening = number('green', 9);
+  const shield = action('shield');
+  const counter = action('bomb', 'red');
+  const stock = [number('blue', 1)];
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound(
+    [
+      [...bombs, ...rest],
+      [shield, counter],
+    ],
+    stock,
+    opening,
+    true
+  );
+  expect(game.canPlayEchoBomb(opponent)).toBe(false);
+  game.pendingDraw = 2;
+  expect(await game.playEchoBomb(user)).toBe(false);
+  game.pendingDraw = 0;
+  game.isRunning = true;
+  const click = boardClicks(game);
+  expect(await game.playEchoBomb(user)).toBe(false);
+  const play = vi.spyOn(game, 'playEchoBomb');
+  bombs.slice(0, 3).forEach(click);
+  click(deck.discardPile);
+  expect(play).not.toHaveBeenCalled();
+  click(bombs[3]);
+  click(deck.discardPile);
+  expect(game.echoBombEffect.phase).toBe('fusion');
+  const finish = play.mock.results[0].value;
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
+  expect(game.echoBombEffect.phase).toBe('hover');
+  expect(user.hand.cards).toEqual(rest);
+  expect(game.canDraw(user)).toBe(false);
+  expect(game.canUndo).toBe(false);
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
+  expect(game.echoBombEffect.phase).toBe('hover');
+  expect(game.echo.winner).toBeNull();
+  // Make each flight take time so the ordering is observable.
+  for (const card of rest) {
+    vi.spyOn(card, 'moveTo').mockImplementation(
+      (_pos, ms) => new Promise(resolve => setTimeout(resolve, ms))
+    );
+  }
+  click({ pos: game.echoBombEffect.hoverPosition(performance.now()) });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(user.hand.cards).toHaveLength(2);
+  expect(deck.discardPile.cards.at(-1)).toBe(rest[0]);
+  await vi.advanceTimersByTimeAsync(235);
+  expect(user.hand.cards).toHaveLength(1);
+  expect(deck.discardPile.cards.at(-1)).toBe(rest[1]);
+  await vi.advanceTimersByTimeAsync(470);
+  expect(game.echoBombEffect.phase).toBe('slam');
+  await vi.advanceTimersByTimeAsync(420);
+  expect(game.echoBombEffect.phase).toBe('shockwave');
+  expect(game.echo.winner).toBeNull();
+  await vi.runAllTimersAsync();
+  expect(await finish).toBe(true);
+  expect(game.echo.winner).toBe(user);
+  expect(game.turnEffect).toContain('Echo Bomb');
+  expect(user.hand.cards).toEqual([]);
+  expect(opponent.hand.cards).toEqual([shield, counter]);
+  expect(deck.drawPile.cards).toEqual(stock);
+  expect(deck.discardPile.cards).toEqual([opening, ...bombs, ...rest]);
+  expect(game.debugHistory.actions).toHaveLength(1);
+  expect(game.undoLastAction()).toBe(true);
+  expect(game.echoBombWon).toBe(false);
+  expect(game.echo.winner).toBeNull();
+  expect(game.canPlayEchoBomb(user)).toBe(true);
+  expect(game.redoLastAction()).toBe(true);
+  expect(game.echoBombWon).toBe(true);
+  expect(game.echo.winner).toBe(user);
+});
+
+test('Echo Bomb accepts the chosen copies in any order and can be cancelled before or during the reveal', async () => {
+  vi.useFakeTimers();
+  const [red, yellow, blue, green] = fourBombs();
+  const otherRed = action('bomb', 'red');
+  const fuel = number('red', 7);
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([
+    [red, yellow, blue, green, otherRed, fuel],
+    [action('shield')],
+  ]);
+  game.isRunning = true;
+  const click = boardClicks(game);
+  click(blue);
+  click(green);
+  click(blue);
+  expect(game.comboSelection.bombs).toEqual([green]);
+  await game.handleKeyDown({ key: 'Escape' });
+  expect(game.comboSelection).toBeNull();
+  click(red);
+  click(fuel);
+  expect(game.comboSelection.companions).toEqual([fuel]);
+  await game.handleKeyDown({ key: 'Escape' });
+  [otherRed, green, red, fuel, yellow, blue].forEach(click);
+  expect(game.comboSelection.bombs).toEqual([otherRed, green, yellow, blue]);
+  const play = vi.spyOn(game, 'playEchoBomb');
+  click(deck.discardPile);
+  await vi.runAllTimersAsync();
+  expect(user.hand.cards).toEqual([red, fuel]);
+  game.resetDeck();
+  expect(await play.mock.results[0].value).toBe(false);
+  expect(game.echoBombEffect).toBeNull();
+  expect(game.echo.gameOver).toBe(false);
+  expect(deck.discardPile.cards).toEqual([]);
+});
+
+test('a full set can still play a single counter against an armed Bomb', async () => {
+  const bombs = fourBombs();
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound(
+    [bombs, [number('blue', 2)]],
+    [number('red', 3), number('red', 4)],
+    action('bomb', 'red')
+  );
+  game.armedBomb = { player: opponent, penalty: 2 };
+  const click = boardClicks(game);
+  const play = vi.spyOn(user, 'playCard');
+  click(bombs[2]);
+  click(deck.discardPile);
+  expect(await play.mock.results[0].value).toBe(true);
+  expect(opponent.hand.cards).toHaveLength(3);
+  expect(game.echo.winner).toBeNull();
+});
+
+test('Echo Bomb needs all four colors and can be completed by a voluntary draw', async () => {
+  const [red, yellow, blue, green] = fourBombs();
+  const extraRed = action('bomb', 'red');
+  const {
+    game,
+    players: [user],
+  } = setupRound(
+    [[red, yellow, blue, extraRed], [number('yellow', 4)]],
+    [green]
+  );
+  expect(game.canPlayEchoBomb(user)).toBe(false);
+  expect(await game.drawCards(user)).toBe(true);
+  expect(game.canPlayCard(user, green)).toBe(false);
+  expect(game.activePlayer).toBe(user);
+  expect(game.canPlayEchoBomb(user)).toBe(true);
+  expect(await game.playEchoBomb(user)).toBe(true);
+  expect(game.echo.winner).toBe(user);
+});
+
+test('a computer can win with Echo Bomb when just the four Bombs are left', async () => {
+  const bombs = fourBombs();
+  const {
+    game,
+    players: [, opponent],
+  } = setupRound([[number('red', 1)], bombs]);
+  game.advanceTurn(game.roundController.signal, 1);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.winner).toBe(opponent);
+  expect(game.echo.deck.discardPile.cards.slice(-4)).toEqual(bombs);
+});
+
+test('an Echo Bomb cannot be used as a response to a final Bomb', async () => {
+  const bombs = fourBombs();
+  const bomb = action('bomb', 'red');
+  const {
+    game,
+    players: [user, opponent],
+  } = setupRound([bombs, [bomb, number('red', 3)]]);
+  game.advanceTurn(game.roundController.signal, 1);
+  expect(await opponent.playCard(bomb)).toBe(true);
+  expect(game.isBombFinishPending).toBe(true);
+  expect(game.canPlayEchoBomb(user)).toBe(false);
+  expect(game.canPlayCard(user, bombs[0])).toBe(true);
+});
 
 test('the debugger rewinds and restores the full action log and clears redo after a new play', async () => {
   const numbers = Array.from({ length: 8 }, (_, rank) =>
@@ -400,6 +588,16 @@ test.each(['finish', 'reset'])(
     game.update();
     expect(game.actors.at(-1)).toBe(actionCard);
     expect(deck.discardPile.cards).toEqual([opening, copy, actionCard]);
+    game.actors = [
+      actionCard,
+      ...game.actors.filter(card => card !== actionCard),
+    ];
+    expect(
+      game
+        .actorsInDrawOrder()
+        .filter(card => deck.discardPile.cards.includes(card))
+        .at(-1)
+    ).toBe(actionCard);
     expect(game.activePlayer).toBe(opponent);
     expect(game.drawCountFor(opponent)).toBe(2);
     expect(game.undoLastAction()).toBe(true);
