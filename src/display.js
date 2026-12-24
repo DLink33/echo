@@ -1,14 +1,30 @@
 import { degToRads, interpolationFuncs } from './utils.js';
 
 const TURN_GLOW_COLOR = '#66d4c4';
-const TURN_GLOW_PULSE_MS = 2400;
+const GLOW_PULSE_MS = 2400;
 const TURN_GLOW_DEPTH_RATIO = 0.09;
 const TURN_GLOW_MIN_OPACITY = 0.92;
 const TURN_GLOW_TRAVEL_SPEED = 1.55;
 const FULL_TURN = Math.PI * 2;
 
+export const WILD_COLOR_SWATCHES = {
+  red: '#ff787c',
+  blue: '#8b9aff',
+  yellow: '#ffe16a',
+  green: '#67d8b7',
+};
+
 var CARD_COLORS = ['red', 'blue', 'green', 'yellow'];
-var SPECIAL_CARD_NAMES = ['back1', 'back2', 'wild', 'wild4'];
+var SPECIAL_CARD_NAMES = [
+  'back1',
+  'back2',
+  'wild',
+  'wild4',
+  'sequence',
+  'battle',
+  'refresh',
+  'draw7',
+];
 var CARD_SYMBOLS = [
   '0',
   '1',
@@ -23,15 +39,21 @@ var CARD_SYMBOLS = [
   '+2',
   'X',
   '<->',
+  'Bomb',
+  'Sequence',
 ];
 
 var SPRITE_MAP;
+let mimicTiles;
 let BG_IMG;
 
 export async function loadGameArt() {
   const cards = new URL('./assets/echo-cards.png', import.meta.url);
   const board = new URL('./assets/echo-bg.png', import.meta.url);
-  await Promise.all([loadSpriteBoard(cards.href, 5, 13), loadBoardBg(board.href)]);
+  await Promise.all([
+    loadSpriteBoard(cards.href, CARD_COLORS.length + 1, CARD_SYMBOLS.length),
+    loadBoardBg(board.href),
+  ]);
 }
 
 export const loadBoardBg = async (bgImgPath) => {
@@ -55,7 +77,7 @@ export function loadSpriteBoard(spriteBoardImgPath, numRows, numCols) {
           let spriteHeight = spriteBoard.height / numRows;
 
           // Adds the first row of special sprites to the map
-          for (let k = 0; k < 4; k++) {
+          for (let k = 0; k < SPECIAL_CARD_NAMES.length; k++) {
             let name = `${SPECIAL_CARD_NAMES[k]}`;
             let x = k * spriteWidth;
             let y = 0;
@@ -85,6 +107,7 @@ export function loadSpriteBoard(spriteBoardImgPath, numRows, numCols) {
           }
 
           SPRITE_MAP = spriteMap;
+          mimicTiles = makeMimicTiles(spriteWidth, spriteHeight);
           console.log(SPRITE_MAP); // for debugging
           resolve();
         })
@@ -137,8 +160,32 @@ function drawEdgeGlow(ctx, edge, depth, start, end, adjoiningLength = 0) {
   ctx.restore();
 }
 
+function glowPulse(elapsed) {
+  return (1 + Math.cos((elapsed / GLOW_PULSE_MS) * FULL_TURN)) / 2;
+}
+
+export function drawWildColorGlow(ctx, pos, color, now = performance.now()) {
+  const swatch = WILD_COLOR_SWATCHES[color];
+  if (!swatch) return;
+
+  const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
+  const pulse = glowPulse(now);
+  const spread = 20 + pulse * 8;
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.scale(spriteWidth / 2 + spread, spriteHeight / 2 + spread);
+  ctx.globalAlpha *= 0.68 + pulse * 0.32;
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, `${swatch}c0`);
+  glow.addColorStop(0.65, `${swatch}a0`);
+  glow.addColorStop(1, `${swatch}00`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
 export class TurnGlow {
-  moveTo(player, now = performance.now()) {
+  moveTo(player, now = performance.now(), clockwise = false) {
     if (!player) {
       this.transition = null;
       return;
@@ -150,10 +197,10 @@ export class TurnGlow {
     const previous = this.transition
       ? this.frameAt(now)
       : { angle: heading, opacity: 1 };
-    // Seat order moves counterclockwise, including when an empty seat is skipped.
+    const turns = (heading - previous.angle) / FULL_TURN;
     const target =
-      heading - FULL_TURN * Math.ceil((heading - previous.angle) / FULL_TURN);
-    const distance = previous.angle - target;
+      heading - FULL_TURN * (clockwise ? Math.floor(turns) : Math.ceil(turns));
+    const distance = Math.abs(previous.angle - target);
     this.transition = {
       heading,
       from: previous.angle,
@@ -178,11 +225,11 @@ export class TurnGlow {
       };
     }
 
-    const pulse = ((elapsed - duration) / TURN_GLOW_PULSE_MS) * FULL_TURN;
-    const pulseAmount = (1 - Math.cos(pulse)) / 2;
     return {
       angle: to,
-      opacity: 1 - (1 - TURN_GLOW_MIN_OPACITY) * pulseAmount,
+      opacity:
+        TURN_GLOW_MIN_OPACITY +
+        (1 - TURN_GLOW_MIN_OPACITY) * glowPulse(elapsed - duration),
     };
   }
 
@@ -225,11 +272,11 @@ export class TurnGlow {
   }
 }
 
-export function cardContainsPoint(card, x, y, lift = 0) {
+export function cardContainsPoint(card, x, y, lift = 0, tilt = 0) {
   const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
   const dx = x - card.pos.x;
   const dy = y - (card.pos.y - lift);
-  const angle = degToRads(card.pos.theta);
+  const angle = degToRads(card.pos.theta + tilt);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const localX = dx * cos + dy * sin;
@@ -239,11 +286,61 @@ export function cardContainsPoint(card, x, y, lift = 0) {
   );
 }
 
-export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
+export function drawBattleTotals(ctx, { totals, loser }) {
+  const offset = 88;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { player, total } of totals) {
+    const angle = degToRads(player.pos.theta);
+    const x = player.pos.x + Math.sin(angle) * offset;
+    const y = player.pos.y - Math.cos(angle) * offset;
+    const winner = loser && loser !== player;
+    const accent = winner ? '#8ad8bd' : loser ? '#ff9a9e' : '#d9e1f0';
+    const label = winner ? 'Won' : loser ? 'Lost' : 'Tie';
+
+    ctx.beginPath();
+    ctx.roundRect(x - 34, y - 27, 68, 54, 8);
+    ctx.fillStyle = '#131a24';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.fillText(String(total), x, y - 8);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(label, x, y + 13);
+  }
+  ctx.restore();
+}
+
+function makeMimicTiles(width, height) {
+  const columns = Math.max(1, Math.round(width / 5));
+  const rows = Math.max(1, Math.round(height / 5));
+  return Array.from({ length: columns * rows }, (_, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = Math.round(column * width / columns);
+    const y = Math.round(row * height / rows);
+    return {
+      x: x - width / 2,
+      y: y - height / 2,
+      width: Math.round((column + 1) * width / columns) - x,
+      height: Math.round((row + 1) * height / rows) - y,
+      // Scramble the reveal order without using the deck’s random stream.
+      order: Math.imul(index + 1, 0x9e3779b1) >>> 0,
+    };
+  }).sort((a, b) => a.order - b.order);
+}
+
+export function drawCard(Card, faceUp = Card.faceUp, lift = 0, tilt = 0, mimic = null) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
-    if (SPECIAL_CARD_NAMES.includes(Card.type)) {
+    if (Card.color === 'all') {
       key = `${Card.type}`;
     } else {
       key = `${Card.color}${Card.symbol}`;
@@ -252,10 +349,66 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
     //key = 'back1';
     key = 'back2'; // if a alternate back design is desired
   }
-  let sprite = SPRITE_MAP[key];
   ctx.save();
   ctx.translate(Card.pos.x, Card.pos.y - lift);
-  ctx.rotate(degToRads(Card.pos.theta));
+  ctx.rotate(degToRads(Card.pos.theta + tilt));
+  if (faceUp && mimic) {
+    drawMimicFace(ctx, Card, key, mimic);
+  } else {
+    drawCardFace(ctx, Card, key);
+  }
+  ctx.restore();
+}
+
+function drawMimicFace(ctx, card, originalKey, { rank, progress }) {
+  const targetKey = `${card.color}${rank}`;
+  const count = Math.floor(mimicTiles.length * progress);
+  if (count <= 0 || count >= mimicTiles.length) {
+    drawCardFace(ctx, card, count <= 0 ? originalKey : targetKey);
+    return;
+  }
+
+  const { spriteWidth: width, spriteHeight: height } = SPRITE_MAP.back2;
+  const tiles = mimicTiles.slice(0, count);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-width / 2, -height / 2, width, height);
+  for (const tile of tiles) ctx.rect(tile.x, tile.y, tile.width, tile.height);
+  ctx.clip('evenodd');
+  drawCardFace(ctx, card, originalKey);
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  for (const tile of tiles) ctx.rect(tile.x, tile.y, tile.width, tile.height);
+  ctx.clip();
+  drawCardFace(ctx, card, targetKey);
+  ctx.restore();
+}
+
+function drawCardFace(ctx, Card, key) {
+  const sprite = SPRITE_MAP[key];
+  if (!sprite) {
+    const { spriteWidth: width, spriteHeight: height } = SPRITE_MAP.back2;
+    const swatch = WILD_COLOR_SWATCHES[Card.color];
+    ctx.beginPath();
+    ctx.roundRect(-width / 2 + 1, -height / 2 + 1, width - 2, height - 2, 6);
+    ctx.fillStyle = swatch ?? '#202c3b';
+    ctx.fill();
+    ctx.strokeStyle = '#eef2f7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = swatch ? '#111827' : '#eef2f7';
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lines =
+      Card.type === 'bomb' ? ['Bomb', Card.color] : Card.symbol.split(' ');
+    for (const [index, line] of lines.entries()) {
+      ctx.fillText(line, 0, (index - (lines.length - 1) / 2) * 15, width - 8);
+    }
+    return;
+  }
   ctx.drawImage(
     sprite.spriteBoard,
     sprite.x,
@@ -267,7 +420,6 @@ export function drawCard(Card, faceUp = Card.faceUp, lift = 0) {
     sprite.spriteWidth,
     sprite.spriteHeight
   );
-  ctx.restore();
 }
 
 export function clearCanvas(width = 500, height = 500) {

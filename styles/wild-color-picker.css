@@ -1,0 +1,116 @@
+.wild-color-picker {
+  box-sizing: border-box;
+  width: min(22rem, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: 1px solid #56657a;
+  border-radius: 1rem;
+  background: #1a222e;
+  color: #eef2f7;
+  text-align: center;
+  font:
+    1rem system-ui,
+    sans-serif;
+  box-shadow: 0 14px 48px #070b11aa;
+}
+
+.wild-color-picker::backdrop {
+  background: #070b11b3;
+}
+
+.wild-color-picker h2 {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+}
+
+.wild-color-wheel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: repeat(2, 1fr) / repeat(2, 1fr);
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  gap: 4px;
+  margin: 0 auto;
+  padding: 4px;
+  border: 2px solid #738296;
+  border-radius: 50%;
+  background: #10151e;
+}
+
+.wild-color-wheel button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--wild-swatch);
+  color: #10151e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wild-color-wheel button[value='red'] {
+  border-top-left-radius: 100%;
+}
+
+.wild-color-wheel button[value='blue'] {
+  border-top-right-radius: 100%;
+}
+
+.wild-color-wheel button[value='yellow'] {
+  border-bottom-left-radius: 100%;
+}
+
+.wild-color-wheel button[value='green'] {
+  border-bottom-right-radius: 100%;
+}
+
+.wild-color-wheel button:hover {
+  filter: brightness(1.12);
+}
+
+.wild-color-wheel button:focus-visible {
+  outline: 3px solid #10151e;
+  outline-offset: -6px;
+}
+
+.wild-color-cancel {
+  margin-top: 1rem;
+  padding: 0.45rem 1rem;
+  border: 1px solid #56657a;
+  border-radius: 6px;
+  background: #131a24;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wild-color-cancel:hover {
+  background: #273547;
+}
+
+.companion-picker {
+  width: min(30rem, calc(100% - 2rem));
+}
+
+.companion-picker form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.companion-picker button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #56657a;
+  border-radius: 6px;
+  background: #131a24;
+  color: inherit;
+  font: inherit;
+}
+
+.companion-picker button:not(:disabled):hover {
+  background: #273547;
+}
+
+.companion-picker button:disabled {
+  opacity: 0.45;
+}

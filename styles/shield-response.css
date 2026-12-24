@@ -1,0 +1,49 @@
+.shield-response {
+  position: fixed;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(44px, 1fr));
+  gap: 4px;
+  padding: 4px;
+  transform: translate(-50%, -100%);
+  border: 1px solid #56657a;
+  border-radius: 8px;
+  background: #131a24;
+  box-shadow: 0 4px 14px #070b1199;
+}
+
+.shield-response button {
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  color: #10151e;
+  font:
+    bold 24px/1 system-ui,
+    sans-serif;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.shield-response button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.shield-response .shield-accept {
+  background: #8ad8bd;
+}
+
+.shield-response .shield-decline {
+  background: #ff787c;
+}
+
+.shield-response .shield-alternate {
+  grid-column: 1 / -1;
+  min-height: 32px;
+  background: #2d3a4d;
+  color: #eef2f7;
+  font:
+    600 12px system-ui,
+    sans-serif;
+}

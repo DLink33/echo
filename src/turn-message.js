@@ -1,0 +1,113 @@
+export function turnMessage(game) {
+  const message = currentTurnMessage(game);
+  const activeEffects = [];
+  if (game.activePlayer) {
+    const top = game.echo.deck.discardPile.cards.at(-1);
+    if (top?.type === 'mimic')
+      activeEffects.push(`Mimic is ${top.color} ${game.matchSymbol}.`);
+    if (game.hotPotato)
+      activeEffects.push(`Hot Potato countdown is ${game.hotPotato}.`);
+    if (game.powerSurge) {
+      const { multiplier, owner, turnsRemaining } = game.powerSurge;
+      const duration =
+        turnsRemaining === null
+          ? `The final two turns start with ${owner.name}’s next turn.`
+          : `${turnsRemaining} ${turnsRemaining === 1 ? 'turn' : 'turns'} left, including this one.`;
+      activeEffects.push(`Power Surge ×${multiplier} is active. ${duration}`);
+    }
+  }
+  return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');
+}
+
+function currentTurnMessage(game) {
+  const { winner, deck } = game.echo;
+  if (winner) return winner.isUser ? 'You win!' : `${winner.name} wins!`;
+
+  if (game.shieldResponse)
+    return `Block ${game.shieldResponse.controls.attack}? Choose ✓ to use your Shield or × to accept the skip.`;
+
+  const player = game.activePlayer;
+  if (!player) return 'Deal cards to begin.';
+
+  if (game.echoBombEffect) {
+    const { phase } = game.echoBombEffect;
+    if (phase === 'fusion') return 'The four Bombs are fusing.';
+    if (phase === 'hover' && player.isUser)
+      return 'Click the hovering Echo Bomb to release it.';
+    return `${player.name} is releasing the Echo Bomb.`;
+  }
+
+  if (player.isUser && game.comboSelection?.bombs) {
+    const { bombs } = game.comboSelection;
+    if (bombs.length === 4)
+      return 'All four colors are ready. Click the discard pile to fuse them, or click a selected Bomb to take it back.';
+    const lead = bombs[0];
+    let ordinary = '';
+    if (bombs.length === 1 && game.canPlayCard(player, lead)) {
+      ordinary = game.canCounterBomb(player)
+        ? ' Or click the discard pile now to counter with this Bomb alone.'
+        : ` Or select ${lead.color} or wild fuel to play this Bomb normally.`;
+    }
+    return `Selected ${bombs.map(card => card.color).join(', ')}. Choose a Bomb of each missing color.${ordinary} Press Esc to cancel.`;
+  }
+
+  if (player.isUser && game.comboSelection) {
+    const { card, companions } = game.comboSelection;
+    const selected = companions.map(next => next.toString()).join(' → ');
+    const instruction = game.comboReady
+      ? card.type === 'sequence' && !companions.length
+        ? card.color === 'all'
+          ? 'Click the discard pile to play alone, or select a run of at least two consecutive cards.'
+          : `Click the discard pile to play alone, or start a run with a ${card.color} number or Mimic.`
+        : 'Click the discard pile to play.'
+      : card.type === 'bomb'
+        ? `Select one to three ${card.color} or Wild cards.`
+        : 'Select a run of at least two consecutive cards in order.';
+    return [
+      selected,
+      instruction,
+      'Click the lead card again or press Esc to cancel.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  if (game.isBombFinishPending) {
+    return player.isUser
+      ? 'Counter with any Bomb, or click the draw pile to let their Bomb win.'
+      : `${player.name} can counter the final Bomb.`;
+  }
+
+  if (player.isUser && game.canPlayEchoBomb(player))
+    return 'You hold all four Bomb colors. Select one of each, then click the discard pile to fuse an Echo Bomb.';
+
+  if (player.isUser && game.drawnCard) {
+    return 'Play the card you drew or another matching card, or click the draw pile to pass.';
+  }
+
+  if (
+    player.isUser &&
+    game.canCounterBomb(player) &&
+    player.hand.cards.some(card => card.type === 'bomb')
+  ) {
+    return 'Play any Bomb to detonate, or take your turn as usual.';
+  }
+
+  const count = game.drawCountFor(player);
+  if (player.isUser) {
+    if (!count) {
+      return game.canDraw(player)
+        ? 'Your turn. Play a matching card or click the draw pile to draw one.'
+        : 'Your turn. Match the color, number, or symbol.';
+    }
+    if (!deck.drawableCount)
+      return 'No cards available. Click the draw pile to pass.';
+    return game.pendingDraw
+      ? `Click the draw pile to draw ${count} cards and end your turn.`
+      : 'No matching card. Click the draw pile to draw a card.';
+  }
+
+  return count
+    ? `${player.name} must ${deck.drawableCount ? `draw ${count}` : 'pass'}.`
+    : `${player.name} is taking a turn.`;
+}

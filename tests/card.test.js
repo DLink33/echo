@@ -1,5 +1,125 @@
-import { expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
+import { Deck } from '../src/components/deck.js';
+import { Game } from '../src/components/game.js';
+import { loadGameArt } from '../src/display.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test('holding H shows help for the top visible card and releases it on keyup', async () => {
+  const canvas = Object.assign(new EventTarget(), {
+    width: 500,
+    height: 500,
+    clientWidth: 250,
+    clientHeight: 250,
+    clientLeft: 4,
+    clientTop: 4,
+    getBoundingClientRect: () => ({ left: 20, top: 30 }),
+    getContext: () => ({
+      clearRect() {},
+      save() {},
+      drawImage() {},
+      restore() {},
+    }),
+  });
+  const createElement = () => ({
+    children: [],
+    style: {},
+    offsetWidth: 170,
+    offsetHeight: 100,
+    setAttribute() {},
+    append(...children) {
+      this.children.push(...children);
+    },
+    remove: vi.fn(),
+  });
+  const body = createElement();
+  const document = Object.assign(new EventTarget(), {
+    body,
+    createElement,
+    getElementById: () => canvas,
+    querySelector: () => null,
+  });
+  const window = Object.assign(new EventTarget(), {
+    innerWidth: 300,
+    innerHeight: 300,
+  });
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('window', window);
+  vi.stubGlobal(
+    'Image',
+    class {
+      width = 1065;
+      height = 500;
+      async decode() {}
+    }
+  );
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(Card.prototype, 'draw').mockImplementation(() => {});
+  await loadGameArt();
+
+  const game = new Game(false, { showFaces: false });
+  vi.spyOn(game, 'loop').mockImplementation(() => {});
+  game.run();
+  const [tooltip] = body.children;
+  const [name, description] = tooltip.children;
+  const discard = game.startingCards.find(card => card.type === 'hotPotato');
+  const opponentCard = game.startingCards.find(
+    card => card.type === 'shield' && card.color === 'blue'
+  );
+  const { deck, players } = game.echo;
+  deck.discardPile.cards.push(discard);
+  players[1].hand.cards.push(opponentCard);
+  game.actors = [discard, opponentCard];
+  const position = { x: 420, y: 440, theta: 0 };
+  discard.setPosition(position);
+  opponentCard.setPosition(position);
+
+  const dispatch = (target, type, properties) =>
+    target.dispatchEvent(Object.assign(new Event(type), properties));
+  dispatch(canvas, 'mousemove', { clientX: 234, clientY: 254 });
+  dispatch(document, 'keydown', { key: 'h' });
+  game.draw();
+  expect(tooltip.hidden).toBe(true);
+
+  game.showFaces = true;
+  game.draw();
+  expect(tooltip.hidden).toBe(false);
+  expect(name.textContent).toBe('Blue Shield');
+  expect(description.textContent).toContain('Hot Potato');
+  expect(Number.parseInt(tooltip.style.top, 10)).toBeLessThan(254);
+  expect(
+    Number.parseInt(tooltip.style.left, 10) + tooltip.offsetWidth
+  ).toBeLessThan(300);
+  tooltip.scrollHeight = 240;
+  tooltip.clientHeight = 100;
+  const scroll = Object.assign(new Event('wheel', { cancelable: true }), {
+    deltaY: 40,
+    deltaMode: 0,
+  });
+  expect(canvas.dispatchEvent(scroll)).toBe(false);
+  expect(tooltip.scrollTop).toBe(40);
+
+  game.showFaces = false;
+  opponentCard.setPosition({ ...position, x: 300 });
+  game.draw();
+  expect(name.textContent).toBe('Hot Potato');
+  expect(description.textContent).toContain('countdown to five');
+  expect(tooltip.scrollTop).toBe(0);
+  for (const card of game.startingCards) {
+    game.cardHelp.show(card);
+    expect(name.textContent).toBeTruthy();
+    expect(description.textContent).not.toMatch(/undefined/);
+  }
+  dispatch(document, 'keyup', { key: 'h' });
+  expect(tooltip.hidden).toBe(true);
+  game.stop();
+  expect(tooltip.remove).toHaveBeenCalledOnce();
+});
 
 test('creates a card with the supplied properties', () => {
   const properties = { type: 'number', color: 'blue', symbol: '3', value: 3 };
@@ -15,4 +135,91 @@ test('a card starts face down and flips in both directions', () => {
   expect(card.faceUp).toBe(true);
   card.flip();
   expect(card.faceUp).toBe(false);
+});
+
+test('draws cards from the shipped sheet and tiles Mimic into a numbered face', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubGlobal(
+    'Image',
+    class {
+      async decode() {
+        const png = readFileSync(new URL(this.src));
+        this.width = png.readUInt32BE(16);
+        this.height = png.readUInt32BE(20);
+      }
+    }
+  );
+  const ctx = {
+    save: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    drawImage: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    roundRect: vi.fn(),
+    rect: vi.fn(),
+    clip: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn(),
+  };
+  vi.stubGlobal('document', {
+    getElementById: () => ({ getContext: () => ctx }),
+  });
+  await loadGameArt();
+  const cards = new Deck().drawPile.cards;
+
+  function expectCell(type, color, column, row) {
+    const card = cards.find(next => next.type === type && next.color === color);
+    card.draw(true);
+    expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
+      column * 71,
+      row * 100,
+      71,
+      100,
+    ]);
+  }
+
+  for (const [index, color] of ['red', 'blue', 'green', 'yellow'].entries()) {
+    expectCell('draw2', color, 10, index + 1);
+    expectCell('bomb', color, 13, index + 1);
+    expectCell('sequence', color, 14, index + 1);
+  }
+  for (const [index, type] of [
+    'sequence',
+    'battle',
+    'refresh',
+    'draw7',
+  ].entries()) {
+    expectCell(type, 'all', index + 4, 0);
+  }
+
+  const mimic = cards.find(
+    card => card.type === 'mimic' && card.color === 'blue'
+  );
+  mimic.draw(true, 0, 0, { rank: 7, progress: 0.5 });
+  expect(ctx.rect).toHaveBeenCalledTimes(281);
+  const revealedTiles = ctx.rect.mock.calls.slice(141);
+  expect(revealedTiles).toHaveLength(140);
+  expect(
+    revealedTiles.every(
+      ([, , width, height]) => (width === 5 || width === 6) && height === 5
+    )
+  ).toBe(true);
+  expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
+    7 * 71,
+    200,
+    71,
+    100,
+  ]);
+
+  ctx.rect.mockClear();
+  mimic.draw(true, 0, 0, { rank: 7, progress: 1 });
+  expect(ctx.rect).not.toHaveBeenCalled();
+  expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
+    7 * 71,
+    200,
+    71,
+    100,
+  ]);
 });

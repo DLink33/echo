@@ -17,9 +17,11 @@ export class Player extends Actor {
       player2Left = undefined,
       player2Right = undefined,
       isUser = false,
+      headless = false,
     } = params || {};
     super({ pos, vel });
     this.isUser = isUser;
+    this.headless = headless;
     this.name = name;
     this.points = points;
     this.hand = { cards: [], pos: pos, parent: this };
@@ -30,8 +32,8 @@ export class Player extends Actor {
   get hasTurn() {
     return this.game?.activePlayer === this;
   }
-  async playCard(card) {
-    return this.game?.playCard(this, card) ?? false;
+  async playCard(card, color, companions) {
+    return this.game?.playCard(this, card, color, companions) ?? false;
   }
   calculateCardPositions() {
     let handPos = this.hand.parent.getPosition();
@@ -79,6 +81,7 @@ export class Player extends Actor {
     return cardPositions;
   }
   async adjustCardPositions(sort = this.isUser) {
+    if (this.headless) return;
     if (sort) {
       if (this.sortByValue) {
         this.sortHandByValue(false);
@@ -105,10 +108,13 @@ export class Player extends Actor {
     this.adjustCardPositions(true);
   }
   sortHandByValue(adjust = true, reverse = false) {
-    this.hand.cards.sort(
-      (a, b) =>
-        (reverse ? b.value - a.value : a.value - b.value) || compareColors(a, b)
-    );
+    const direction = reverse ? -1 : 1;
+    this.hand.cards.sort((a, b) => {
+      const wildOrder = Number(a.color === 'all') - Number(b.color === 'all');
+      return (
+        direction * (wildOrder || a.value - b.value) || compareColors(a, b)
+      );
+    });
     if (adjust) {
       this.adjustCardPositions(false);
     }

@@ -65,7 +65,8 @@ test('wash-shuffles within 80 pixels of the pile and keeps the same draw order t
   const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
   await vi.runAllTimersAsync();
   await deal;
-  expect(new Set(player.hand.cards)).toEqual(new Set(shuffled.slice(-3)));
+  expect(new Set(player.hand.cards)).toEqual(new Set(shuffled.slice(-7)));
+  expect(deck.discardPile.cards).toEqual([shuffled.at(-8)]);
   expect(await game.shuffleDeck()).toBe(false);
 });
 
@@ -87,6 +88,81 @@ test('reset cancels a shuffle and restores the original order for the next deal'
   await deal;
 
   expect(await shuffle).toBe(false);
+  expect(new Set(player.hand.cards)).toEqual(new Set(original.slice(-7)));
+  expect(deck.discardPile.cards).toEqual([original.at(-8)]);
+  expect(deck.drawPile.cards).toEqual(original.slice(0, -8));
+});
+
+async function dealWithRecyclableDiscards() {
+  const game = new Game(true, { numPlayers: 1, handSize: 3, deckSize: 4 });
+  const [player] = game.echo.players;
+  const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+  await vi.runAllTimersAsync();
+  await deal;
+  for (const symbol of ['3', '2']) {
+    const play = player.playCard(
+      player.hand.cards.find(card => card.symbol === symbol)
+    );
+    await vi.runAllTimersAsync();
+    expect(await play).toBe(true);
+  }
+  return game;
+}
+
+test('recycled discards wash into a new draw pile before the draw continues', async () => {
+  const game = await dealWithRecyclableDiscards();
+  const {
+    deck,
+    players: [player],
+  } = game.echo;
+  const [older, newer, top] = deck.discardPile.cards;
+  const originalTopPosition = top.getPosition();
+  const newerPosition = newer.getPosition();
+  expect(deck.drawPile.cards).toHaveLength(0);
+
+  const draw = game.drawCards(player);
+  expect(deck.discardPile.cards).toEqual([top]);
+  expect(game.actors.at(-1)).toBe(top);
+  expect(deck.drawPile.cards).toEqual([newer, older]);
+  expect(deck.drawPile.cards.every(card => !card.faceUp)).toBe(true);
+  expect(newer.transform.startPos).toEqual(newerPosition);
+  const spread = newer.transform.dest;
+  expect(spread).not.toEqual(originalTopPosition);
+
+  await vi.advanceTimersByTimeAsync(490);
+  expect(newer.transform.dest).not.toEqual(spread);
+  await vi.advanceTimersByTimeAsync(620);
+  expect(newer.transform.dest).toEqual(deck.drawPileCardPosition(0));
+  await vi.advanceTimersByTimeAsync(469);
+  expect(player.hand.cards).toHaveLength(1);
+  expect(game.canDraw(player)).toBe(false);
+  expect(top.pos).toEqual(originalTopPosition);
+  expect(top.faceUp).toBe(true);
+
+  await vi.runAllTimersAsync();
+  expect(await draw).toBe(true);
+  expect(player.hand.cards).toContain(older);
+  expect(deck.drawPile.cards).toEqual([newer]);
+  expect(deck.discardPile.cards).toEqual([top]);
+});
+
+test('resetting during a refill prevents the old draw from reaching the new deal', async () => {
+  const game = await dealWithRecyclableDiscards();
+  const {
+    deck,
+    players: [player],
+  } = game.echo;
+  const original = [...game.startingCards];
+  const draw = game.drawCards(player);
+  await vi.advanceTimersByTimeAsync(600);
+
+  game.resetDeck();
+  expect(deck.drawPile.cards).toEqual(original);
+  const nextDeal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+  await vi.runAllTimersAsync();
+  expect(await draw).toBe(false);
+  await nextDeal;
   expect(new Set(player.hand.cards)).toEqual(new Set(original.slice(-3)));
-  expect(deck.drawPile.cards).toEqual(original.slice(0, -3));
+  expect(deck.discardPile.cards).toEqual([original[0]]);
+  expect(deck.drawPile.cards).toHaveLength(0);
 });

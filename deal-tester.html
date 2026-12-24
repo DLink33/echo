@@ -4,24 +4,56 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="styles/deal-tester.css" />
-    <title>Echo Deal Tester</title>
+    <link rel="stylesheet" href="styles/wild-color-picker.css" />
+    <link rel="stylesheet" href="styles/card-help.css" />
+    <link rel="stylesheet" href="styles/shield-response.css" />
+    <title>Echo Game Debugger</title>
   </head>
   <body>
     <main class="deal-tester">
-      <canvas
-        id="display"
-        width="500"
-        height="500"
-        tabindex="0"
-        aria-label="Echo card table"
-      ></canvas>
+      <div class="table-column">
+        <canvas
+          id="display"
+          width="500"
+          height="500"
+          tabindex="0"
+          aria-label="Echo card table"
+        ></canvas>
+        <button id="load-echo-bomb-demo" type="button" disabled>
+          Load Echo Bomb demo
+        </button>
+        <section class="debug-state" aria-labelledby="play-history-heading">
+          <div class="history-header">
+            <h2 id="play-history-heading">Game log</h2>
+            <div class="history-actions">
+              <button type="button" id="undo-action" disabled>
+                Undo last action
+              </button>
+              <button type="button" id="redo-action" disabled>
+                Redo last action
+              </button>
+              <button type="button" id="step-opponent" disabled>
+                Step opponent action
+              </button>
+            </div>
+          </div>
+          <p id="play-history-empty">No actions yet.</p>
+          <ol
+            id="play-history"
+            aria-label="Round actions"
+            tabindex="0"
+            hidden
+          ></ol>
+        </section>
+      </div>
       <section class="controls">
-        <h1>Deal tester</h1>
+        <h1>Game debugger</h1>
+        <p class="hand-sort-hint"><a href="balance-lab.html">Open Balance Lab</a></p>
         <form id="deal-form">
           <label class="wide">
             Deck
             <select id="deck-type">
-              <option value="standard" data-size="108">Standard deck</option>
+              <option value="standard" data-size="178">Standard deck</option>
               <option value="test" data-size="12">Numbered test deck</option>
             </select>
           </label>
@@ -31,8 +63,8 @@
               id="deck-size"
               type="number"
               min="1"
-              max="108"
-              value="108"
+              max="178"
+              value="178"
               required
             />
           </label>
@@ -51,8 +83,8 @@
               id="hand-size"
               type="number"
               min="1"
-              max="108"
-              value="8"
+              max="178"
+              value="7"
               required
             />
           </label>
@@ -63,10 +95,25 @@
               <option value="batch">One hand at a time</option>
             </select>
           </label>
+          <label class="wide">
+            Turn direction
+            <select id="turn-direction">
+              <option value="ccw">Counterclockwise</option>
+              <option value="cw">Clockwise</option>
+            </select>
+          </label>
           <label class="wide checkbox">
             <input id="show-faces" type="checkbox" checked />
             Show other card faces
           </label>
+          <label class="wide checkbox">
+            <input id="auto-opponents" type="checkbox" checked />
+            Play opponent turns automatically
+          </label>
+          <fieldset class="wide seat-difficulties">
+            <legend>Player difficulty</legend>
+            <div id="player-difficulties"></div>
+          </fieldset>
           <div class="wide actions">
             <button type="submit" value="hands" disabled>Deal hands</button>
             <button
@@ -92,7 +139,30 @@
           </div>
         </form>
         <p id="deal-status" role="status">Loading card art…</p>
-        <p class="hand-sort-hint"><kbd>S</kbd> Switch hand sort</p>
+        <section class="debug-state" aria-labelledby="table-state-heading">
+          <h2 id="table-state-heading">Table state</h2>
+          <dl>
+            <dt>Current player</dt>
+            <dd id="current-player">—</dd>
+            <dt>Next player</dt>
+            <dd id="next-player">—</dd>
+            <dt>Draw pile</dt>
+            <dd id="draw-pile-count">—</dd>
+            <dt>Discard pile</dt>
+            <dd id="discard-pile-count">—</dd>
+            <dt>Top discard</dt>
+            <dd id="top-discard">—</dd>
+            <dt>Wild color</dt>
+            <dd id="wild-color">—</dd>
+            <dt>Draw penalty</dt>
+            <dd id="draw-penalty">—</dd>
+            <dt>Cards in hand</dt>
+            <dd id="cards-in-hand">—</dd>
+          </dl>
+        </section>
+        <p class="hand-sort-hint">
+          <kbd>S</kbd> Switch hand sort · Hold <kbd>H</kbd> for card help
+        </p>
       </section>
     </main>
     <script type="module" src="src/deal-tester.js"></script>

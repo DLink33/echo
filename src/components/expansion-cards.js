@@ -1,0 +1,111 @@
+export const EXPANSION_CARD_NAMES = {
+  sequence: 'Sequence',
+  bomb: 'Bomb',
+  battle: 'Wild Battle',
+  refresh: 'Hand Refresh',
+  draw7: 'Draw to Seven',
+  echo: 'Echo',
+  mimic: 'Mimic',
+  hotPotato: 'Hot Potato',
+  powerSurge: 'Power Surge',
+  shield: 'Shield',
+};
+
+export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
+export const HOT_POTATO_PENALTY = 3;
+export const ECHO_SHIELD_NAME = 'Echo Shield';
+
+export function bombDrawPenalty(fuelCount, perFuel = 2) {
+  return perFuel * Math.max(1, fuelCount);
+}
+
+export function* sequenceAssignments(cards) {
+  for (const step of [1, -1]) {
+    for (const start of NUMBER_RANKS) {
+      const ranks = cards.map((_, index) => start + index * step);
+      if (
+        cards.every(
+          (card, index) =>
+            NUMBER_RANKS.includes(ranks[index]) &&
+            (card.type === 'mimic' || card.value === ranks[index])
+        )
+      )
+        yield ranks;
+    }
+  }
+}
+
+function canStartRun(sequence, first) {
+  return sequence.color === 'all' || first.color === sequence.color;
+}
+
+export function canAddCompanion(card, selected, next) {
+  if (next === card || selected.includes(next)) return false;
+  if (card.type === 'bomb') {
+    return (
+      selected.length < 3 && (next.color === card.color || next.color === 'all')
+    );
+  }
+
+  if (
+    (next.type !== 'number' && next.type !== 'mimic') ||
+    (!selected.length && !canStartRun(card, next))
+  ) {
+    return false;
+  }
+  return !sequenceAssignments([...selected, next]).next().done;
+}
+
+export function hasEnoughCompanions(card, selected) {
+  if (card.type === 'bomb') return selected.length >= 1;
+  return selected.length === 0 || selected.length >= 2;
+}
+
+export function bestCompanions(card, hand) {
+  if (card.type === 'bomb') {
+    return hand.filter(next => canAddCompanion(card, [], next)).slice(0, 3);
+  }
+
+  const numbers = new Map();
+  const starts = new Map();
+  const mimics = [];
+  let startingMimic;
+  for (const next of hand) {
+    const matchesStart = canStartRun(card, next);
+    if (next.type === 'mimic') {
+      mimics.push(next);
+      if (matchesStart) startingMimic ??= next;
+    } else if (next.type === 'number') {
+      numbers.set(next.value, next);
+      if (matchesStart) starts.set(next.value, next);
+    }
+  }
+
+  let best = [];
+  const startingRanks = startingMimic
+    ? [...new Set([...starts.keys(), ...NUMBER_RANKS])]
+    : [...starts.keys()];
+  for (const step of [1, -1]) {
+    for (const start of startingRanks) {
+      const first = starts.get(start) ?? startingMimic;
+      const availableMimics =
+        first.type === 'mimic' ? mimics.filter(next => next !== first) : mimics;
+      const run = [first];
+      let mimicIndex = 0;
+      for (let rank = start + step; rank >= 0 && rank <= 9; rank += step) {
+        const next = numbers.get(rank) ?? availableMimics[mimicIndex++];
+        if (!next) break;
+        run.push(next);
+      }
+      if (run.length > best.length) best = run;
+    }
+  }
+  return hasEnoughCompanions(card, best) ? best : [];
+}
+
+export function numberTotal(hand) {
+  return hand.reduce(
+    (total, card) => total + (card.type === 'number' ? card.value : 0),
+    0
+  );
+}
