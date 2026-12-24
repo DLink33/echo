@@ -80,7 +80,7 @@ test('the inline controls can switch Shields and accept the selected one', async
   );
   response.position(68);
   expect(group.style.left).toBe('250px');
-  expect(group.style.top).toBe('297px');
+  expect(group.style.top).toBe('310px');
   accept.click();
 
   expect(await response.choice).toBe(echo);
@@ -88,7 +88,7 @@ test('the inline controls can switch Shields and accept the selected one', async
   expect(dom.activeElement).toBe(dom.body);
 });
 
-test.each(['decline', 'reset'])(
+test.each(['decline', 'next play', 'reset'])(
   'the shield controls clear on %s',
   async action => {
     const controller = new AbortController();
@@ -99,6 +99,7 @@ test.each(['decline', 'reset'])(
       controller.signal
     );
     if (action === 'decline') dom.body.children[0].children[1].click();
+    else if (action === 'next play') response.dismiss();
     else controller.abort();
 
     expect(await response.choice).toBeNull();

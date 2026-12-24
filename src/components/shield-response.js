@@ -28,6 +28,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
   if (alternate) {
     alternate.type = 'button';
     alternate.className = 'shield-alternate';
+    alternate.textContent = '↔';
     controls.append(alternate);
   }
 
@@ -44,15 +45,20 @@ export function showShieldResponse(canvas, cards, attack, signal) {
     const halfWidth = controls.offsetWidth / 2 + 4;
     const center = bounds.left + canvas.clientLeft + x * scaleX;
     controls.style.left = `${Math.max(halfWidth, Math.min(window.innerWidth - halfWidth, center))}px`;
-    controls.style.top = `${bounds.top + canvas.clientTop + (y - lift - 50) * scaleY - 5}px`;
+    controls.style.top = `${bounds.top + canvas.clientTop + (y - lift - 42) * scaleY}px`;
   };
   const refresh = () => {
     accept.title = `Block ${attack} with ${shieldName(cards[index])}`;
     accept.setAttribute('aria-label', accept.title);
-    if (alternate)
-      alternate.textContent = `Choose ${shieldName(cards[1 - index])}`;
+    if (alternate) {
+      alternate.title = `Choose ${shieldName(cards[1 - index])}`;
+      alternate.setAttribute('aria-label', alternate.title);
+    }
   };
+  let closed = false;
   const finish = card => {
+    if (closed) return;
+    closed = true;
     signal.removeEventListener('abort', abort);
     const restoreFocus = controls.contains(document.activeElement);
     controls.remove();
@@ -83,6 +89,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
     attack,
     choice,
     position,
+    dismiss: abort,
     get card() {
       return cards[index];
     },

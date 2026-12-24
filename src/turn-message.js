@@ -23,9 +23,6 @@ function currentTurnMessage(game) {
   const { winner, deck } = game.echo;
   if (winner) return winner.isUser ? 'You win!' : `${winner.name} wins!`;
 
-  if (game.shieldResponse)
-    return `Block ${game.shieldResponse.controls.attack}? Choose ✓ to use your Shield or × to accept the skip.`;
-
   const player = game.activePlayer;
   if (!player) return 'Deal cards to begin.';
 

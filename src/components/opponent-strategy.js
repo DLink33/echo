@@ -309,7 +309,7 @@ function evaluate(game, context, card, companions) {
     mimicRank,
     rest,
     score,
-    discard: { color, symbol, type: last.type },
+    discard: { color, symbol, card: last },
     effect: effect.type,
   };
 }
@@ -317,7 +317,7 @@ function evaluate(game, context, card, companions) {
 // Project continuations across the next two own turns. Opponents may change
 // the discard, so a follow-up in the same color is discounted; a repeated
 // turn after a Skip or Reverse has no such uncertainty.
-function continuation(hand, { color, symbol, type }, depth, certain) {
+function continuation(hand, { color, symbol, card: topCard }, depth, certain) {
   if (!hand.length || !depth) return 0;
   const options = [];
   const seen = new Set();
@@ -326,10 +326,10 @@ function continuation(hand, { color, symbol, type }, depth, certain) {
     if (seen.has(key)) continue;
     seen.add(key);
     const sameColor = card.color === color;
-    const matchesSymbol =
-      card.type === 'sequence'
-        ? type === 'sequence'
-        : card.type !== 'shield' && card.symbol === symbol;
+    let matchesSymbol = card.symbol === symbol;
+    if (card.type === 'sequence') matchesSymbol = topCard.type === 'sequence';
+    if (card.type === 'shield')
+      matchesSymbol = topCard.type === 'shield' && topCard.color !== 'all';
     if (
       card.color !== 'all' &&
       !sameColor &&
@@ -353,7 +353,7 @@ function continuation(hand, { color, symbol, type }, depth, certain) {
       certain || card.color === 'all' ? 1 : sameColor ? 0.65 : 0.25;
     options.push({
       rest,
-      discard: { color: nextColor, symbol: last.symbol, type: last.type },
+      discard: { color: nextColor, symbol: last.symbol, card: last },
       gain: gain * likelihood,
     });
   }

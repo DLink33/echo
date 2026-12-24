@@ -1393,11 +1393,12 @@ test.each([
   });
   const prompt = vi
     .spyOn(shieldResponse, 'showShieldResponse')
-    .mockReturnValue({ card: shield, choice });
+    .mockReturnValue({ card: shield, choice, dismiss: () => pick(null) });
   const modal = vi.spyOn(cardChoice, 'chooseCardOption');
 
   const play = attacker.playCard(attack);
   await vi.advanceTimersByTimeAsync(150);
+  expect(await play).toBe(true);
   expect(prompt).toHaveBeenCalledWith(
     game.canvas,
     [shield, wildShield],
@@ -1410,13 +1411,109 @@ test.each([
   expect(game.cardLiftFor(shield, 0)).toBeGreaterThan(0);
 
   pick(useShield ? wildShield : null);
-  expect(await play).toBe(true);
+  await vi.runAllTimersAsync();
   expect(game.shieldResponse).toBeNull();
   expect(game.echo.direction).toBe(type === 'reverse');
   expect(game.activePlayer).toBe(useShield ? defender : attacker);
   expect(defender.hand.cards.includes(wildShield)).toBe(!useShield);
   expect(attacker.hand.cards.includes(drawn)).toBe(useShield);
   expect(deck.discardPile.cards.at(-1)).toBe(useShield ? wildShield : attack);
+});
+
+test.each(['manual', 'automatic'])(
+  'the next %s play closes the Shield window',
+  async mode => {
+    vi.useFakeTimers();
+    const attack = action('skip', 'red');
+    const shield = action('shield', 'red');
+    const nextCard = number('red', 8);
+    const {
+      game,
+      deck,
+      players: [defender, next, attacker],
+    } = setupRound([
+      [shield, number('red', 4)],
+      [nextCard, number('blue', 3)],
+      [attack, number('red', 9)],
+    ]);
+    game.isRunning = true;
+    game.canvas = {};
+    game.advanceTurn(game.roundController.signal, 2);
+    let pick;
+    const choice = new Promise(resolve => {
+      pick = resolve;
+    });
+    const dismiss = vi.fn();
+    vi.spyOn(shieldResponse, 'showShieldResponse').mockReturnValue({
+      card: shield,
+      choice,
+      dismiss,
+    });
+
+    expect(await attacker.playCard(attack)).toBe(true);
+    expect(game.activePlayer).toBe(next);
+    expect(game.shieldResponse).not.toBeNull();
+    game.setOpponentAutoPlay(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(deck.discardPile.cards.at(-1)).toBe(attack);
+    if (mode === 'manual') expect(await game.playOpponentTurn()).toBe(true);
+    else await vi.advanceTimersByTimeAsync(1000);
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(game.shieldResponse).toBeNull();
+    pick(shield);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deck.discardPile.cards.at(-1)).toBe(nextCard);
+    expect(defender.hand.cards).toContain(shield);
+  }
+);
+
+test('a Shield accepted while the next player draws still blocks the skip', async () => {
+  vi.useFakeTimers();
+  const attack = action('skip', 'red');
+  const shield = action('shield', 'red');
+  const drawn = number('green', 1);
+  const retaliation = number('blue', 2);
+  const {
+    game,
+    deck,
+    players: [defender, attacker],
+  } = setupRound(
+    [
+      [shield, number('red', 4)],
+      [attack, number('blue', 8)],
+    ],
+    [drawn, retaliation]
+  );
+  game.isRunning = true;
+  game.canvas = {};
+  game.advanceTurn(game.roundController.signal, 1);
+  let pick;
+  const choice = new Promise(resolve => {
+    pick = resolve;
+  });
+  vi.spyOn(shieldResponse, 'showShieldResponse').mockReturnValue({
+    card: shield,
+    choice,
+    dismiss: () => pick(null),
+  });
+  drawn.moveTo = vi
+    .fn()
+    .mockImplementationOnce(
+      () => new Promise(resolve => setTimeout(resolve, 1000))
+    )
+    .mockResolvedValue(undefined);
+
+  expect(await attacker.playCard(attack)).toBe(true);
+  const draw = game.drawCards(attacker);
+  expect(game.playInProgress).toBe(true);
+  pick(shield);
+  await vi.runAllTimersAsync();
+  expect(await draw).toBe(true);
+  expect(game.activePlayer).toBe(defender);
+  expect(deck.discardPile.cards.at(-1)).toBe(shield);
+  expect(attacker.hand.cards).toEqual(
+    expect.arrayContaining([drawn, retaliation])
+  );
 });
 
 test('a Reverse that only changes direction does not offer a Shield', async () => {
@@ -1433,6 +1530,29 @@ test('a Reverse that only changes direction does not offer a Shield', async () =
   expect(prompt).not.toHaveBeenCalled();
   expect(game.activePlayer).toBe(players[0]);
   expect(players[0].hand.cards).toContain(shield);
+});
+
+test('a colored Shield can follow a different colored Shield on a regular turn', async () => {
+  const redShield = action('shield', 'red');
+  const blueShield = action('shield', 'blue');
+  const red = number('red', 5);
+  const blue = number('blue', 7);
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound([
+    [redShield, red, blue],
+    [blueShield, number('yellow', 3)],
+  ]);
+
+  expect(await user.playCard(redShield)).toBe(true);
+  expect(game.canPlayCard(opponent, blueShield)).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(deck.discardPile.cards.slice(-2)).toEqual([redShield, blueShield]);
+  expect(game.activeColor).toBe('blue');
+  expect(game.canPlayCard(user, blue)).toBe(true);
+  expect(game.canPlayCard(user, red)).toBe(false);
 });
 
 test.each(['blue', 'red'])(

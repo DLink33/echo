@@ -32,6 +32,7 @@ export class DebugHistory {
     } = game;
     return {
       capturedAt,
+      shieldOffer: game.shieldResponse?.offer,
       round: { currentPlayer, direction, winner, gameOver },
       // Evidence records are replaced rather than mutated by OpponentMemory.
       weakness: new Map(game.opponentMemory.weakness),
@@ -81,6 +82,7 @@ export class DebugHistory {
   }
 
   restore(game, snapshot) {
+    game.dismissShieldResponse();
     game.opponentMemory.weakness = new Map(snapshot.weakness);
     Object.assign(game.echo, snapshot.round);
     Object.assign(game, snapshot.game);
@@ -94,6 +96,12 @@ export class DebugHistory {
       card.faceUp = faceUp;
     }
     game.actors = snapshot.cards.map(({ card }) => card);
+    if (game.isRunning && snapshot.shieldOffer?.defender.isUser) {
+      game.offerShieldResponse(
+        snapshot.shieldOffer,
+        game.roundController.signal
+      );
+    }
   }
 
   clear() {

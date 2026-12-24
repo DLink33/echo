@@ -1,23 +1,29 @@
 STATE OF DEV:
 
-Cards are now adjusting their position according to the number of cards in a hand.
-The hands are being centered properly on their respective sides of the canvas.
-There are now two ways for the dealer to deal cards: Batch and RR. The method is chosen pseudo-randomly.
-Cards are flipped for the User Player.
+- Well, with the help of AI a lot of what I was planning on implementing myself
+no longer needs to be implemented.
 
-Cards now have value, and id attributes
-Cards can now be sorted by their "Value".
-Title of game has been added to the Canvas, and the Canvas background is now loaded and drawn.
+- The game is getting close to being compelte, but there is a lot of peripherial
+architecture that needs to be complete to have this game work within Regem Ludos.
+
+    - API for the game to interact with to load games with an assortment of different
+    difficulties, number of players, round scoring...
+    - Basically anything Benjamin requires for the story telling and the macro game.
+
+- I would also like to add touch screen controls and give the game the ability to be
+hosted on a server somewhere. (Perhaps primitia.net/echo or echo.primitia.net)
 
 TODO:
-I should have an adjustCardPosition method for draw and discard piles to show roughly that a piles is made up of a stack of cards.
+- Game menu
+    - start game
+    - player count
+    - computer difficulty
+    - directions
 
-I would like to change the canvas draw order of the cards to increase visual clarity. To do this, I think I am going to simply move the "active" card to the top of the actors array.
-
-I'd like to add an animation for flipping cards. I need to think about how to do that.
-
-I should probably create the method for "playing" a card which will take a card from a player (flip it if necessary), and place it in the location for the discard pile.
-
-It's about time to implement events. I need the ability for a player to "select" a card to play.
-
-After this, I will probably need to implement the logic for the rules of the game on each turn.
+- Card Sprites
+    - Echo
+    - Power Surge
+    - Hot Potato (rename)
+    - Shield
+    - Echo Shield
+    - Echo Bomb

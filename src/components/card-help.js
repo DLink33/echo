@@ -18,7 +18,7 @@ const BLOCKED_DRAW =
 const FINISH = 'If this is your last card, the round ends immediately.';
 const SHIELD_EFFECT = [
   'Block Skip, the skip from a two-player Reverse, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. A block cancels the attack. If the attack would take away your turn, you get it back. A blocked Reverse still changes direction.',
-  'For Skip or a two-player Reverse, your Shield rises. Choose the green check to block or the red X to accept the skip. You can switch Shield types if both are eligible. Other attacks offer a choice to block or accept.',
+  'For Skip or a two-player Reverse, your Shield rises. Before the next card is played, click the green check over your Shield to block or the red X to accept the skip. You can switch Shield types if both are eligible. Other attacks offer a choice to block or accept.',
   'The Shield goes on top of the discard pile. The attacker draws one card, which counts toward Hot Potato. An opening attack has no attacker. You can win by blocking with your last Shield.',
   'To defuse Hot Potato at one, play Shield as your turn. Blocking a different attack does not defuse it.',
 ];
@@ -127,7 +127,7 @@ function describeCard(card) {
       wild
         ? PLAY_WILD +
           ' It can defend against any attack color and keeps that color active when used as a block.'
-        : `Play on your turn when ${color} is active. To defend, match the attack’s color, the chosen color for a wild attack, or the countering Bomb’s color.`,
+        : `Play on your turn when ${color} is active or any colored Shield is on top. To defend, match the attack’s color, the chosen color for a wild attack, or the countering Bomb’s color.`,
       ...SHIELD_EFFECT,
     ]);
   }

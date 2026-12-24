@@ -73,6 +73,7 @@ const ECHO_ACTION_TYPES = new Set([
   'shield',
 ]);
 const OPPONENT_DELAY = 650;
+const SHIELD_RESPONSE_DELAY = 2400;
 const SHUFFLE_SPREAD_MS = 490;
 const SHUFFLE_WASH_MS = 620;
 const SHUFFLE_GATHER_MS = 470;
@@ -171,8 +172,11 @@ export class Game {
     }
     player.isUser = human;
     player.difficulty = difficulty;
+    const dismissedShield =
+      !human && this.shieldResponse?.offer.defender === player;
+    if (dismissedShield) this.dismissShieldResponse();
     if (
-      player === this.activePlayer &&
+      (player === this.activePlayer || dismissedShield) &&
       !this.playInProgress &&
       this.roundController
     )
@@ -814,10 +818,10 @@ export class Game {
 
   cancelRound() {
     clearTimeout(this.opponentTimer);
+    this.dismissShieldResponse();
     this.roundController?.abort();
     this.echoBombEffect = null;
     this.echoBombWon = false;
-    this.shieldResponse = null;
     this.echoRevealCard = null;
     this.roundController = null;
     this.shuffleController?.abort();
@@ -1018,6 +1022,7 @@ export class Game {
     }
 
     this.advanceTurn(signal, firstSeat === -1 ? null : firstSeat);
+    if (this.shieldResponse?.selected) await this.resolveShieldResponse(signal);
   }
   selectOpeningCard() {
     const { deck } = this.echo;
@@ -1064,7 +1069,11 @@ export class Game {
     if (card.color !== 'all' && card.type === 'sequence')
       return card.color === this.activeColor || topCard?.type === 'sequence';
     if (card.color !== 'all' && card.type === 'shield')
-      return card.color === this.activeColor || !topCard;
+      return (
+        !topCard ||
+        card.color === this.activeColor ||
+        (topCard.type === 'shield' && topCard.color !== 'all')
+      );
     if (card.type === 'bomb') {
       if (!hasEnoughCompanions(card, bestCompanions(card, player.hand.cards))) {
         return false;
@@ -1113,6 +1122,7 @@ export class Game {
         )
       : null;
     clearTimeout(this.opponentTimer);
+    this.dismissShieldResponse();
     this.playInProgress = true;
     this.echoBombEffect = effect;
     this.comboSelection = null;
@@ -1281,6 +1291,7 @@ export class Game {
         if (signal.aborted || !COLORS.includes(color)) return false;
       }
 
+      this.dismissShieldResponse();
       const leadLift = this.cardLiftFor(card, this.getHoverLift());
       this.setHoveredCard(null);
       this.drawnCard = null;
@@ -1371,12 +1382,7 @@ export class Game {
         signal.throwIfAborted();
       }
       if (turnShield || effectShield) {
-        const count = await this.drawToHand(player, 1, signal, {
-          reason: 'shield',
-        });
-        if (count > 0) this.turnEffect += ` ${player.name} drew one.`;
-        await this.resolveHotPotatoDraw(player, count, signal);
-        signal.throwIfAborted();
+        await this.drawShieldRetaliation(player, signal);
       }
       if (chooseAfterRefresh)
         await this.setCommittedWildColor(player, color, signal);
@@ -1434,6 +1440,8 @@ export class Game {
       this.echo.direction = direction;
       this.pendingDraw = penalty;
       this.advanceTurn(signal, seat);
+      if (this.shieldResponse?.selected)
+        await this.resolveShieldResponse(signal);
     }
     return true;
   }
@@ -1455,32 +1463,80 @@ export class Game {
     signal.throwIfAborted();
     this.wildColor = selected;
   }
-  async chooseSkipShield(cards, attack, signal) {
+  offerShieldResponse(offer, signal) {
+    const { cards, attack } = offer;
     const controls = showShieldResponse(this.canvas, cards, attack, signal);
-    const response = { controls, startedAt: performance.now() };
+    const response = {
+      offer,
+      controls,
+      startedAt: performance.now(),
+      selected: null,
+    };
     this.setHoveredCard(null);
     this.shieldResponse = response;
-    this.onTurnChange?.();
-    try {
-      const shield = await controls.choice;
-      signal.throwIfAborted();
-      if (shield)
-        shield.setPosition({
-          ...shield.pos,
-          y: shield.pos.y - this.shieldLift(),
-        });
-      return shield;
-    } finally {
-      if (this.shieldResponse === response) {
-        this.shieldResponse = null;
-        this.onTurnChange?.();
-      }
-    }
+    controls.choice
+      .then(async shield => {
+        if (this.shieldResponse !== response || signal.aborted) return;
+        if (!shield) {
+          this.dismissShieldResponse();
+          if (this.activePlayer && !this.playInProgress) this.startTurn(signal);
+        } else {
+          response.selected = shield;
+          if (this.activePlayer && !this.playInProgress) {
+            await this.resolveShieldResponse(signal);
+          }
+        }
+      })
+      .catch(console.error);
   }
-  async tryShield(defender, attack, signal) {
-    const { deck } = this.echo;
-    const top = deck.discardPile.cards.at(-1);
-    const color = top.color === 'all' ? this.wildColor : top.color;
+  dismissShieldResponse() {
+    const response = this.shieldResponse;
+    this.shieldResponse = null;
+    response?.controls.dismiss();
+  }
+  async resolveShieldResponse(signal) {
+    const response = this.shieldResponse;
+    const shield = response?.selected;
+    if (!shield) return false;
+
+    const { attacker, defender, attack } = response.offer;
+    const before = this.debugHistory?.capture(this);
+    const lift = this.shieldLift();
+    this.dismissShieldResponse();
+    if (!defender.hand.cards.includes(shield)) return false;
+
+    clearTimeout(this.opponentTimer);
+    this.playInProgress = true;
+    shield.setPosition({ ...shield.pos, y: shield.pos.y - lift });
+    try {
+      if (!(await this.commitShield(defender, shield, attack, signal)))
+        return false;
+      if (attacker) await this.drawShieldRetaliation(attacker, signal);
+      signal.throwIfAborted();
+    } catch (error) {
+      if (signal.aborted) return false;
+      throw error;
+    } finally {
+      if (!signal.aborted) this.playInProgress = false;
+    }
+
+    const won = !defender.hand.cards.length;
+    this.debugHistory?.record(before, {
+      player: defender.name,
+      cards: [shield],
+      wildColor: this.wildColor,
+      effect: this.turnEffect,
+      won,
+    });
+    if (won) {
+      this.finishRound(defender);
+    } else {
+      this.advanceTurn(signal, this.echo.players.indexOf(defender));
+    }
+    return true;
+  }
+  async tryShield(defender, attack, signal, attacker = null) {
+    const color = this.activeColor;
     const shields = defender.hand.cards.filter(card => card.type === 'shield');
     const coloredShield = shields.find(card => card.color === color);
     const echoShield = shields.find(card => card.color === 'all');
@@ -1498,7 +1554,7 @@ export class Game {
           defender.difficulty === 'hard'
             ? this.opponentMemory.unseen(
                 defender.hand.cards,
-                deck.discardPile.cards
+                this.echo.deck.discardPile.cards
               ).meanPoints
             : this.opponentMemory.averagePoints;
         // Keep the Shield when accepting Battle is likely to hurt the challenger.
@@ -1509,26 +1565,36 @@ export class Game {
 
     if (defender.isUser && this.isRunning) {
       if (attack === 'Skip' || attack === 'Reverse') {
-        shield = await this.chooseSkipShield(
-          [coloredShield, echoShield].filter(Boolean),
-          attack,
+        this.offerShieldResponse(
+          {
+            defender,
+            attacker,
+            attack,
+            cards: [coloredShield, echoShield].filter(Boolean),
+          },
           signal
         );
-      } else {
-        const options = new Map();
-        if (coloredShield) options.set(`Play ${color} Shield`, coloredShield);
-        if (echoShield) options.set(`Play ${ECHO_SHIELD_NAME}`, echoShield);
-        const choice = await chooseCardOption(
-          `Block ${attack}?`,
-          [...options.keys()],
-          signal,
-          'Take effect'
-        );
-        signal.throwIfAborted();
-        shield = options.get(choice);
+        return false;
       }
+      const options = new Map();
+      if (coloredShield) options.set(`Play ${color} Shield`, coloredShield);
+      if (echoShield) options.set(`Play ${ECHO_SHIELD_NAME}`, echoShield);
+      const choice = await chooseCardOption(
+        `Block ${attack}?`,
+        [...options.keys()],
+        signal,
+        'Take effect'
+      );
+      signal.throwIfAborted();
+      shield = options.get(choice);
       if (!shield) return false;
     }
+    return this.commitShield(defender, shield, attack, signal);
+  }
+  async commitShield(defender, shield, attack, signal) {
+    const { deck } = this.echo;
+    const color = this.activeColor;
+    this.dismissShieldResponse();
     if (!(await deck.discardCard(defender.hand, shield, PLAY_DURATION, signal)))
       return false;
     signal.throwIfAborted();
@@ -1543,6 +1609,14 @@ export class Game {
       .filter(Boolean)
       .join(' ');
     return true;
+  }
+  async drawShieldRetaliation(attacker, signal) {
+    const count = await this.drawToHand(attacker, 1, signal, {
+      reason: 'shield',
+    });
+    if (count > 0) this.turnEffect += ` ${attacker.name} drew one.`;
+    await this.resolveHotPotatoDraw(attacker, count, signal);
+    signal.throwIfAborted();
   }
   async resolveTurnShield(player, type, multiplier, signal) {
     const next = this.echo.nextPlayer;
@@ -1562,7 +1636,7 @@ export class Game {
         target &&
         target !== player &&
         this.turnAfterPlay(type).seat === this.echo.currentPlayer &&
-        (await this.tryShield(target, 'Reverse', signal))
+        (await this.tryShield(target, 'Reverse', signal, player))
       )
         return target;
     } else if (type === 'skip') {
@@ -1570,7 +1644,7 @@ export class Game {
       for (let skipped = 0; skipped < multiplier; skipped++) {
         const target = players[seat];
         if (!target || target === player) break;
-        if (await this.tryShield(target, 'Skip', signal)) return target;
+        if (await this.tryShield(target, 'Skip', signal, player)) return target;
         seat = this.echo.nextSeat(seat);
       }
     }
@@ -1840,6 +1914,7 @@ export class Game {
     }
   }
   finishRound(winner) {
+    this.dismissShieldResponse();
     this.armedBomb = null;
     this.echo.winner = winner;
     this.echo.gameOver = true;
@@ -1967,6 +2042,11 @@ export class Game {
       !alreadyHadEchoBomb &&
       drawnCard?.type === 'bomb' &&
       this.canPlayEchoBomb(player);
+    if (
+      this.shieldResponse?.selected &&
+      (await this.resolveShieldResponse(signal))
+    )
+      return true;
     if (this.canPlayCard(player, this.drawnCard) || completedEchoBomb) {
       this.startTurn(signal);
     } else {
@@ -1981,6 +2061,8 @@ export class Game {
     this.drawPlayOptions = null;
     this.comboSelection = null;
     const nextPlayer = this.echo.players[nextSeat];
+    if (this.shieldResponse?.offer.defender === nextPlayer)
+      this.dismissShieldResponse();
     const surge = this.powerSurge;
     if (nextPlayer && surge) {
       if (surge.turnsRemaining === 1) {
@@ -2015,9 +2097,16 @@ export class Game {
     this.onTurnChange?.();
 
     if (!player || player.isUser || !this.autoPlayOpponents) return;
+    const response = this.shieldResponse;
+    const wait = response
+      ? Math.max(
+          OPPONENT_DELAY,
+          SHIELD_RESPONSE_DELAY - (performance.now() - response.startedAt)
+        )
+      : OPPONENT_DELAY;
     this.opponentTimer = setTimeout(() => {
       if (!signal.aborted) this.playOpponentTurn().catch(console.error);
-    }, OPPONENT_DELAY);
+    }, wait);
   }
   setOpponentAutoPlay(enabled) {
     this.autoPlayOpponents = enabled;
