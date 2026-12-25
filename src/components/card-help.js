@@ -18,7 +18,7 @@ const BLOCKED_DRAW =
 const FINISH = 'If this is your last card, the round ends immediately.';
 const SHIELD_EFFECT = [
   'Block Skip, the skip from a two-player Reverse, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. A block cancels the attack. If the attack would take away your turn, you get it back. A blocked Reverse still changes direction.',
-  'For Skip or a two-player Reverse, your Shield rises. Before the next card is played, click the green check over your Shield to block or the red X to accept the skip. You can switch Shield types if both are eligible. Other attacks offer a choice to block or accept.',
+  'An eligible Shield rises from your hand. Click the green check to block or the red X to take the effect. Use the arrows to switch Shields if both types qualify. For Skip or a two-player Reverse, decide before the next card is played.',
   'The Shield goes on top of the discard pile. The attacker draws one card, which counts toward Hot Potato. An opening attack has no attacker. You can win by blocking with your last Shield.',
   'To defuse Hot Potato at one, play Shield as your turn. Blocking a different attack does not defuse it.',
 ];
@@ -55,14 +55,14 @@ const EFFECTS = {
     'Hold a red, blue, green, and yellow Bomb to unlock Echo Bomb. On your turn, click one Bomb of each color in any order. Click a selected Bomb again to remove it, or press Esc to start over. Click the discard pile to fuse all four, then click the hovering Echo Bomb. The rest of your hand discards one card at a time without firing any effects. The Echo Bomb lands and you win, even if the four Bombs were your whole hand. Echo Bomb needs no color match or fuel and cannot be blocked or countered.',
   ],
   echo: [
-    'Click to commit. Search backward for the most recent eligible action still in the discard pile. Pass over ordinary numbers, colored Echo cards, Bombs, and both types of Sequence. Cards discarded as Bomb fuel can still be found. Standard Echo and Echo Shield are eligible.',
+    'Click to commit. Search backward for the most recent eligible action still in the discard pile. Pass over ordinary numbers, Mimics, colored Echo cards, Bombs, and both types of Sequence. Eligible actions discarded as Bomb fuel can still be copied. Standard Echo and Echo Shield are eligible.',
     'The original card moves to the top and stays there. It becomes the active discard and its effect follows the usual rules, including Shields and Power Surge. If the replayed card needs a color, pick it after the replay animation, or after drawing the new hand for Hand Refresh.',
-    'A copied Mimic uses its previous rank, or zero if it was discarded as fuel. A copied Shield can defuse Hot Potato at one. If there is no eligible action, the colored Echo stays on top and sets the active color.',
+    'A copied Shield can defuse Hot Potato at one. If there is no eligible action, the colored Echo stays on top and sets the active color.',
   ],
   mimic: [
     'On its own color, choose any rank from 0 to 9. On another color, play it only if a number or a numbered Mimic is on top, and copy that rank. The next player matches the chosen rank or the Mimic’s printed color.',
     'Mimic can stand in for a missing rank in either kind of Sequence. Its printed color must match a Color Sequence when Mimic is the first card. If Mimic ends a run and more than one rank fits, choose the final rank.',
-    'Mimic counts as zero in Echo Battle and can fuel a Bomb of its color. It returns to its original face when recycled. Echo restores its last rank, or uses zero if it was discarded as fuel.',
+    'Mimic counts as zero in Echo Battle and can fuel a Bomb of its color. Echo skips Mimic when looking for an action to replay. Mimic returns to its original face when recycled.',
   ],
   battle: [
     'After you play this card, compare the sum of the ordinary numbers left in your hand with the next player’s. Action cards and Mimics count as zero. The lower total draws four, multiplied by Power Surge. Either player can lose. A tie draws nothing and leaves Power Surge active.',

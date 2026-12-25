@@ -16,6 +16,7 @@ import {
 } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
+import { EffectMessages } from './effect-messages.js';
 import { STANDARD_RULES } from './game-rules.js';
 import { OpponentMemory } from './opponent-memory.js';
 import {
@@ -67,7 +68,6 @@ const ECHO_ACTION_TYPES = new Set([
   'battle',
   'refresh',
   'draw7',
-  'mimic',
   'hotPotato',
   'powerSurge',
   'shield',
@@ -129,6 +129,7 @@ export class Game {
     this.onTurnChange = null;
     this.debugHistory = debug ? new DebugHistory() : null;
     this.drawCounts = new Map();
+    this.effectMessages = headless ? null : new EffectMessages();
     this.turnGlow = new TurnGlow();
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
@@ -597,6 +598,7 @@ export class Game {
       )
         helpCard = ECHO_BOMB_FACE;
     }
+    this.effectMessages?.draw(ctx, now);
     ctx.restore();
     this.cardHelp?.show(helpCard);
   }
@@ -810,6 +812,7 @@ export class Game {
   refreshRestoredTurn() {
     this.autoPlayOpponents = false;
     this.drawCounts.clear();
+    this.effectMessages?.clear();
     this.comboSelection = null;
     this.setHoveredCard(null);
     this.turnGlow.moveTo(null);
@@ -832,6 +835,7 @@ export class Game {
     this.playInProgress = false;
     this.battleReveal = null;
     this.drawCounts.clear();
+    this.effectMessages?.clear();
     this.comboSelection = null;
     this.mimicTransform = null;
     this.setHoveredCard(null);
@@ -1356,12 +1360,6 @@ export class Game {
       }
       if (replaysWild && !chooseAfterRefresh)
         await this.setCommittedWildColor(player, color, signal);
-      if (echoSource?.type === 'mimic') {
-        this.mimicRank = this.mimicFaces.get(echoSource) ?? 0;
-        if (!this.mimicFaces.has(echoSource)) {
-          await this.transformMimic(echoSource, this.mimicRank, signal);
-        }
-      }
       effectShield = await this.resolveExpansionEffect(
         player,
         effectCard,
@@ -1463,7 +1461,7 @@ export class Game {
     signal.throwIfAborted();
     this.wildColor = selected;
   }
-  offerShieldResponse(offer, signal) {
+  openShieldResponse(offer, signal) {
     const { cards, attack } = offer;
     const controls = showShieldResponse(this.canvas, cards, attack, signal);
     const response = {
@@ -1474,7 +1472,11 @@ export class Game {
     };
     this.setHoveredCard(null);
     this.shieldResponse = response;
-    controls.choice
+    return response;
+  }
+  offerShieldResponse(offer, signal) {
+    const response = this.openShieldResponse(offer, signal);
+    response.controls.choice
       .then(async shield => {
         if (this.shieldResponse !== response || signal.aborted) return;
         if (!shield) {
@@ -1501,13 +1503,13 @@ export class Game {
 
     const { attacker, defender, attack } = response.offer;
     const before = this.debugHistory?.capture(this);
-    const lift = this.shieldLift();
-    this.dismissShieldResponse();
-    if (!defender.hand.cards.includes(shield)) return false;
+    if (!defender.hand.cards.includes(shield)) {
+      this.dismissShieldResponse();
+      return false;
+    }
 
     clearTimeout(this.opponentTimer);
     this.playInProgress = true;
-    shield.setPosition({ ...shield.pos, y: shield.pos.y - lift });
     try {
       if (!(await this.commitShield(defender, shield, attack, signal)))
         return false;
@@ -1564,42 +1566,42 @@ export class Game {
     }
 
     if (defender.isUser && this.isRunning) {
+      const offer = {
+        defender,
+        attacker,
+        attack,
+        cards: [coloredShield, echoShield].filter(Boolean),
+      };
       if (attack === 'Skip' || attack === 'Reverse') {
-        this.offerShieldResponse(
-          {
-            defender,
-            attacker,
-            attack,
-            cards: [coloredShield, echoShield].filter(Boolean),
-          },
-          signal
-        );
+        this.offerShieldResponse(offer, signal);
         return false;
       }
-      const options = new Map();
-      if (coloredShield) options.set(`Play ${color} Shield`, coloredShield);
-      if (echoShield) options.set(`Play ${ECHO_SHIELD_NAME}`, echoShield);
-      const choice = await chooseCardOption(
-        `Block ${attack}?`,
-        [...options.keys()],
-        signal,
-        'Take effect'
-      );
+      const response = this.openShieldResponse(offer, signal);
+      shield = await response.controls.choice;
       signal.throwIfAborted();
-      shield = options.get(choice);
-      if (!shield) return false;
+      if (this.shieldResponse !== response) return false;
+      if (!shield) {
+        this.dismissShieldResponse();
+        return false;
+      }
     }
     return this.commitShield(defender, shield, attack, signal);
   }
   async commitShield(defender, shield, attack, signal) {
     const { deck } = this.echo;
     const color = this.activeColor;
+    if (shield === this.shieldResponse?.controls.card)
+      shield.setPosition({
+        ...shield.pos,
+        y: shield.pos.y - this.shieldLift(),
+      });
     this.dismissShieldResponse();
     if (!(await deck.discardCard(defender.hand, shield, PLAY_DURATION, signal)))
       return false;
     signal.throwIfAborted();
     this.wildColor = shield.color === 'all' ? color : null;
     this.opponentMemory.observePlay(defender, [shield], this.wildColor);
+    this.effectMessages?.show('BLOCKED');
     this.onEvent?.({ type: 'shield', player: defender, card: shield, attack });
     const name = shield.color === 'all' ? ECHO_SHIELD_NAME : `${color} Shield`;
     this.turnEffect = [

@@ -609,8 +609,9 @@ test.each(['finish', 'reset'])(
 test.each([
   ['reverse', 'draw2', false, 2],
   ['draw2', 'reverse', true, 0],
+  ['reverse', 'mimic', true, 0],
 ])(
-  'Echo skips the Bomb and copies its latest fuel when %s is followed by %s',
+  'Echo skips the Bomb and copies its latest eligible fuel when %s is followed by %s',
   async (earlierType, laterType, direction, penalty) => {
     const bomb = action('bomb', 'red');
     const earlier = action(earlierType, 'red');
@@ -637,7 +638,9 @@ test.each([
     expect(game.echo.direction).toBe(direction);
     expect(game.activePlayer).toBe(direction ? intervening : next);
     expect(game.pendingDraw).toBe(penalty);
-    expect(deck.discardPile.cards.at(-1)).toBe(later);
+    expect(deck.discardPile.cards.at(-1)).toBe(
+      laterType === 'mimic' ? earlier : later
+    );
     expect(deck.discardPile.cards).toContain(bomb);
   }
 );
@@ -722,7 +725,7 @@ test.each(['red', 'all'])(
   }
 );
 
-test('Echo restores the number chosen for a Mimic', async () => {
+test('Echo stays on top when a played Mimic has no eligible action beneath it', async () => {
   const mimic = action('mimic', 'red');
   const copy = action('echo', 'red');
   const {
@@ -738,10 +741,11 @@ test('Echo restores the number chosen for a Mimic', async () => {
     number('blue', 5)
   );
   expect(await user.playCard(mimic)).toBe(true);
-  expect(await copier.playCard(copy)).toBe(true);
-  expect(deck.discardPile.cards.slice(-2)).toEqual([copy, mimic]);
   expect(game.matchSymbol).toBe('5');
-  expect(game.mimicFaces.get(mimic)).toBe(5);
+  expect(await copier.playCard(copy)).toBe(true);
+  expect(deck.discardPile.cards.slice(-2)).toEqual([mimic, copy]);
+  expect(game.matchSymbol).toBe(copy.symbol);
+  expect(game.activeColor).toBe(copy.color);
 });
 
 test('Mimic can match a number across colors and leaves its printed color active', async () => {
@@ -1284,7 +1288,9 @@ test.each(
       stock
     );
     game.hotPotato = 2;
+    const message = vi.spyOn(game.effectMessages, 'show');
     expect(await attacker.playCard(attack, wildColor)).toBe(true);
+    expect(message).toHaveBeenCalledExactlyOnceWith('BLOCKED');
     expect(deck.discardPile.cards.slice(-2)).toEqual([attack, shield]);
     expect(deck.drawPile.cards).toEqual(stock.slice(1).reverse());
     expect(attacker.hand.cards).toContain(stock[0]);
@@ -1395,6 +1401,7 @@ test.each([
     .spyOn(shieldResponse, 'showShieldResponse')
     .mockReturnValue({ card: shield, choice, dismiss: () => pick(null) });
   const modal = vi.spyOn(cardChoice, 'chooseCardOption');
+  const message = vi.spyOn(game.effectMessages, 'show');
 
   const play = attacker.playCard(attack);
   await vi.advanceTimersByTimeAsync(150);
@@ -1409,10 +1416,12 @@ test.each([
   expect(game.activePlayer).toBe(attacker);
   expect(game.actorsInDrawOrder().at(-1)).toBe(shield);
   expect(game.cardLiftFor(shield, 0)).toBeGreaterThan(0);
+  expect(message).not.toHaveBeenCalled();
 
   pick(useShield ? wildShield : null);
   await vi.runAllTimersAsync();
   expect(game.shieldResponse).toBeNull();
+  expect(message.mock.calls).toEqual(useShield ? [['BLOCKED']] : []);
   expect(game.echo.direction).toBe(type === 'reverse');
   expect(game.activePlayer).toBe(useShield ? defender : attacker);
   expect(defender.hand.cards.includes(wildShield)).toBe(!useShield);
@@ -1570,11 +1579,17 @@ test.each(['blue', 'red'])(
     ]);
     game.isRunning = true;
     const choice = vi
-      .spyOn(cardChoice, 'chooseCardOption')
-      .mockResolvedValue(null);
+      .spyOn(shieldResponse, 'showShieldResponse')
+      .mockReturnValue({
+        card: shield,
+        choice: Promise.resolve(null),
+        dismiss() {},
+      });
+    const message = vi.spyOn(game.effectMessages, 'show');
     game.advanceTurn(game.roundController.signal, 1);
     expect(await attacker.playCard(attack, 'blue')).toBe(true);
     expect(choice).toHaveBeenCalledTimes(shieldColor === 'blue' ? 1 : 0);
+    expect(message).not.toHaveBeenCalled();
     expect(user.hand.cards).toContain(shield);
     expect(deck.discardPile.cards.at(-1)).toBe(attack);
     expect(game.drawCountFor(user)).toBe(4);
@@ -1604,19 +1619,28 @@ test.each(['colored', 'echo'])(
       stock
     );
     game.isRunning = true;
+    let pick;
+    const selected = new Promise(resolve => {
+      pick = resolve;
+    });
     const choice = vi
-      .spyOn(cardChoice, 'chooseCardOption')
-      .mockResolvedValue(
-        shieldType === 'echo' ? 'Play Echo Shield' : 'Play blue Shield'
-      );
+      .spyOn(shieldResponse, 'showShieldResponse')
+      .mockReturnValue({ card: shield, choice: selected, dismiss() {} });
+    const message = vi.spyOn(game.effectMessages, 'show');
     expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
-    expect(await counterPlayer.playCard(counter)).toBe(true);
+    const play = counterPlayer.playCard(counter);
+    await vi.waitFor(() => expect(choice).toHaveBeenCalled());
     expect(choice).toHaveBeenCalledExactlyOnceWith(
-      'Block Bomb detonation?',
-      ['Play blue Shield', 'Play Echo Shield'],
-      game.roundController.signal,
-      'Take effect'
+      game.canvas,
+      [coloredShield, echoShield],
+      'Bomb detonation',
+      game.roundController.signal
     );
+    expect(game.actorsInDrawOrder().at(-1)).toBe(shield);
+    expect(message).not.toHaveBeenCalled();
+    pick(shield);
+    expect(await play).toBe(true);
+    expect(message).toHaveBeenCalledExactlyOnceWith('BLOCKED');
     expect(deck.discardPile.cards.slice(-3)).toEqual([bomb, counter, shield]);
     expect(deck.drawPile.cards).toEqual(stock.slice(1).reverse());
     expect(counterPlayer.hand.cards).toContain(stock[0]);

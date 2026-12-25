@@ -167,7 +167,8 @@ function evaluate(game, context, card, companions) {
   const last =
     card.type === 'sequence' && companions.length ? companions.at(-1) : effect;
   let mimicRank;
-  if (last.type === 'mimic' && card.type !== 'echo') {
+  let symbol = last.symbol;
+  if (last.type === 'mimic') {
     const choices = companions.length
       ? [...sequenceAssignments(companions)].map(ranks => ranks.at(-1))
       : game.mimicChoices(card, context.top);
@@ -176,11 +177,8 @@ function evaluate(game, context, card, companions) {
       n => rest.filter(c => c.type === 'number' && c.value === n).length,
       dumb
     );
+    symbol = String(mimicRank);
   }
-  const symbol =
-    last.type === 'mimic'
-      ? String(mimicRank ?? game.mimicFaces.get(last) ?? 0)
-      : last.symbol;
   const color =
     activeColor(last) ??
     bestChoice(
