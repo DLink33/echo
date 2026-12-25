@@ -1211,6 +1211,7 @@ export class Game {
     let bundle;
     let turnShield;
     let effectShield;
+    let acceptedDrawPenalty = false;
     try {
       if (isCombo) {
         if (companions === undefined) {
@@ -1371,13 +1372,15 @@ export class Game {
       if (effectType === 'draw7') {
         turnShield = effectShield;
       } else if (player.hand.cards.length) {
-        turnShield = await this.resolveTurnShield(
+        const response = await this.resolveTurnShield(
           player,
           effectType,
           multiplier,
           signal
         );
         signal.throwIfAborted();
+        turnShield = response?.blockedBy;
+        acceptedDrawPenalty = response?.acceptedDrawPenalty ?? false;
       }
       if (turnShield || effectShield) {
         await this.drawShieldRetaliation(player, signal);
@@ -1403,7 +1406,9 @@ export class Game {
 
     const turn = this.turnAfterPlay(effectType, multiplier);
     const { direction } = turn;
-    const seat = turnShield ? this.echo.players.indexOf(turnShield) : turn.seat;
+    let seat = turn.seat;
+    if (turnShield) seat = this.echo.players.indexOf(turnShield);
+    else if (acceptedDrawPenalty) seat = this.echo.nextSeat(seat, direction);
     const nextPlayer = this.echo.players[seat];
     const canCounterFinish =
       this.isBombFinishPending &&
@@ -1415,6 +1420,7 @@ export class Game {
     const penalty =
       !winner &&
       !turnShield &&
+      !acceptedDrawPenalty &&
       seat !== this.echo.currentPlayer &&
       DRAW_ATTACKS.has(effectType)
         ? this.limitDraw(this.rules[effectType] * multiplier)
@@ -1582,7 +1588,7 @@ export class Game {
       if (this.shieldResponse !== response) return false;
       if (!shield) {
         this.dismissShieldResponse();
-        return false;
+        return null; // The player chose to take the effect.
       }
     }
     return this.commitShield(defender, shield, attack, signal);
@@ -1625,13 +1631,28 @@ export class Game {
     const { players } = this.echo;
     if (DRAW_ATTACKS.has(type)) {
       const target = players[next];
-      const name = type === 'draw2' ? 'Draw Two' : 'Wild Draw Four';
-      if (
-        target &&
-        target !== player &&
-        (await this.tryShield(target, name, signal))
-      )
-        return target;
+      if (!target || target === player) return null;
+      const name = STANDARD_ACTION_NAMES[type];
+      const blocked = await this.tryShield(target, name, signal);
+      if (blocked) return { blockedBy: target };
+      if (blocked === null) {
+        const count = await this.drawToHand(
+          target,
+          this.rules[type] * multiplier,
+          signal,
+          { reason: type }
+        );
+        this.turnEffect = [
+          this.turnEffect,
+          count
+            ? `${target.name} drew ${count} from ${name} and was skipped.`
+            : `${target.name} was skipped by ${name}.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        await this.resolveHotPotatoDraw(target, count, signal);
+        return { acceptedDrawPenalty: true };
+      }
     } else if (type === 'reverse') {
       const target = players[next];
       if (
@@ -1640,13 +1661,14 @@ export class Game {
         this.turnAfterPlay(type).seat === this.echo.currentPlayer &&
         (await this.tryShield(target, 'Reverse', signal, player))
       )
-        return target;
+        return { blockedBy: target };
     } else if (type === 'skip') {
       let seat = next;
       for (let skipped = 0; skipped < multiplier; skipped++) {
         const target = players[seat];
         if (!target || target === player) break;
-        if (await this.tryShield(target, 'Skip', signal, player)) return target;
+        if (await this.tryShield(target, 'Skip', signal, player))
+          return { blockedBy: target };
         seat = this.echo.nextSeat(seat);
       }
     }

@@ -1564,20 +1564,32 @@ test('a colored Shield can follow a different colored Shield on a regular turn',
   expect(game.canPlayCard(user, red)).toBe(false);
 });
 
-test.each(['blue', 'red'])(
-  'the player can accept a Wild Draw Four with a %s Shield in hand',
-  async shieldColor => {
-    const attack = action('wild4');
+test.each([
+  ['draw2', 'red', 1, 2],
+  ['wild4', 'red', 2, 8],
+  ['wild4', 'blue', 1, 0],
+])(
+  '%s with a %s Shield and ×%s draws %s cards immediately on decline',
+  async (type, shieldColor, multiplier, immediateDraw) => {
+    const attack = action(type, type === 'wild4' ? 'all' : 'red');
     const shield = action('shield', shieldColor);
+    const stock = Array.from({ length: 8 }, (_, rank) => number('green', rank));
     const {
       game,
       deck,
-      players: [user, attacker],
-    } = setupRound([
-      [shield, number('red', 7)],
-      [attack, number('blue', 8)],
-    ]);
+      players: [user, next, attacker],
+    } = setupRound(
+      [
+        [shield, number('red', 7)],
+        [number('blue', 9)],
+        [attack, number('blue', 8)],
+      ],
+      stock
+    );
     game.isRunning = true;
+    game.hotPotato = 2;
+    if (multiplier > 1)
+      game.powerSurge = { multiplier, owner: attacker, turnsRemaining: null };
     const choice = vi
       .spyOn(shieldResponse, 'showShieldResponse')
       .mockReturnValue({
@@ -1586,13 +1598,17 @@ test.each(['blue', 'red'])(
         dismiss() {},
       });
     const message = vi.spyOn(game.effectMessages, 'show');
-    game.advanceTurn(game.roundController.signal, 1);
-    expect(await attacker.playCard(attack, 'blue')).toBe(true);
-    expect(choice).toHaveBeenCalledTimes(shieldColor === 'blue' ? 1 : 0);
+    game.advanceTurn(game.roundController.signal, 2);
+    expect(await attacker.playCard(attack, 'red')).toBe(true);
+    expect(choice).toHaveBeenCalledTimes(immediateDraw ? 1 : 0);
     expect(message).not.toHaveBeenCalled();
     expect(user.hand.cards).toContain(shield);
     expect(deck.discardPile.cards.at(-1)).toBe(attack);
-    expect(game.drawCountFor(user)).toBe(4);
+    expect(user.hand.cards).toHaveLength(2 + immediateDraw);
+    expect(deck.drawPile.cards).toEqual(stock.slice(immediateDraw).reverse());
+    expect(game.activePlayer).toBe(immediateDraw ? next : user);
+    expect(game.drawCountFor(user)).toBe(immediateDraw ? 0 : 4);
+    expect(game.hotPotato).toBe(immediateDraw ? 1 : 2);
   }
 );
 
