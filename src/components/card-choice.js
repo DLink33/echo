@@ -1,9 +1,4 @@
-export async function chooseCardOption(
-  heading,
-  options,
-  signal,
-  cancelLabel = 'Cancel'
-) {
+export async function chooseCardOption(heading, options, signal) {
   signal.throwIfAborted();
   const dialog = document.createElement('dialog');
   dialog.className = 'wild-color-picker companion-picker';
@@ -12,7 +7,7 @@ export async function chooseCardOption(
   title.textContent = heading;
   const form = document.createElement('form');
   form.method = 'dialog';
-  for (const option of [...options, cancelLabel]) {
+  for (const option of [...options, 'Cancel']) {
     const button = document.createElement('button');
     button.textContent = option;
     button.value = option;
