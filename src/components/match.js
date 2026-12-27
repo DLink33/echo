@@ -1,0 +1,175 @@
+export const MATCH_RULES = Object.freeze({
+  actionPoints: 8,
+  wildPoints: 12,
+  roundTickets: 1,
+  matchTickets: 5,
+  handSize: 7,
+});
+
+export const DEFAULT_MATCH_SETTINGS = Object.freeze({
+  mode: 'elimination',
+  startingPoints: 100,
+  carryover: 0,
+  opponents: 3,
+  difficulty: 'easy',
+  showHands: true,
+  sortByValue: false,
+});
+
+export function handCardPoints(card, rules = MATCH_RULES) {
+  if (card.type === 'number') return card.value;
+  return card.color === 'all' ? rules.wildPoints : rules.actionPoints;
+}
+
+export function clockwiseSeat(seat, seats, activeSeats) {
+  for (let offset = 1; offset <= seats; offset++) {
+    const next = (seat - offset + seats) % seats;
+    if (activeSeats.includes(next)) return next;
+  }
+  return null;
+}
+
+export class Match {
+  constructor(settings = {}, { random = Math.random, rules } = {}) {
+    this.settings = { ...DEFAULT_MATCH_SETTINGS, ...settings };
+    this.rules = { ...MATCH_RULES, ...rules };
+    this.random = random;
+    this.participants = Array.from(
+      { length: this.settings.opponents + 1 },
+      (_, seat) => ({
+        seat,
+        name: 'Player ' + (seat + 1),
+        points: this.elimination ? this.settings.startingPoints : null,
+        tickets: 0,
+        eliminated: false,
+      })
+    );
+    this.round = 1;
+    this.dealer = this.elimination
+      ? Math.floor(this.random() * this.participants.length)
+      : null;
+    this.history = [];
+    this.kept = this.participants.map(() => []);
+    this.phase = 'round';
+    this.champion = null;
+  }
+
+  get elimination() {
+    return this.settings.mode === 'elimination';
+  }
+
+  get activeSeats() {
+    return this.participants
+      .filter(player => !player.eliminated)
+      .map(player => player.seat);
+  }
+
+  get lastResult() {
+    return this.history.at(-1);
+  }
+
+  get roundSetup() {
+    return {
+      roundId: this.round,
+      activeSeats: this.activeSeats,
+      dealer: this.dealer,
+      kept: this.kept,
+      handSize: this.rules.handSize,
+    };
+  }
+
+  standings() {
+    return this.participants.map(player => ({ ...player }));
+  }
+
+  settle({ roundId, winnerSeat, reason, hands }) {
+    if (
+      this.phase !== 'round' ||
+      roundId !== this.round ||
+      !this.activeSeats.includes(winnerSeat)
+    )
+      return null;
+
+    const echoBomb = reason === 'echo-bomb';
+    const score = this.elimination && !echoBomb;
+    const rows = this.participants.map(player => {
+      const { seat, eliminated } = player;
+      const cards = hands[seat] ?? [];
+      const penalty =
+        score && !eliminated && seat !== winnerSeat
+          ? cards.reduce(
+              (total, card) => total + handCardPoints(card, this.rules),
+              0
+            )
+          : 0;
+      if (score && !eliminated) {
+        player.points -= penalty;
+        player.eliminated = player.points <= 0;
+      }
+      return {
+        seat,
+        penalty,
+        cardCount: cards.length,
+        newlyEliminated: !eliminated && player.eliminated,
+      };
+    });
+
+    const finished =
+      !this.elimination || echoBomb || this.activeSeats.length === 1;
+    if (finished) this.champion = winnerSeat;
+    const award =
+      this.rules.roundTickets +
+      (this.elimination && finished ? this.rules.matchTickets : 0);
+    this.participants[winnerSeat].tickets += award;
+    this.phase = finished ? 'finished' : 'intermission';
+    const result = {
+      roundId,
+      winnerSeat,
+      reason,
+      hands,
+      rows,
+      award,
+      finished,
+      standings: this.standings(),
+    };
+    this.history.push(result);
+    this.kept = this.participants.map(() => []);
+    return result;
+  }
+
+  carryoverLimit(seat) {
+    if (this.phase !== 'intermission' || !this.activeSeats.includes(seat))
+      return 0;
+    const count = this.lastResult.hands[seat].length;
+    return this.settings.carryover === 'all'
+      ? count
+      : Math.min(this.settings.carryover, count);
+  }
+
+  selectCarryover(seat, ids) {
+    if (this.phase !== 'intermission' || !this.activeSeats.includes(seat))
+      return false;
+    const hand = this.lastResult.hands[seat];
+    if (
+      ids.length > this.carryoverLimit(seat) ||
+      new Set(ids).size !== ids.length ||
+      ids.some(id => !hand.some(card => card.id === id))
+    )
+      return false;
+
+    this.kept[seat] = [...ids];
+    return true;
+  }
+
+  nextRound() {
+    if (this.phase !== 'intermission') return false;
+    this.dealer = clockwiseSeat(
+      this.dealer,
+      this.participants.length,
+      this.activeSeats
+    );
+    this.round++;
+    this.phase = 'round';
+    return true;
+  }
+}
