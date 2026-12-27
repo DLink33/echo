@@ -3598,7 +3598,7 @@ test('a final Hand Refresh can win when both piles are empty', async () => {
   expect(game.echo.winner).toBe(user);
 });
 
-test('a last-card Bomb needs a legal counter and wins without detonating it', async () => {
+test('a last-card Bomb needs a legal counter and detonates before winning', async () => {
   const bomb = action('bomb', 'red');
   const fuel = number('red', 2);
   const counter = action('bomb', 'blue');
@@ -3618,9 +3618,10 @@ test('a last-card Bomb needs a legal counter and wins without detonating it', as
   expect(await defender.playCard(counter)).toBe(true);
   expect(game.echo.winner).toBe(defender);
   expect(deck.discardPile.cards.at(-1)).toBe(counter);
-  expect(bomber.hand.cards).toEqual([remaining]);
-  expect(deck.drawPile.cards).toEqual([stock]);
-  expect(game.effectMessages.isPlaying).toBe(false);
+  expect(bomber.hand.cards).toHaveLength(3);
+  expect(bomber.hand.cards).toEqual(expect.arrayContaining([remaining, stock]));
+  expect(deck.discardPile.cards).toEqual([counter]);
+  expect(game.effectMessages.isPlaying).toBe(true);
 });
 
 test.each([

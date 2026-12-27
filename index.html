@@ -10,7 +10,17 @@
     <title>Echo Game</title>
   </head>
   <body>
-    <main class="game-board">
+    <main class="game-shell">
+      <section id="match-hud" class="match-hud" aria-label="Match standings" hidden>
+        <p id="round-label"></p>
+        <p id="seat-points"></p>
+        <div class="match-actions">
+          <button id="pause-button" type="button">Pause</button>
+          <label id="spectator-visibility" hidden><input id="show-hands" type="checkbox" /> Show Hands</label>
+          <button id="skip-match" type="button" hidden>Skip to Results</button>
+        </div>
+      </section>
+      <div class="game-board">
       <canvas
         id="display"
         width="500"
@@ -25,6 +35,14 @@
             <button id="new-game" type="button">New Game</button>
             <button id="exit-game" type="button">Exit</button>
           </div>
+          <p id="lifetime-tickets">Lifetime tickets: 0</p>
+          <label class="menu-setting">
+            <span>Game Mode</span>
+            <select id="game-mode">
+              <option value="elimination">Elimination</option>
+              <option value="quick">Quick Game</option>
+            </select>
+          </label>
           <label class="menu-setting">
             <span>Difficulty</span>
             <select id="opponent-difficulty">
@@ -42,19 +60,50 @@
               <option value="3" selected>3</option>
             </select>
           </label>
+          <div id="elimination-settings">
+            <label class="menu-setting">
+              <span>Starting Points</span>
+              <input id="starting-points" type="number" min="1" max="9007199254740991" value="100" required />
+            </label>
+            <label class="menu-setting">
+              <span>Card Carryover</span>
+              <select id="carryover-mode">
+                <option value="none">None</option>
+                <option value="limited">Limit</option>
+                <option value="all">Entire Hand</option>
+              </select>
+            </label>
+            <label id="carryover-setting" class="menu-setting" hidden>
+              <span>Card Limit</span>
+              <input id="carryover-limit" type="number" min="1" max="178" value="1" />
+            </label>
+          </div>
+          <button id="restore-defaults" type="button">Restore Defaults</button>
           <button id="help-button" type="button" disabled>Help</button>
         </div>
       </section>
+      <dialog id="match-results" class="match-dialog" aria-labelledby="results-title">
+        <h2 id="results-title"></h2>
+        <div id="results-body"></div>
+        <div id="results-actions" class="match-actions"></div>
+      </dialog>
+      <dialog id="pause-dialog" class="match-dialog" aria-labelledby="pause-title">
+        <h2 id="pause-title">Paused</h2>
+        <p id="pause-message" hidden></p>
+        <div id="pause-actions" class="match-actions"></div>
+      </dialog>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <header class="help-header">
           <h2 id="help-title">How to play Echo</h2>
           <form method="dialog"><button type="submit">Close</button></form>
         </header>
         <div class="help-content">
-          <p>Be the first player to empty your hand. Start a game, let the deck shuffle, then click the draw pile to deal seven cards to each player.</p>
+          <p>Click the draw pile after shuffling to deal. In Quick Game, go out to win. In Elimination, survive across rounds or play an Echo Bomb to win the match.</p>
+          <p>Elimination starts at 100 points by default. After an ordinary round, the winner keeps their points. Other players lose the value of their full hand. Numbers cost face value, colored actions cost 8, and wilds cost 12. Players at zero or below are out.</p>
+          <p>If carryover is enabled, survivors can keep cards after scoring. The dealer tops up hands below seven. Each round win earns one ticket, and the Elimination champion earns five more.</p>
           <p>On your turn, match the active color or the rank or symbol of a colored top discard. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or choose to draw. When the drawn card is playable, you can play it or click the pile again to pass.</p>
           <p>When an effect requires you to draw, wait for its messages to finish, then click the draw pile to take the required cards. Computer players take their draws automatically.</p>
-          <p>Playing your only card on your turn wins immediately if the play is legal. Its effect is skipped.</p>
+          <p>Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.</p>
           <h3>Card guide</h3>
           <ul id="help-cards"></ul>
         </div>
@@ -63,6 +112,8 @@
         <span id="game-status-text">Loading card art…</span>
         <span id="wild-color-status" class="visually-hidden"></span>
       </p>
+      </div>
+      <p id="storage-warning" class="storage-warning" role="status" hidden></p>
     </main>
     <script type="module" src="src/index.js"></script>
   </body>

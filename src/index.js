@@ -1,9 +1,18 @@
 import { Game, boardPoint } from './components/game.js';
+import {
+  Match,
+  DEFAULT_MATCH_SETTINGS,
+  handCardPoints,
+} from './components/match.js';
+import { EchoPreferences } from './components/echo-preferences.js';
+import { chooseCarryover } from './components/opponent-strategy.js';
+import { describeCard } from './components/card-help.js';
 import { populateCardGuide } from './components/help-menu.js';
 import {
   cardContainsPoint,
   clearCanvas,
   drawBg,
+  drawCardPreview,
   loadGameArt,
 } from './display.js';
 import { turnMessage } from './turn-message.js';
@@ -25,84 +34,534 @@ function announce(text) {
   statusText.textContent = text;
 }
 
+const query = id => document.querySelector('#' + id);
+const gameMode = query('game-mode');
+const startingPoints = query('starting-points');
+const carryoverMode = query('carryover-mode');
+const carryoverLimit = query('carryover-limit');
+const hud = query('match-hud');
+const results = query('match-results');
+const pause = query('pause-dialog');
+const showHands = query('show-hands');
+const skipButton = query('skip-match');
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function action(label, run) {
+  const button = element('button', label);
+  button.type = 'button';
+  button.addEventListener('click', run);
+  return button;
+}
+
+function frame() {
+  return new Promise(resolve => requestAnimationFrame(resolve));
+}
+
 try {
   await loadGameArt();
   await drawBg();
+  const profile = new EchoPreferences(() => {
+    const warning = query('storage-warning');
+    warning.hidden = false;
+    warning.textContent =
+      'Local storage is unavailable. Settings or tickets may only last until you close this page.';
+  });
   let game = null;
-  let shuffleAttempt = 0;
+  let match = null;
+  let matchId;
+  let roundAttempt = 0;
+  let busy = false;
+  let spectating = false;
+  let skipping = false;
   let advanceCardPreviews;
   let previewTimer;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-  function showWinner(table) {
-    if (game !== table) return;
-    if (table.effectMessages.isPlaying) {
-      requestAnimationFrame(() => showWinner(table));
-      return;
-    }
-    const message = `${table.echo.winner.name.toUpperCase()} WINS!`;
-    winnerMessage.textContent = message;
-    winnerMessage.hidden = false;
-    startButton.hidden = true;
-    winActions.hidden = false;
-    menu.hidden = false;
-    announce(message);
-    newGameButton.focus();
+  function updateSettingsVisibility() {
+    query('elimination-settings').hidden = gameMode.value !== 'elimination';
+    query('carryover-setting').hidden = carryoverMode.value !== 'limited';
   }
 
-  async function shuffleForDeal(table) {
-    const attempt = ++shuffleAttempt;
+  function displayPreferences() {
+    const settings = profile.preferences;
+    gameMode.value = settings.mode;
+    opponents.value = String(settings.opponents);
+    difficulty.value = settings.difficulty;
+    startingPoints.value = String(settings.startingPoints);
+    carryoverMode.value =
+      settings.carryover === 'all'
+        ? 'all'
+        : settings.carryover > 0
+          ? 'limited'
+          : 'none';
+    carryoverLimit.value = String(Number(settings.carryover) || 1);
+    showHands.checked = settings.showHands;
+    updateSettingsVisibility();
+  }
+
+  function readSettings() {
+    return {
+      ...profile.preferences,
+      mode: gameMode.value,
+      opponents: Number(opponents.value),
+      difficulty: difficulty.value,
+      startingPoints: Number(startingPoints.value),
+      carryover:
+        carryoverMode.value === 'all'
+          ? 'all'
+          : carryoverMode.value === 'limited'
+            ? Number(carryoverLimit.value)
+            : 0,
+    };
+  }
+
+  function validateSettings() {
+    if (gameMode.value !== 'elimination') return true;
+    return (
+      startingPoints.reportValidity() &&
+      (carryoverMode.value !== 'limited' || carryoverLimit.reportValidity())
+    );
+  }
+
+  for (const control of [
+    gameMode,
+    opponents,
+    difficulty,
+    startingPoints,
+    carryoverMode,
+    carryoverLimit,
+  ]) {
+    control.addEventListener('change', () => {
+      updateSettingsVisibility();
+      if (validateSettings()) profile.save(readSettings());
+    });
+  }
+  query('restore-defaults').addEventListener('click', () => {
+    profile.save(DEFAULT_MATCH_SETTINGS);
+    displayPreferences();
+  });
+  displayPreferences();
+
+  function updateLifetimeTickets() {
+    query('lifetime-tickets').textContent =
+      'Lifetime tickets: ' + profile.lifetimeTickets;
+  }
+  updateLifetimeTickets();
+
+  function updateHud() {
+    hud.hidden = !match?.elimination;
+    if (hud.hidden) return;
+    const standings = match.standings();
+    query('round-label').textContent =
+      'Round ' + match.round + ' · ' + standings[match.dealer].name + ' deals';
+    query('seat-points').textContent = standings
+      .map(
+        player =>
+          player.name + ' ' + (player.eliminated ? 'Out' : player.points)
+      )
+      .join(' · ');
+    query('spectator-visibility').hidden = !spectating || skipping;
+    skipButton.hidden = !spectating || skipping;
+  }
+
+  function renderStandings(result) {
+    const table = element('table');
+    const heading = element('tr');
+    for (const label of [
+      'Player',
+      'Cards',
+      'Penalty',
+      'Points',
+      'Kept',
+      'Tickets',
+    ]) {
+      const cell = element('th', label);
+      cell.scope = 'col';
+      heading.append(cell);
+    }
+    const head = element('thead');
+    const body = element('tbody');
+    head.append(heading);
+    table.append(head, body);
+    for (const row of result.rows) {
+      const player = result.standings[row.seat];
+      const name =
+        player.name + (row.seat === result.winnerSeat ? ' · Won' : '');
+      const cells = [
+        name,
+        row.cardCount,
+        row.penalty ? '−' + row.penalty : '—',
+        player.eliminated ? 'Out' : player.points,
+        result.finished || player.eliminated
+          ? '—'
+          : match.kept[row.seat].length,
+        player.tickets,
+      ];
+      const line = element('tr');
+      for (const [index, value] of cells.entries()) {
+        const cell = element(index === 0 ? 'th' : 'td', String(value));
+        if (index === 0) cell.scope = 'row';
+        line.append(cell);
+      }
+      body.append(line);
+    }
+    return table;
+  }
+
+  function pickBotCards() {
+    for (const seat of match.activeSeats) {
+      if (seat === 0) continue;
+      const hand = match.lastResult.hands[seat];
+      match.selectCarryover(
+        seat,
+        chooseCarryover(
+          hand,
+          match.carryoverLimit(seat),
+          match.settings.difficulty,
+          match.standings(),
+          seat,
+          match.rules
+        )
+      );
+    }
+  }
+
+  function showResults(table, result) {
+    if (
+      game !== table ||
+      match.lastResult !== result ||
+      skipping ||
+      table.isPaused
+    )
+      return;
+    if (table.effectMessages?.isPlaying) {
+      requestAnimationFrame(() => showResults(table, result));
+      return;
+    }
+
+    const name = result.standings[result.winnerSeat].name;
+    if (!match.elimination && result.reason !== 'echo-bomb') {
+      const message = name.toUpperCase() + ' WINS!';
+      winnerMessage.textContent = message;
+      winnerMessage.hidden = false;
+      startButton.hidden = true;
+      winActions.hidden = false;
+      menu.hidden = false;
+      announce(message);
+      newGameButton.focus();
+      return;
+    }
+
+    if (!result.finished) pickBotCards();
+    renderResults(result, name);
+  }
+
+  function renderResults(
+    result,
+    name = result.standings[result.winnerSeat].name
+  ) {
+    const title = query('results-title');
+    const content = query('results-body');
+    const actions = query('results-actions');
+    const echoBomb = result.reason === 'echo-bomb';
+    title.textContent = echoBomb
+      ? 'Echo Bomb Victory · ' + name
+      : result.finished
+        ? name + ' wins the match'
+        : 'Round ' + result.roundId + ' · ' + name + ' wins';
+    const standings = match.elimination
+      ? renderStandings(result)
+      : element('p', '1 ticket earned by ' + name + '.');
+    content.replaceChildren(standings);
+    actions.replaceChildren();
+
+    if (result.finished) {
+      actions.append(
+        action('New Game', () => startGame()),
+        action('Leave Table', exitGame)
+      );
+    } else {
+      const human = result.standings[0];
+      const limit = match.carryoverLimit(0);
+      const cards = result.hands[0];
+      if (!spectating && cards.length) {
+        content.append(
+          element(
+            'p',
+            limit
+              ? 'Choose up to ' + limit + ' cards to keep.'
+              : 'Your remaining cards'
+          )
+        );
+        const cardList = element('div');
+        cardList.className = 'carryover-cards';
+        const buttons = [];
+        function refreshSelection() {
+          const kept = match.kept[0];
+          for (const { button, card } of buttons) {
+            const selected = kept.includes(card.id);
+            button.setAttribute('aria-pressed', String(selected));
+            button.disabled = !selected && kept.length >= limit;
+          }
+          content.replaceChild(renderStandings(result), content.firstChild);
+        }
+        for (const card of cards) {
+          const label = handCardPoints(card, match.rules) + ' pts';
+          const item = limit
+            ? action(label, () => {
+                const kept = match.kept[0];
+                match.selectCarryover(
+                  0,
+                  kept.includes(card.id)
+                    ? kept.filter(id => id !== card.id)
+                    : [...kept, card.id]
+                );
+                refreshSelection();
+              })
+            : element('span', label);
+          item.className = 'carryover-card';
+          item.setAttribute(
+            'aria-label',
+            describeCard(card).name + ', ' + label
+          );
+          const preview = element('canvas');
+          preview.width = 72;
+          preview.height = 100;
+          preview.setAttribute('aria-hidden', 'true');
+          drawCardPreview(preview.getContext('2d'), card);
+          item.prepend(preview);
+          cardList.append(item);
+          if (limit) buttons.push({ button: item, card });
+        }
+        content.append(cardList);
+        if (limit) {
+          refreshSelection();
+          actions.append(
+            action('Keep None', () => {
+              match.selectCarryover(0, []);
+              advance();
+            })
+          );
+        }
+      }
+      if (human.eliminated && !spectating) {
+        actions.append(
+          action('Spectate', () => {
+            spectating = true;
+            game.spectatorHands = profile.preferences.showHands;
+            advance();
+          }),
+          action('Skip to Results', startSkip)
+        );
+      } else if (!spectating) {
+        actions.append(action('Next Round', advance));
+      }
+      actions.append(action('Leave Table', () => openPause('leave')));
+    }
+    if (!results.open) results.showModal();
+    announce(title.textContent);
+
+    if (!result.finished && spectating && !skipping) {
+      actions.prepend(
+        action('Next Round', advance),
+        action('Skip to Results', startSkip)
+      );
+      const table = game;
+      const currentMatch = match;
+      setTimeout(() => {
+        if (
+          game === table &&
+          currentMatch.phase === 'intermission' &&
+          currentMatch.lastResult === result &&
+          !table.isPaused &&
+          !skipping
+        )
+          advance();
+      }, 2400);
+    }
+  }
+
+  function settleRound(table, outcome) {
+    if (table !== game) return;
+    const result = match.settle(outcome);
+    if (!result) return;
+    if (result.winnerSeat === 0) {
+      profile.award(matchId, result.standings[0].tickets);
+      updateLifetimeTickets();
+    }
+    updateHud();
+    showResults(table, result);
+  }
+
+  function handleRoundError(table, attempt, error) {
+    if (table !== game || attempt !== roundAttempt) return;
+    console.error(error);
+    announce('The deal could not finish.');
+    openPause('retry');
+  }
+
+  async function prepareRound(table, setup = true) {
+    const attempt = ++roundAttempt;
+    busy = true;
     table.readyToDeal = false;
     canvas.style.cursor = '';
     wildColorStatus.textContent = '';
     announce('Shuffling…');
     try {
+      if (setup) table.resetDeck(match.roundSetup);
       table.draw();
-      // Paint the stacked deck before the shuffle starts moving it.
-      await new Promise(resolve => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
-      });
-      if (attempt !== shuffleAttempt) return;
-      const shuffled = await table.shuffleDeck();
-      if (attempt !== shuffleAttempt || !shuffled) return;
+      await new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
+      if (attempt !== roundAttempt) return;
+      if (!(await table.shuffleDeck())) return;
+      if (attempt !== roundAttempt) return;
       table.readyToDeal = true;
       announce('Click the draw pile to deal.');
+      if (spectating && !table.isPaused && !skipping) await dealRound(table);
     } catch (error) {
-      console.error(error);
-      if (attempt === shuffleAttempt)
-        announce('The shuffle could not finish. Press R to reset.');
+      handleRoundError(table, attempt, error);
+    } finally {
+      if (attempt === roundAttempt) busy = false;
     }
   }
 
-  function startGame() {
-    if (game && !game.echo.winner) return;
+  async function dealRound(table) {
+    const attempt = roundAttempt;
+    busy = true;
+    table.readyToDeal = false;
+    canvas.style.cursor = '';
+    announce('Dealing…');
+    try {
+      await table.deal();
+    } catch (error) {
+      handleRoundError(table, attempt, error);
+    } finally {
+      if (attempt === roundAttempt) busy = false;
+    }
+  }
+
+  function advance() {
+    if (!match.nextRound()) return;
+    results.close();
+    updateHud();
+    prepareRound(game);
+  }
+
+  async function startSkip() {
+    const table = game;
+    const currentMatch = match;
+    if (skipping || !table || currentMatch.phase === 'finished') return;
+    spectating = true;
+    skipping = true;
+    table.autoPlayOpponents = false;
+    table.cancelOpponentTurn();
+    if (results.open) results.close();
+    updateHud();
+    announce('Playing the remaining rounds…');
+    try {
+      while (game === table && (busy || table.playInProgress)) await frame();
+      if (game !== table) return;
+      table.disablePresentation();
+      let actionsInRound = 0;
+      while (game === table && currentMatch.phase !== 'finished') {
+        if (table.isPaused) {
+          await frame();
+          continue;
+        }
+        if (currentMatch.phase === 'intermission') {
+          pickBotCards();
+          currentMatch.nextRound();
+          table.resetDeck(currentMatch.roundSetup);
+          actionsInRound = 0;
+        }
+        if (!table.dealFinished) {
+          if (!table.readyToDeal) await table.shuffleDeck();
+          await table.deal();
+        }
+        if (game !== table || currentMatch.phase !== 'round') continue;
+        if (!(await table.playOpponentTurn()))
+          throw new Error('The next opponent could not move.');
+        actionsInRound++;
+        if (actionsInRound % 40 === 0) await frame();
+        if (actionsInRound >= 6000)
+          throw new Error('The remaining round exceeded the simulation limit.');
+      }
+      if (game !== table) return;
+      skipping = false;
+      updateHud();
+      renderResults(currentMatch.lastResult);
+    } catch (error) {
+      if (game !== table) return;
+      console.error(error);
+      skipping = false;
+      openPause('simulation');
+    }
+  }
+
+  function startGame(settings) {
+    if (!settings?.mode && !validateSettings()) return;
+    if (!settings?.mode) {
+      profile.save(readSettings());
+      settings = profile.preferences;
+    }
+    ++roundAttempt;
     game?.stop();
-    const table = new Game(false, { numPlayers: Number(opponents.value) + 1 });
+    if (results.open) results.close();
+    if (pause.open) pause.close();
+    match = new Match(settings);
+    matchId =
+      globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random();
+    spectating = false;
+    skipping = false;
+    showHands.checked = profile.preferences.showHands;
+    const table = new Game(false, {
+      numPlayers: match.participants.length,
+      random: match.random,
+    });
     game = table;
     window.game = table;
     for (let seat = 1; seat < table.echo.players.length; seat++) {
-      table.setPlayerDifficulty(seat, difficulty.value);
+      table.setPlayerDifficulty(seat, settings.difficulty);
     }
+    table.echo.players[0].sortByValue = profile.preferences.sortByValue;
+    table.onHandSortChange = sortByValue =>
+      profile.save({ ...profile.preferences, sortByValue });
+    table.onRoundEnd = outcome => settleRound(table, outcome);
     table.onTurnChange = () => {
-      if (table.echo.winner) showWinner(table);
-      else announce(turnMessage(table));
+      if (game !== table) return;
+      if (!table.echo.winner && !skipping) announce(turnMessage(table));
       wildColorStatus.textContent =
         table.activePlayer && table.wildColor
           ? `Wild color is ${table.wildColor}.`
           : '';
     };
 
+    winnerMessage.hidden = true;
+    winActions.hidden = true;
+    startButton.hidden = false;
     menu.hidden = true;
+    updateHud();
     table.run();
-    shuffleForDeal(table);
+    prepareRound(table);
   }
 
   function exitGame() {
     if (!game) return;
-    shuffleAttempt++;
+    ++roundAttempt;
     game.stop();
     game = null;
+    match = null;
     window.game = null;
+    if (results.open) results.close();
+    if (pause.open) pause.close();
+    updateLifetimeTickets();
+    updateHud();
     clearCanvas();
     drawBg();
     winnerMessage.hidden = true;
@@ -113,9 +572,81 @@ try {
     startButton.focus();
   }
 
-  startButton.addEventListener('click', startGame);
-  newGameButton.addEventListener('click', startGame);
-  document.querySelector('#exit-game').addEventListener('click', exitGame);
+  function resumeGame() {
+    if (!game?.isPaused) return;
+    game.setPaused(false);
+    if (match.lastResult && game.echo.gameOver)
+      showResults(game, match.lastResult);
+    else if (spectating && !skipping && game.readyToDeal) dealRound(game);
+  }
+
+  function openPause(intent) {
+    if (!game) return;
+    const table = game;
+    table.setPaused(true);
+    const actions = query('pause-actions');
+    const message = query('pause-message');
+    const restart = match.elimination ? 'Restart Match' : 'Restart Game';
+    const restartAction = () => startGame(match.settings);
+    const close = () => {
+      pause.close();
+      resumeGame();
+    };
+    message.hidden = !intent;
+    actions.replaceChildren();
+    if (intent === 'restart' || intent === 'leave') {
+      message.textContent =
+        intent === 'restart'
+          ? 'Start over with the same settings? Your earned tickets are saved.'
+          : 'Leave this match? Your earned tickets are saved.';
+      actions.append(
+        action('Cancel', close),
+        action(
+          intent === 'restart' ? restart : 'Leave Table',
+          intent === 'restart' ? restartAction : exitGame
+        )
+      );
+    } else if (intent === 'retry') {
+      message.textContent =
+        'The round could not be dealt. Try the deal again or leave the table.';
+      actions.append(
+        action('Retry Deal', () => {
+          pause.close();
+          table.setPaused(false);
+          prepareRound(table);
+        }),
+        action('Leave Table', () => openPause('leave'))
+      );
+    } else if (intent === 'simulation') {
+      message.textContent =
+        'The remaining rounds could not be completed. Your earned tickets are saved.';
+      actions.append(action('Leave Table', exitGame));
+    } else {
+      actions.append(
+        action('Resume', close),
+        action(restart, () => openPause('restart')),
+        action('Leave Table', () => openPause('leave'))
+      );
+    }
+    if (!pause.open) pause.showModal();
+  }
+
+  results.addEventListener('cancel', event => event.preventDefault());
+  pause.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (match?.phase === 'round' && game?.headless && !skipping) return;
+    pause.close();
+    resumeGame();
+  });
+  query('pause-button').addEventListener('click', () => openPause());
+  skipButton.addEventListener('click', startSkip);
+  showHands.addEventListener('change', () => {
+    game.spectatorHands = showHands.checked;
+    profile.save({ ...profile.preferences, showHands: showHands.checked });
+  });
+  startButton.addEventListener('click', () => startGame());
+  newGameButton.addEventListener('click', () => startGame());
+  query('exit-game').addEventListener('click', exitGame);
   helpButton.addEventListener('click', () => {
     if (helpDialog.open) return;
     advanceCardPreviews ??= populateCardGuide(
@@ -145,20 +676,9 @@ try {
         ? 'pointer'
         : '';
   });
-  canvas.addEventListener('click', async event => {
-    if (!game?.readyToDeal || !overDrawPile(event)) return;
-    game.readyToDeal = false;
-    canvas.style.cursor = '';
-    announce('Dealing…');
-    const table = game;
-    const deal = table.deal();
-    try {
-      await deal;
-    } catch (error) {
-      console.error(error);
-      if (game === table && table.dealFinished === deal)
-        announce('The deal could not finish. Press R to reset.');
-    }
+  canvas.addEventListener('click', event => {
+    if (!game?.readyToDeal || game.isPaused || !overDrawPile(event)) return;
+    dealRound(game);
   });
 
   document.addEventListener('keydown', event => {
@@ -178,9 +698,16 @@ try {
     if (!game && event.key === 'Enter' && !event.target?.closest?.('button')) {
       event.preventDefault();
       startGame();
-    } else if (game && !game.echo.winner && event.key.toLowerCase() === 'r') {
-      game.resetDeck();
-      shuffleForDeal(game);
+    } else if (
+      game &&
+      !pause.open &&
+      !results.open &&
+      match.phase !== 'finished'
+    ) {
+      if (event.key === 'Escape' || event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        openPause(event.key.toLowerCase() === 'r' ? 'restart' : undefined);
+      }
     }
   });
 } catch (error) {

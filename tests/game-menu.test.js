@@ -43,6 +43,18 @@ vi.mock('../src/components/game.js', async importOriginal => {
       shuffleDeck = setup.shuffle;
       deal = setup.deal;
       setPlayerDifficulty = setup.setDifficulty;
+      resetDeck(options) {
+        this.roundId = options.roundId;
+      }
+      win(winnerSeat, reason = 'empty-hand') {
+        this.echo.winner = this.echo.players[winnerSeat];
+        this.onRoundEnd({
+          roundId: this.roundId,
+          winnerSeat,
+          reason,
+          hands: this.echo.players.map(() => []),
+        });
+      }
     },
   };
 });
@@ -61,6 +73,10 @@ function element(properties = {}) {
       this.children.push(...nodes);
     },
     focus: vi.fn(),
+    reportValidity: () => true,
+    replaceChildren(...nodes) {
+      this.children = nodes;
+    },
     setAttribute() {},
     click() {
       this.dispatchEvent(new Event('click'));
@@ -73,7 +89,7 @@ function element(properties = {}) {
   return node;
 }
 
-async function loadMenu() {
+async function loadMenu(mode = 'quick') {
   const canvas = element({
     width: 500,
     height: 500,
@@ -118,6 +134,38 @@ async function loadMenu() {
     '#game-status-text': status,
     '#wild-color-status': {},
   };
+  for (const id of [
+    'game-mode',
+    'starting-points',
+    'carryover-mode',
+    'carryover-limit',
+    'match-hud',
+    'match-results',
+    'pause-dialog',
+    'show-hands',
+    'skip-match',
+    'storage-warning',
+    'elimination-settings',
+    'carryover-setting',
+    'restore-defaults',
+    'lifetime-tickets',
+    'round-label',
+    'seat-points',
+    'spectator-visibility',
+    'results-title',
+    'results-body',
+    'results-actions',
+    'pause-button',
+  ]) {
+    elements['#' + id] = element({
+      showModal() {
+        this.open = true;
+      },
+      close() {
+        this.open = false;
+      },
+    });
+  }
   const ctx = {
     save() {},
     restore() {},
@@ -137,6 +185,24 @@ async function loadMenu() {
   const window = {};
   vi.stubGlobal('document', document);
   vi.stubGlobal('window', window);
+  const storage = new Map([
+    [
+      'echo.preferences',
+      JSON.stringify({
+        mode,
+        opponents: 2,
+        difficulty: 'hard',
+      }),
+    ],
+  ]);
+  vi.stubGlobal('localStorage', {
+    get length() {
+      return storage.size;
+    },
+    key: index => [...storage.keys()][index],
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  });
   vi.stubGlobal('requestAnimationFrame', callback => frames.push(callback));
   let finishShuffle;
   setup.shuffle.mockImplementation(
@@ -172,6 +238,8 @@ async function loadMenu() {
     click,
     enter,
     finishShuffle: () => finishShuffle(true),
+    elements,
+    storage,
   };
 }
 
@@ -244,9 +312,8 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   } = await loadMenu();
   button.click();
   const firstGame = window.game;
-  firstGame.echo.winner = firstGame.echo.players[0];
   firstGame.effectMessages.isPlaying = true;
-  firstGame.onTurnChange();
+  firstGame.win(0);
   expect(menu.hidden).toBe(true);
   firstGame.effectMessages.isPlaying = false;
   frames.pop()();
@@ -265,8 +332,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(setup.stop).toHaveBeenCalledOnce();
   expect(menu.hidden).toBe(true);
 
-  secondGame.echo.winner = secondGame.echo.players[1];
-  secondGame.onTurnChange();
+  secondGame.win(1);
   expect(winner.textContent).toBe('PLAYER 2 WINS!');
   exit.click();
   expect(window.game).toBeNull();
@@ -335,4 +401,31 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   helpButton.click();
   expect(guide.children).toHaveLength(19);
   dialog.close();
+});
+
+test('Elimination shows intermission and deposits the round ticket before continuing', async () => {
+  const { button, window, elements, storage } = await loadMenu('elimination');
+  button.click();
+  window.game.win(0);
+  expect(elements['#match-results'].open).toBe(true);
+  expect(elements['#results-title'].textContent).toBe(
+    'Round 1 · Player 1 wins'
+  );
+  expect(elements['#lifetime-tickets'].textContent).toBe('Lifetime tickets: 1');
+  expect(
+    [...storage]
+      .filter(([key]) => key.startsWith('echo.tickets.'))
+      .map(([, amount]) => amount)
+  ).toEqual(['1']);
+  const advance = elements['#results-actions'].children.find(
+    node => node.textContent === 'Next Round'
+  );
+  advance.click();
+  expect(elements['#match-results'].open).toBe(false);
+  expect(window.game.roundId).toBe(2);
+  window.game.win(0, 'echo-bomb');
+  expect(elements['#results-title'].textContent).toBe(
+    'Echo Bomb Victory · Player 1'
+  );
+  expect(elements['#lifetime-tickets'].textContent).toBe('Lifetime tickets: 7');
 });

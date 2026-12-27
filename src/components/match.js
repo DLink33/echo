@@ -75,6 +75,13 @@ export class Match {
       dealer: this.dealer,
       kept: this.kept,
       handSize: this.rules.handSize,
+      publicState: this.elimination
+        ? {
+            standings: this.standings(),
+            carryover: this.settings.carryover,
+            rules: this.rules,
+          }
+        : null,
     };
   }
 

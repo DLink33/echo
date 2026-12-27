@@ -1,3 +1,4 @@
+import { handCardPoints } from './match.js';
 import { COLORS } from './deck.js';
 import {
   bestCompanions,
@@ -309,6 +310,109 @@ function evaluate(game, context, card, companions) {
   };
 }
 
+function bombColors(cards) {
+  return new Set(
+    cards.filter(card => card.type === 'bomb').map(card => card.color)
+  );
+}
+
+function penalty(cards, rules) {
+  return cards.reduce((sum, card) => sum + handCardPoints(card, rules), 0);
+}
+
+export function chooseCarryover(
+  hand,
+  limit,
+  difficulty,
+  standings,
+  seat,
+  rules
+) {
+  const kept = [];
+  const own = standings[seat].points;
+  const strongestOpponent = Math.max(
+    0,
+    ...standings
+      .filter(entry => entry.seat !== seat && !entry.eliminated)
+      .map(entry => entry.points)
+  );
+  const hard = difficulty === 'hard';
+  const skilled = hard || difficulty === 'medium';
+
+  function rate(card) {
+    const candidate = [...kept, card];
+    const colors = bombColors(kept);
+    const addedColor = card.type === 'bomb' && !colors.has(card.color);
+    if (difficulty === 'dumb') return 1 - value(card);
+    if (!skilled)
+      return value(card) - (kept.length >= rules.handSize ? 1.1 : 0.15);
+    const points = penalty(candidate, rules);
+    const optionValue =
+      value(card) +
+      (sequencePotential(candidate) - sequencePotential(kept)) * 0.45 +
+      (addedColor ? 0.8 + 0.5 * colors.size : 0);
+    const extraHandCost = kept.length >= rules.handSize ? 1.45 : 0.4;
+    const drawCost =
+      kept.length < rules.handSize && hard && colors.size >= 2 && !addedColor
+        ? 0.95
+        : 0;
+    const risk = Math.min(
+      2.5,
+      (hard ? points : handCardPoints(card, rules)) / Math.max(1, own)
+    );
+    const comeback =
+      hard && own * 2 < strongestOpponent && addedColor ? 0.7 : 0;
+    return optionValue - extraHandCost - drawCost - risk + comeback;
+  }
+
+  const available = [...hand];
+  while (kept.length < limit && available.length) {
+    const next = bestChoice(available, rate);
+    if (rate(next) <= 0) break;
+    kept.push(next);
+    available.splice(available.indexOf(next), 1);
+  }
+  return kept.map(card => card.id);
+}
+
+function strategicMatchMove(game, context, move) {
+  const { match, player, hard } = context;
+  if (!match || !move.rest.length) return 0;
+  const { standings, carryover, rules } = match;
+  const { players, currentPlayer, nextPlayer } = game.echo;
+  const own = standings[currentPlayer].points;
+  const restPoints = penalty(move.rest, rules);
+  const removedPoints = penalty(context.hand, rules) - restPoints;
+  const closest = Math.min(
+    ...players
+      .filter((other, seat) => other !== player && !standings[seat].eliminated)
+      .map(other => other.hand.cards.length)
+  );
+  const pressure = closest <= 2 ? 0.36 : 0.13;
+  const danger = restPoints >= own ? 2 + (closest <= 2 ? 5 : 0) : 0;
+  const colors = bombColors(move.rest).size;
+  const progress = colors === 3 ? 3 : colors === 2 ? 1 : 0;
+  let score = removedPoints * pressure - danger;
+  score += progress * (carryover ? 1.5 : 1);
+
+  if (hard) {
+    const opponent = standings[nextPlayer];
+    const leader = Math.max(
+      ...standings
+        .filter(entry => entry.seat !== currentPlayer && !entry.eliminated)
+        .map(entry => entry.points)
+    );
+    if (leader > 2 * own) score += progress * 1.4;
+    if (
+      opponent &&
+      opponent.points <= 30 &&
+      ['wild4', 'draw2', 'draw7', 'battle', 'bomb'].includes(move.effect)
+    )
+      score += (31 - opponent.points) / 18;
+  }
+  return score;
+}
+
 // Project continuations across the next two own turns. Opponents may change
 // the discard, so a follow-up in the same color is discounted; a repeated
 // turn after a Skip or Reverse has no such uncertainty.
@@ -373,7 +477,15 @@ export function chooseOpponentMove(game, player, difficulty) {
     (game.isBombFinishPending && difficulty === 'dumb')
   )
     return { card: null };
-  if (hand.length === 1 && playable.length)
+  const lastCardSelfCounter =
+    playable[0]?.type === 'bomb' &&
+    game.pendingBomb === player &&
+    game.echo.deck.drawableCount;
+  if (
+    hand.length === 1 &&
+    playable.length &&
+    !(lastCardSelfCounter && ['hard', 'medium'].includes(difficulty))
+  )
     return {
       card: difficulty === 'dumb' && game.canDraw(player) ? null : playable[0],
     };
@@ -408,6 +520,8 @@ export function chooseOpponentMove(game, player, difficulty) {
     hand,
     next,
     nextSize: next?.hand.cards.length ?? 0,
+    hard,
+    match: !dumb ? game.roundSetup?.publicState : null,
     dumb,
     odds,
     seats: players.filter(p => p.hand.cards.length).length,
@@ -438,6 +552,8 @@ export function chooseOpponentMove(game, player, difficulty) {
       moves.push(evaluate(game, context, card, companions));
     }
   }
+  for (const move of moves)
+    move.score += strategicMatchMove(game, context, move);
   moves.sort((a, b) => (dumb ? a.score - b.score : b.score - a.score));
   let best = moves[0];
   if (!best) return { card: null };
@@ -455,11 +571,26 @@ export function chooseOpponentMove(game, player, difficulty) {
   }
   if (!game.isBombFinishPending && game.canDraw(player)) {
     const triggersTrap = game.trap === 1 && !game.drawnCard;
+    const match = context.match;
+    const own = match?.standings[game.echo.currentPlayer].points;
+    const chaseBomb =
+      hard &&
+      !game.drawnCard &&
+      match &&
+      bombColors(hand).size === 3 &&
+      !triggersTrap &&
+      game.echo.deck.drawableCount > 0 &&
+      (own > penalty(hand, match.rules) + 12 ||
+        match.standings.some(
+          opponent => !opponent.eliminated && opponent.points > own * 2
+        ));
     const drawScore =
+      (chaseBomb ? 3.5 : 0) +
       (game.drawnCard ? 0 : -1.5) -
       (triggersTrap ? game.rules.trapPenalty * context.multiplier : 0);
     if (
       (hard && best.score < drawScore) ||
+      (lastCardSelfCounter && difficulty === 'medium' && !game.drawnCard) ||
       (dumb && !best.rest.length && best.score > 10) ||
       (dumb && triggersTrap && drawScore < best.score)
     )

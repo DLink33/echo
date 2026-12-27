@@ -218,3 +218,154 @@ body .companion-picker {
   max-width: calc(var(--board-size) - 24px);
   max-height: calc(var(--board-size) - 24px);
 }
+
+.game-shell {
+  width: var(--board-size);
+}
+
+.match-hud {
+  padding: 0.45rem 0.65rem;
+  background: #18202c;
+  font-size: 0.85rem;
+}
+
+.match-hud p {
+  margin: 0.25rem 0;
+}
+
+#round-label,
+#lifetime-tickets {
+  font-weight: 650;
+}
+
+#lifetime-tickets {
+  margin: 0;
+}
+
+#elimination-settings {
+  display: grid;
+  gap: 0.35rem;
+}
+
+#elimination-settings .menu-setting {
+  grid-template-columns: 8em auto;
+}
+
+#elimination-settings input {
+  width: 5em;
+  font: inherit;
+  color: inherit;
+  background: #18202c;
+  border: 1px solid #77889d;
+  border-radius: 3px;
+}
+
+.match-dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(0.75rem, 4vw, 1.4rem);
+  border: 1px solid #65768d;
+  border-radius: 8px;
+  background: #131a24;
+  color: #eef2f7;
+  overflow: auto;
+}
+
+.match-dialog::backdrop {
+  background: #070b11b3;
+}
+
+.match-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+}
+
+.match-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(0.68rem, 2.6vw, 0.9rem);
+}
+
+.match-dialog :is(th, td) {
+  border-bottom: 1px solid #344153;
+  padding: 0.35rem 0.2rem;
+  text-align: right;
+}
+
+.match-dialog :is(th, td):first-child {
+  text-align: left;
+}
+
+.match-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.match-actions button {
+  border: 1px solid #65768d;
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: #222e3d;
+  cursor: pointer;
+}
+
+.match-actions button:hover,
+.match-actions button:focus-visible {
+  border-color: #c7d9ef;
+  background: #304056;
+}
+
+.carryover-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: min(16rem, 36dvh);
+  overflow: auto;
+}
+
+.carryover-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  border: 1px solid #65768d;
+  border-radius: 4px;
+  padding: 0.3rem;
+  font: inherit;
+  font-size: 0.7rem;
+  color: inherit;
+  background: #18202c;
+}
+
+button.carryover-card {
+  cursor: pointer;
+}
+
+.carryover-card[aria-pressed='true'] {
+  border-color: #e6c36a;
+  background: #473b25;
+}
+
+.carryover-card canvas {
+  width: 38px;
+  height: auto;
+}
+
+.storage-warning {
+  font-size: 0.85rem;
+  color: #f3d495;
+}
+
+.match-hud[hidden],
+.menu-setting[hidden] {
+  display: none;
+}
+
+#elimination-settings[hidden] {
+  display: none;
+}

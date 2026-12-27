@@ -16,6 +16,7 @@ import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
 import { EffectMessages } from './effect-messages.js';
 import { STANDARD_RULES } from './game-rules.js';
+import { clockwiseSeat } from './match.js';
 import { OpponentMemory } from './opponent-memory.js';
 import {
   chooseOpponentColor,
@@ -51,7 +52,15 @@ const ECHO_LAND_DURATION = 290;
 const ECHO_HOLD_DURATION = 340;
 const ECHO_EASING = 'easeInOutSin';
 const MIMIC_TRANSFORM_DURATION = 620;
+function canOpenRound(card) {
+  return (
+    card.type !== 'wild4' && !Object.hasOwn(EXPANSION_CARD_NAMES, card.type)
+  );
+}
+
 const DRAW_ATTACKS = new Set(['draw2', 'wild4']);
+const ECHO_BOMB_EFFECT = (game, player) =>
+  game.finishRound(player, 'echo-bomb');
 const BOMB_DETONATION = 'Bomb detonation';
 const BATTLE_REVEAL_DURATION = 1500;
 const TRAP_COLORS = ['#e94152', '#e6ae13', '#23985d', '#4974ed', '#fff'];
@@ -126,6 +135,9 @@ export class Game {
     this.rules = { ...STANDARD_RULES, ...rules };
     this.onEvent = onEvent;
     this.onTurnChange = null;
+    this.onRoundEnd = null;
+    this.onHandSortChange = null;
+    this.spectatorHands = false;
     this.debugHistory = debug ? new DebugHistory() : null;
     this.drawCounts = new Map();
     this.effectMessages = headless ? null : new EffectMessages();
@@ -282,6 +294,7 @@ export class Game {
     this.setHoveredCard(this.userCardAt(event, true));
   }
   handleBoardClick(event) {
+    if (this.isPaused) return;
     const player = this.echo.players[0];
     if (!player.isUser) return;
     if (this.forcedDraw) {
@@ -456,6 +469,7 @@ export class Game {
     this.onTurnChange?.();
   }
   async handleKeyDown(event) {
+    if (this.isPaused) return;
     if (event.key === 'Escape' && this.comboSelection && !this.playInProgress) {
       this.comboSelection = null;
       this.onTurnChange?.();
@@ -483,7 +497,10 @@ export class Game {
     }
 
     if (this.isRunning && !this.echoBombEffect && this.dealFinished === deal) {
-      this.echo.players[0].toggleHandSort();
+      const player = this.echo.players[0];
+      if (!player.isUser) return;
+      player.toggleHandSort();
+      this.onHandSortChange?.(player.sortByValue);
     }
   }
   update() {
@@ -534,6 +551,9 @@ export class Game {
         ? new Set(deck.discardPile.cards)
         : null;
     const userCards = players[0].isUser ? players[0].hand.cards : [];
+    const revealedHands = this.spectatorHands
+      ? new Set(players.flatMap(player => player.hand.cards))
+      : null;
     const lift = this.getHoverLift();
     const helpPoint = this.cardHelp?.boardPoint();
     let helpCard = null;
@@ -541,10 +561,11 @@ export class Game {
       if (this.echoBombEffect?.bombs.includes(currentActor)) continue;
       const inDiscardPile = visibleDiscards?.has(currentActor);
       const faceUp =
-        this.showFaces === false &&
+        revealedHands?.has(currentActor) ||
+        (this.showFaces === false &&
         (userCards.includes(currentActor) || inDiscardPile)
           ? true
-          : (this.showFaces ?? currentActor.faceUp);
+          : (this.showFaces ?? currentActor.faceUp));
       let tilt = 0;
       if (!currentActor.transform.dest) {
         if (currentActor === topDiscard) tilt = surgeTilt;
@@ -765,6 +786,7 @@ export class Game {
     return order;
   }
   integrate() {
+    if (this.isPaused) return;
     this.draw();
     this.update();
     if (
@@ -803,8 +825,10 @@ export class Game {
     this.resetDeck();
   }
 
-  resetDeck() {
+  resetDeck(setup = null) {
     this.cancelRound();
+    this.matchRoundId = setup?.roundId;
+    this.roundSetup = setup;
     this.opponentMemory.weakness.clear();
     this.debugHistory?.clear();
     this.dealFinished = null;
@@ -820,13 +844,15 @@ export class Game {
     this.drawPlayOptions = null;
 
     const { deck, players } = this.echo;
-    this.echo.direction = false;
+    this.echo.direction = setup?.dealer != null;
     this.echo.winner = null;
     this.echo.gameOver = false;
     for (const player of players) {
       player.hand.cards.length = 0;
     }
-    deck.resetDeck(this.startingCards);
+    const byId = new Map(this.startingCards.map(card => [card.id, card]));
+    const retained = new Set(setup?.kept.flat() ?? []);
+    deck.resetDeck(this.startingCards.filter(card => !retained.has(card.id)));
     for (const card of this.startingCards) {
       card.transform.resetMove();
       card.setPosition(deck.drawPile.pos);
@@ -834,6 +860,17 @@ export class Game {
       card.faceUp = this.test;
     }
     this.actors = this.headless ? [] : [...this.startingCards];
+    for (const [seat, ids] of (setup?.kept ?? []).entries()) {
+      const player = players[seat];
+      for (const id of ids) {
+        const card = byId.get(id);
+        card.faceUp = player.isUser;
+        card.setPosition(player.hand.pos);
+        player.hand.cards.push(card);
+        this.bringActorToFront(card);
+      }
+      player.adjustCardPositions();
+    }
     deck.adjustCardPositions();
   }
 
@@ -902,8 +939,11 @@ export class Game {
     if (this.shuffleFinished) return this.shuffleFinished;
     const { deck } = this.echo;
     const { cards } = deck.drawPile;
-    if (this.dealFinished || cards.length < 2) {
-      return Promise.resolve(false);
+    if (this.dealFinished) return Promise.resolve(false);
+    if (cards.length < 2) return Promise.resolve(cards.length === 1);
+    if (this.headless) {
+      deck.shuffleCards(cards);
+      return Promise.resolve(true);
     }
 
     const controller = new AbortController();
@@ -1016,7 +1056,21 @@ export class Game {
     signal
   ) {
     const { numPlayers, players, deck } = this.echo;
-    let handSizes = players.map(() => handSize);
+    const setup = this.roundSetup;
+    const elimination = setup?.dealer != null;
+    let handSizes = players.map((player, seat) =>
+      setup && !setup.activeSeats.includes(seat)
+        ? 0
+        : Math.max(0, (setup?.handSize ?? handSize) - player.hand.cards.length)
+    );
+    let reservedOpening;
+    if (elimination) {
+      const cards = deck.drawPile.cards;
+      const opener = cards.findLastIndex(canOpenRound);
+      if (opener >= 0) {
+        [reservedOpening] = cards.splice(opener, 1);
+      }
+    }
     if (dealAll) {
       const cardCount = deck.drawPile.cards.length;
       const cardsPerPlayer = Math.floor(cardCount / numPlayers);
@@ -1027,7 +1081,8 @@ export class Game {
     }
 
     const method =
-      dealMethod ?? (randInt(0, 1) === 0 ? 'round-robin' : 'batch');
+      dealMethod ??
+      (elimination || randInt(0, 1) === 0 ? 'round-robin' : 'batch');
     if (method === 'batch') {
       await this.echo.batchDeal(handSizes, dealDuration, signal);
     } else {
@@ -1035,7 +1090,10 @@ export class Game {
     }
     signal.throwIfAborted();
 
-    let firstSeat = players.findIndex(player => player.hand.cards.length > 0);
+    if (reservedOpening) deck.drawPile.cards.push(reservedOpening);
+    let firstSeat = elimination
+      ? clockwiseSeat(setup.dealer, players.length, setup.activeSeats)
+      : players.findIndex(player => player.hand.cards.length > 0);
     this.onEvent?.({ type: 'deal', players });
     const openingCard = this.selectOpeningCard();
     this.onEvent?.({ type: 'opening', card: openingCard });
@@ -1088,8 +1146,7 @@ export class Game {
   selectOpeningCard() {
     const { deck } = this.echo;
     const { cards } = deck.drawPile;
-    const canOpen = card =>
-      card.type !== 'wild4' && !Object.hasOwn(EXPANSION_CARD_NAMES, card.type);
+    const canOpen = canOpenRound;
     const topCard = cards.at(-1);
     if (!topCard || canOpen(topCard)) return topCard;
 
@@ -1252,8 +1309,12 @@ export class Game {
       player: player.name,
       message: `played Echo Bomb and won the round (${rest.length} additional cards discarded).`,
     });
-    this.finishRound(player);
+    this.applyCombinationEffect(ECHO_BOMB_EFFECT, player);
     return true;
+  }
+
+  applyCombinationEffect(effect, player) {
+    effect(this, player);
   }
 
   async playCard(player, card, color, companions, chosenMimicRank) {
@@ -1274,7 +1335,9 @@ export class Game {
     const singleCardWin = !fromDiscard && player.hand.cards.length === 1;
     const echoSource =
       !singleCardWin && card.type === 'echo' ? this.getEchoSource() : null;
-    const effectCard = singleCardWin ? null : (echoSource ?? card);
+    const bombCounter = card.type === 'bomb' && previousBomb;
+    const effectCard =
+      singleCardWin && !bombCounter ? null : (echoSource ?? card);
     const effectType = effectCard?.type;
     const chooseAfterRefresh = effectType === 'refresh';
     const replaysWild = echoSource?.color === 'all';
@@ -1539,6 +1602,7 @@ export class Game {
     if (turnShield) seat = this.echo.players.indexOf(turnShield);
     const nextPlayer = this.echo.players[seat];
     const canCounterFinish =
+      !singleCardWin &&
       this.isBombFinishPending &&
       nextPlayer?.hand.cards.some(next => next.type === 'bomb');
     const defender = shieldBlock?.blockedBy;
@@ -2231,7 +2295,8 @@ export class Game {
         .join(' ');
     }
   }
-  finishRound(winner) {
+  finishRound(winner, reason = 'empty-hand') {
+    if (this.echo.gameOver) return;
     this.dismissShieldResponse();
     this.armedBomb = null;
     this.echo.winner = winner;
@@ -2240,6 +2305,12 @@ export class Game {
     this.cancelOpponentTurn();
     this.turnGlowDeferred = false;
     this.turnGlow.moveTo(null);
+    this.onRoundEnd?.({
+      roundId: this.matchRoundId,
+      winnerSeat: this.echo.players.indexOf(winner),
+      reason,
+      hands: this.echo.players.map(player => [...player.hand.cards]),
+    });
     this.onTurnChange?.();
   }
   turnAfterPlay(type, multiplier = 1) {
@@ -2447,7 +2518,8 @@ export class Game {
   scheduleOpponentTurn(signal) {
     const player = this.activePlayer;
 
-    if (!player || player.isUser || !this.autoPlayOpponents) return;
+    if (!player || player.isUser || !this.autoPlayOpponents || this.isPaused)
+      return;
     const response = this.shieldResponse;
     const wait = response
       ? Math.max(
@@ -2472,6 +2544,36 @@ export class Game {
     if (!signal.aborted && this.autoPlayOpponents)
       this.playOpponentTurn({ automatic: true }).catch(console.error);
   }
+  setPaused(paused) {
+    if (paused === this.isPaused) return;
+    this.isPaused = paused;
+    if (paused) {
+      this.pausedAt = performance.now();
+      this.cancelOpponentTurn();
+      return;
+    }
+
+    const elapsed = performance.now() - this.pausedAt;
+    if (this.effectMessages?.startedAt != null)
+      this.effectMessages.startedAt += elapsed;
+    if (this.shieldResponse) this.shieldResponse.startedAt += elapsed;
+    if (this.roundController && !this.playInProgress)
+      this.startTurn(this.roundController.signal);
+  }
+
+  disablePresentation() {
+    this.cancelOpponentTurn();
+    this.autoPlayOpponents = false;
+    this.isRunning = false;
+    this.headless = true;
+    this.echo.deck.headless = true;
+    this.echo.deck.animateRefill = null;
+    for (const player of this.echo.players) player.headless = true;
+    clearInterval(this.intervalId);
+    this.effectMessages?.clear();
+    this.effectMessages = null;
+  }
+
   setOpponentAutoPlay(enabled) {
     this.autoPlayOpponents = enabled;
     if (this.activePlayer && !this.playInProgress) {
