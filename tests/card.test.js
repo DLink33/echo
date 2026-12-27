@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Deck } from '../src/components/deck.js';
+import { EchoBombEffect } from '../src/components/echo-bomb-effect.js';
 import { Game } from '../src/components/game.js';
 import { loadGameArt } from '../src/display.js';
 
@@ -157,6 +158,9 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     translate: vi.fn(),
     rotate: vi.fn(),
     drawImage: vi.fn(),
+    globalAlpha: 1,
+    fillRect: vi.fn(),
+    createRadialGradient: () => ({ addColorStop() {} }),
     restore: vi.fn(),
     beginPath: vi.fn(),
     roundRect: vi.fn(),
@@ -198,8 +202,41 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     'refresh',
     'draw7',
     'shield',
+    'trap',
   ].entries()) {
     expectCell(type, 'all', index + 4, 0);
+  }
+
+  const bombs = ['red', 'blue', 'green', 'yellow'].map(color =>
+    cards.find(card => card.type === 'bomb' && card.color === color)
+  );
+  const effect = new EchoBombEffect(
+    bombs,
+    bombs.map((_, i) => ({ x: 80 + i * 70, y: 400, theta: 0 })),
+    { x: 250, y: 250, theta: 0 }
+  );
+  ctx.drawImage.mockClear();
+  effect.draw(ctx, effect.startedAt + 970);
+  expect(ctx.drawImage.mock.calls.map(([, x, y]) => [x, y])).toEqual([
+    [923, 100],
+    [923, 200],
+    [923, 300],
+    [923, 400],
+  ]);
+
+  function expectFusedSprite(now) {
+    ctx.drawImage.mockClear();
+    effect.draw(ctx, now);
+    expect(ctx.drawImage).toHaveBeenCalledOnce();
+    expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([710, 0, 71, 100]);
+  }
+
+  ctx.fillRect.mockClear();
+  expectFusedSprite(effect.startedAt + 976);
+  expect(ctx.fillRect).toHaveBeenCalledBefore(ctx.drawImage);
+  for (const phase of ['hover', 'discard', 'slam']) {
+    effect.setPhase(phase);
+    expectFusedSprite(effect.startedAt);
   }
 
   const mimic = cards.find(

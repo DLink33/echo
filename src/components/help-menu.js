@@ -1,7 +1,7 @@
 import { drawCardPreview } from '../display.js';
 import { describeCard } from './card-help.js';
 import { Deck } from './deck.js';
-import { ECHO_BOMB_FACE, drawEchoBombFace } from './echo-bomb-effect.js';
+import { ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 
 export function populateCardGuide(list) {
   const examples = new Map();
@@ -27,9 +27,7 @@ export function populateCardGuide(list) {
     const ctx = image.getContext('2d');
     const index = previews.length % variants.length;
     if (variants.length > 1) previews.push({ ctx, variants, index });
-    if (card === ECHO_BOMB_FACE)
-      drawEchoBombFace(ctx, { x: 36, y: 50, theta: 0 });
-    else drawCardPreview(ctx, variants[index]);
+    drawCardPreview(ctx, variants[index]);
 
     const text = document.createElement('div');
     const heading = document.createElement('h4');

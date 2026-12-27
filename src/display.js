@@ -25,6 +25,8 @@ var SPECIAL_CARD_NAMES = [
   'refresh',
   'draw7',
   'shield',
+  'trap',
+  'echoBomb',
 ];
 var CARD_SYMBOLS = [
   '0',
@@ -363,6 +365,14 @@ export function drawCard(
 
 function cardFaceKey(card) {
   return card.color === 'all' ? card.type : card.color + card.symbol;
+}
+
+export function drawCardFaceAt(ctx, card, { x, y, theta }) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(degToRads(theta));
+  drawCardFace(ctx, card, cardFaceKey(card));
+  ctx.restore();
 }
 
 export function drawCardPreview(ctx, card) {

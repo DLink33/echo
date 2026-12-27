@@ -4,17 +4,14 @@ import {
   getCanvasCtx,
   drawBg,
   drawBattleTotals,
+  drawCardFaceAt,
   drawWildColorGlow,
   TurnGlow,
   WILD_COLOR_SWATCHES,
 } from '../display.js';
 import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
-import {
-  EchoBombEffect,
-  drawEchoBombFace,
-  ECHO_BOMB_FACE,
-} from './echo-bomb-effect.js';
+import { EchoBombEffect, ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
 import { EffectMessages } from './effect-messages.js';
@@ -640,7 +637,7 @@ export class Game {
       )
         helpCard = ECHO_BOMB_FACE;
     } else if (this.echoBombWon) {
-      drawEchoBombFace(ctx, deck.discardPile.pos);
+      drawCardFaceAt(ctx, ECHO_BOMB_FACE, deck.discardPile.pos);
       if (
         helpPoint &&
         cardContainsPoint(deck.discardPile, helpPoint.x, helpPoint.y)

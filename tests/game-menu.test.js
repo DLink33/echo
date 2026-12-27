@@ -299,7 +299,7 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
       'Echo Bomb',
     ])
   );
-  expect(setup.drawCardPreview).toHaveBeenCalledTimes(18);
+  expect(setup.drawCardPreview).toHaveBeenCalledTimes(19);
   expect(
     guide.children.every(row => row.children[1].children[1].textContent)
   ).toBe(true);
@@ -327,6 +327,7 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
     );
   }
   expect(previews().filter(card => card.type === 'wild4')).toHaveLength(1);
+  expect(previews().filter(card => card.type === 'echoBomb')).toHaveLength(1);
   dialog.close();
   const closedCount = previews().length;
   vi.advanceTimersByTime(2800);
