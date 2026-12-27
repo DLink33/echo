@@ -10,84 +10,73 @@ const STANDARD_NAMES = {
 };
 
 const MATCH_ACTION =
-  'Match the active color or the symbol on a colored top discard.';
-const PLAY_WILD =
-  'Play on any discard and choose the active color, even if you already have a match.';
+  'Match the active color or the same symbol if the top discard is colored.';
+const PLAY_WILD = 'Play on any color and choose the active color.';
 const BLOCKED_DRAW =
-  'A matching Shield cancels the draw and gives the defender their turn. When another player blocks you, you draw one card.';
-const FINISH = 'If this is your last card, the round ends immediately.';
+  'A matching Shield cancels the draw and skip. The defender takes their turn and you draw one.';
+const FINISH = 'As your last card, this wins immediately.';
 const SHIELD_EFFECT = [
-  'Block Skip, the skip from a two-player Reverse, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. A block cancels the attack. If the attack would take away your turn, you get it back. A blocked Reverse still changes direction.',
-  'An eligible Shield rises from your hand. Click the green check to block or the red X to let the attack resolve automatically. Use the arrows to switch Shields if both types qualify. For Skip or a two-player Reverse, decide before the next card is played.',
-  'The Shield goes on top of the discard pile. The attacker draws one card, which counts toward Hot Potato. An opening attack has no attacker. You can win by blocking with your last Shield.',
-  'To defuse Hot Potato at one, play Shield as your turn. Blocking a different attack does not defuse it.',
+  'Block Skip, a two-player Reverse skip, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a two-player Reverse, respond before the next card is played.',
+  'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws one, even if you block with your last card and win. Opening attacks have no attacker.',
+  'Playing a Shield on your turn defuses Hot Potato at one. When you block, the attacker’s draw can trigger Hot Potato.',
 ];
 
 const EFFECTS = {
   reverse: [
-    'Flip the direction of play so the player who would have gone immediately before you goes next. With two players, you take another turn unless the opponent blocks the skip with a matching Shield or Echo Shield. A blocked Reverse still flips direction, the opponent takes their turn, and you draw one.',
-    'An opening Reverse starts play with the dealer in the opposite direction. Power Surge does not boost Reverse.',
-    FINISH,
+    'Reverse play direction. With two players, go again. If your opponent blocks the skip, direction still reverses, they take the turn, and you draw one.',
+    'An opening Reverse starts with the dealer. Power Surge does not boost Reverse. ' +
+      FINISH,
   ],
   skip: [
-    'The next player loses their turn. Power Surge can skip more players, up to every opponent. If everyone is skipped, you go again.',
-    'Each player being skipped can use a matching Shield or Echo Shield. The first one to block gets the turn and ends the skip chain. Any players already skipped stay skipped, and you draw one.',
-    'An opening Skip skips Player 1 unless they block it. ' + FINISH,
+    'Skip the next player. Power Surge can skip up to every opponent. The first player to block takes the turn and you draw one. Earlier skips stand.',
+    'An opening Skip targets the first player. ' + FINISH,
   ],
   draw2: [
-    'The next player draws two cards and loses their turn. Power Surge multiplies the draw.',
-    BLOCKED_DRAW,
-    'An opening Draw Two targets Player 1. ' + FINISH,
+    'The next player draws two and loses their turn. Power Surge multiplies the draw. ' +
+      BLOCKED_DRAW,
+    'An opening Draw Two targets the first player. ' + FINISH,
   ],
   wild: [
-    'Play passes to the next player. A following colored card normally matches the color you chose. If this is the opening discard, Player 1 chooses the color.',
+    'The next player takes their turn. If this opens the round, the first player chooses the color.',
   ],
   wild4: [
-    'The next player draws four cards and loses their turn. Power Surge multiplies the draw.',
-    BLOCKED_DRAW + ' A colored Shield must match the color you chose.',
-    'If this would open the round, it is shuffled back and replaced. ' + FINISH,
+    'The next player draws four and loses their turn. Power Surge multiplies the draw. ' +
+      BLOCKED_DRAW,
+    'A colored Shield must match your chosen color. ' + FINISH,
   ],
   bomb: [
-    'Select one to three cards of the Bomb’s color or any wild cards as fuel, then click the discard pile. Fuel goes underneath the Bomb and its effects do not fire. Click a selected fuel card again to remove it, or click the Bomb or press Esc to cancel.',
-    'Any Bomb can counter a Bomb still on top, in any color and without fuel. If you hold all four Bomb colors, select one Bomb and click the discard pile to use it as a normal counter. The player who placed the Bomb underneath draws two cards per fuel card they used, or two if it had no fuel. Players who drew or passed in between are skipped over when identifying the target. The new Bomb can be countered again.',
-    'Power Surge multiplies the detonation draw. The original bomber can block with a Shield matching the countering Bomb’s color or with Echo Shield. The Shield covers the Bomb and ends the chain. The player who tried to detonate then draws one.',
-    'If your Bomb empties your hand, the next player can counter to keep the round going. If they have no Bomb or choose to let your Bomb stand, you win.',
-    'Hold a red, blue, green, and yellow Bomb to unlock Echo Bomb. On your turn, click one Bomb of each color in any order. Click a selected Bomb again to remove it, or press Esc to start over. Click the discard pile to fuse all four, then click the hovering Echo Bomb. The rest of your hand discards one card at a time without firing any effects. The Echo Bomb lands and you win, even if the four Bombs were your whole hand. Echo Bomb needs no color match or fuel and cannot be blocked or countered.',
+    'Select one to three fuel cards of this color or any wilds, then click the discard pile. Fuel goes under the Bomb without taking effect.',
+    'Counter an exposed Bomb with any single Bomb, without fuel. The previous bomber draws two per fuel card, or two for an unfueled Bomb. Power Surge multiplies the draw. A Shield matching the counter’s color or an Echo Shield ends the chain and makes the countering player draw one.',
+    'If a Bomb empties your hand, you win unless the next player counters. They may click the draw pile to concede.',
+    'On your regular turn, select one Bomb of each color, click the discard pile, then click the hovering Echo Bomb. Discard the rest of your hand without triggering its effects and win. This needs no match or fuel, and no opponent can block or counter it.',
   ],
   echo: [
-    'Click to commit. Search backward for the most recent eligible action still in the discard pile. Pass over ordinary numbers, Mimics, colored Echo cards, Bombs, and both types of Sequence. Eligible actions discarded as Bomb fuel can still be copied. Standard Echo and Echo Shield are eligible.',
-    'The original card moves to the top and stays there. It becomes the active discard and its effect follows the usual rules, including Shields and Power Surge. If the replayed card needs a color, pick it after the replay animation, or after drawing the new hand for Hand Refresh.',
-    'A copied Shield can defuse Hot Potato at one. If there is no eligible action, the colored Echo stays on top and sets the active color.',
+    'Replay the most recent action in the discard pile. Skip numbers, Mimics, colored Echoes, Bombs, and Sequences. Eligible Bomb fuel counts.',
+    'The original action moves to the top and follows its usual rules. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, this Echo stays on top.',
   ],
   mimic: [
-    'On its own color, choose any rank from 0 to 9. On another color, play it only if a number or a numbered Mimic is on top, and copy that rank. The next player matches the chosen rank or the Mimic’s printed color.',
-    'Mimic can stand in for a missing rank in either kind of Sequence. Its printed color must match a Color Sequence when Mimic is the first card. If Mimic ends a run and more than one rank fits, choose the final rank.',
-    'Mimic counts as zero in Echo Battle and can fuel a Bomb of its color. Echo skips Mimic when looking for an action to replay. Mimic returns to its original face when recycled.',
+    'On this color, choose a rank from 0 to 9. On another color, copy the rank of an exposed number or numbered Mimic. Your printed color and new rank set the next match.',
+    'In a Sequence, fill one rank and follow the run’s color rules. If several ranks fit a final Mimic, choose one. Mimic scores zero in Battle and cannot be replayed by a colored Echo.',
   ],
   battle: [
-    'After you play this card, compare the sum of the ordinary numbers left in your hand with the next player’s. Action cards and Mimics count as zero. The lower total draws four, multiplied by Power Surge. Either player can lose. A tie draws nothing and leaves Power Surge active.',
-    'The challenged player can block before totals are revealed with a Shield of the chosen color or Echo Shield. A block uses any active Power Surge and makes you draw one. The challenged player keeps their regular turn.',
-    'Battle resolves before the game checks for a win. Playing it as your last card leaves you with a total of zero, so you may have to draw and stay in the round.',
+    'Challenge the next player. Add up the ordinary numbers left in each hand. All other cards score zero. The lower total draws four, multiplied by Power Surge. A tie draws nothing and preserves the boost.',
+    'The defender may block before totals are shown. A block spends the boost and makes you draw one. The defender keeps their normal turn. A last-card Battle leaves you with zero points and resolves before victory.',
   ],
   refresh: [
-    'Play on any discard. Put your remaining hand under the draw pile and draw the same number of cards. If Hand Refresh was your last card, draw one instead and stay in the round.',
-    'Choose the active color after seeing your new hand. Then play passes to the next player. The draw counts once toward Hot Potato, even when you exchange several cards.',
+    'Play on any color. Put the rest of your hand under the draw pile and draw that many cards. If this was your last card, draw one. The exchange counts as one draw for Hot Potato.',
+    'Choose the active color after seeing your new hand.',
   ],
   draw7: [
-    'The next player draws until they hold seven cards and loses their turn. At seven or more, they still lose their turn. The target of seven does not change under Power Surge, and Draw to Seven leaves the boost available.',
-    BLOCKED_DRAW + ' A colored Shield must match the color you chose.',
-    'A block can keep you from winning on your last card because you draw one.',
+    'The next player draws up to a hand of seven and loses their turn, even if they already have seven or more. Power Surge leaves the target at seven.',
+    BLOCKED_DRAW + ' A block can prevent a last-card win.',
   ],
   hotPotato: [
-    'Start or reset the countdown to five. It appears beside the draw pile. A voluntary draw, forced draw, Hand Refresh exchange, or Shield retaliation counts once if it adds or replaces cards. A discard or pass does not count.',
-    'The fifth draw makes that player take three extra cards in addition to their original draw. An active Power Surge multiplies the extra cards and is spent. If the original penalty already used the boost, the extras are three.',
-    'At one, play a Shield on your turn to defuse it. You can also play another Hot Potato at any count to reset it to five.',
+    'Start or reset the countdown to five. Each draw counts once, regardless of size, including Hand Refresh and a Shield penalty. On the fifth draw, that player draws three extra cards.',
+    'An unspent Power Surge multiplies the three extra cards. At one, either Shield played on its owner’s turn defuses Hot Potato.',
   ],
   powerSurge: [
-    'Start at ×2. Playing another Surge while one is active doubles the current multiplier and refreshes the duration, even with other cards in between. Any player can use the boost.',
-    'The next Skip uses the boost to skip up to all opponents. Draw Two, Echo Draw Four, Bomb detonation, Echo Battle, and Hot Potato detonation multiply their draw penalties. Echo inherits the effect it copies.',
-    'A blocked eligible attack still uses the boost. An unblocked Battle tie, Draw to Seven, Reverse, and ordinary draws leave it available. An ordinary draw can still set off Hot Potato and use the boost that way.',
-    'If unspent, it lasts through the latest Surge player’s next turn and the turn immediately after that.',
+    'Start at ×2. Multiply the number of players skipped by Skip or the cards drawn for Draw Two, Echo Draw Four, a Bomb detonation, a Battle loss, or a Hot Potato detonation. Another Surge doubles the current multiplier and restarts its duration.',
+    'A block spends the boost. A Battle tie preserves it. If unused, the boost expires after the turn following the latest Surge player’s next turn.',
   ],
 };
 
@@ -104,30 +93,34 @@ function describeCard(card) {
 
   if (type === 'echoBomb') {
     return help(name, [
-      'Formed from one Bomb of each color. Click the hovering card to release it. Your remaining cards discard one at a time without firing their effects, then the Echo Bomb lands and wins the round. It cannot be blocked or countered.',
+      'Click to release the Echo Bomb. Discard the rest of your hand without triggering its effects and win immediately. No player can block or counter it.',
     ]);
   }
   if (type === 'sequence') {
     return help(wild ? 'Echo Sequence' : `${colorName} Sequence`, [
       wild
-        ? 'Play on any discard. For a solo play, click the discard pile without selecting a run and choose the active color.'
-        : `Play when ${color} is active or when either kind of Sequence is the top discard. A solo play sets the active color to ${color}. If you have no legal run in hand, clicking this card plays it immediately. Otherwise click the discard pile without selecting companions to play it alone.`,
-      `For a run, select at least two consecutive numbers in ascending or descending order. ${wild ? 'Use any mix of colors.' : `The first number or Mimic must be ${color}. After that any color works.`} Mimics can fill missing ranks. There is no wrap between 9 and 0.`,
-      'Click the discard pile to confirm. The last card sets the color and rank to match next. Click a selected companion to remove it and everything after it, or click the lead card again or press Esc to cancel.',
+        ? 'Play on any color. Play alone to choose the active color, or start a run in any mix of colors.'
+        : `Play on ${color} or on any exposed Sequence. From your hand, only the first card of your run must be ${color}. Played alone, this sets the active color to ${color}.`,
+      'For a run, select at least two consecutive ranks going up or down. Mimics fill one rank each. Runs stop at 0 or 9. The final card sets the color and rank to match.',
+      wild
+        ? 'On the discard pile, click this Sequence, select a run in any colors, then click it again to play.'
+        : `On the discard pile, click this Sequence, select a run entirely in ${color} (including Mimics), then click it again to play.`,
+      'From your hand, click the discard pile to confirm a run or a solo play. Esc cancels selection.' +
+        (wild
+          ? ''
+          : ' With no available run, clicking this card plays it immediately.'),
     ]);
   }
   if (type === 'number') {
     return help(name, [
-      `Play when ${color} is active or the top discard is a number or Mimic showing ${symbol}.`,
-      `Adds ${symbol} to your Echo Battle total. Use it as part of a consecutive run, including to start a ${color} Sequence, or as fuel for a ${color} Bomb.`,
+      `Match ${color} or a number or Mimic showing ${symbol}. This card scores ${symbol} in Echo Battle and can join a Sequence or fuel a ${color} Bomb.`,
     ]);
   }
   if (type === 'shield') {
     return help(wild ? ECHO_SHIELD_NAME : name, [
       wild
-        ? PLAY_WILD +
-          ' It can defend against any attack color and keeps that color active when used as a block.'
-        : `Play on your turn when ${color} is active or any colored Shield is on top. To defend, match the attack’s color, the chosen color for a wild attack, or the countering Bomb’s color.`,
+        ? 'Play on any color, or block an attack of any color. In either case, choose the new active color. When blocking, choose after the Shield lands.'
+        : `Play on ${color} or any colored Shield. To block, ${color} must match the attack color, including the chosen color of a wild attack or the color of a countering Bomb.`,
       ...SHIELD_EFFECT,
     ]);
   }

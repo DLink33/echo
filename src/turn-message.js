@@ -51,6 +51,19 @@ function currentTurnMessage(game) {
   if (player.isUser && game.comboSelection) {
     const { card, companions } = game.comboSelection;
     const selected = companions.map(next => next.toString()).join(' → ');
+    if (game.comboSelection.fromDiscard) {
+      const colors =
+        card.color === 'all' ? 'in any colors' : `all in ${card.color}`;
+      return [
+        selected,
+        game.comboReady
+          ? 'Click the Sequence on the discard pile to play your run.'
+          : `Select at least two consecutive numbers or Mimics, ${colors}.`,
+        'Press Esc to cancel.',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
     const instruction = game.comboReady
       ? card.type === 'sequence' && !companions.length
         ? card.color === 'all'
@@ -77,6 +90,9 @@ function currentTurnMessage(game) {
 
   if (player.isUser && game.canPlayEchoBomb(player))
     return 'You hold all four Bomb colors. Select one of each, then click the discard pile to fuse an Echo Bomb.';
+
+  if (player.isUser && game.discardRun(player))
+    return 'Click the Sequence on the discard pile to build a run, or take your turn as usual.';
 
   if (player.isUser && game.drawnCard) {
     return 'Play the card you drew or another matching card, or click the draw pile to pass.';

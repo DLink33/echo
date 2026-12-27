@@ -213,7 +213,7 @@ export function reportDetails(report) {
         'Player choices',
         ['Metric', 'Result'],
         usage,
-        'Identical copies count as one option. Echo Bomb is an additional lead option when available. Sequence availability includes the color and run requirements. Ordinary turns exclude forced draws and final Bomb responses.'
+        'Identical copies count as one option. An available Echo Bomb or a run on an exposed Sequence counts as an additional option. Sequence availability includes the color and run requirements. Ordinary turns exclude forced draws and final Bomb responses.'
       ),
       true
     ),

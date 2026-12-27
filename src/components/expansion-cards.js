@@ -35,11 +35,11 @@ export function* sequenceAssignments(cards) {
   }
 }
 
-function canStartRun(sequence, first) {
-  return sequence.color === 'all' || first.color === sequence.color;
+function matchesSequenceColor(sequence, card) {
+  return sequence.color === 'all' || card.color === sequence.color;
 }
 
-export function canAddCompanion(card, selected, next) {
+export function canAddCompanion(card, selected, next, fromDiscard = false) {
   if (next === card || selected.includes(next)) return false;
   if (card.type === 'bomb') {
     return (
@@ -49,19 +49,19 @@ export function canAddCompanion(card, selected, next) {
 
   if (
     (next.type !== 'number' && next.type !== 'mimic') ||
-    (!selected.length && !canStartRun(card, next))
+    ((fromDiscard || !selected.length) && !matchesSequenceColor(card, next))
   ) {
     return false;
   }
   return !sequenceAssignments([...selected, next]).next().done;
 }
 
-export function hasEnoughCompanions(card, selected) {
+export function hasEnoughCompanions(card, selected, fromDiscard = false) {
   if (card.type === 'bomb') return selected.length >= 1;
-  return selected.length === 0 || selected.length >= 2;
+  return (!fromDiscard && selected.length === 0) || selected.length >= 2;
 }
 
-export function bestCompanions(card, hand) {
+export function bestCompanions(card, hand, fromDiscard = false) {
   if (card.type === 'bomb') {
     return hand.filter(next => canAddCompanion(card, [], next)).slice(0, 3);
   }
@@ -71,7 +71,8 @@ export function bestCompanions(card, hand) {
   const mimics = [];
   let startingMimic;
   for (const next of hand) {
-    const matchesStart = canStartRun(card, next);
+    const matchesStart = matchesSequenceColor(card, next);
+    if (fromDiscard && !matchesStart) continue;
     if (next.type === 'mimic') {
       mimics.push(next);
       if (matchesStart) startingMimic ??= next;

@@ -295,7 +295,10 @@ export class Game {
         this.selectComboCompanion(card);
       } else if (this.comboReady) {
         const { x, y } = boardPoint(event);
-        if (cardContainsPoint(discardPile, x, y)) {
+        const target = this.comboSelection.fromDiscard
+          ? this.comboSelection.card
+          : discardPile;
+        if (cardContainsPoint(target, x, y)) {
           const { bombs, card, companions } = this.comboSelection;
           if (bombs?.length === COLORS.length) {
             this.playEchoBomb(player).catch(console.error);
@@ -331,9 +334,22 @@ export class Game {
       return;
     }
 
-    if (!this.canDraw(player)) return;
-
     const { x, y } = boardPoint(event);
+    const top = discardPile.cards.at(-1);
+    if (top?.type === 'sequence' && cardContainsPoint(top, x, y)) {
+      const run = this.discardRun(player);
+      if (run) {
+        this.comboSelection = {
+          card: run.card,
+          companions: [],
+          fromDiscard: true,
+          lifts: new Map(),
+        };
+        this.onTurnChange?.();
+      }
+      return;
+    }
+    if (!this.canDraw(player)) return;
     if (cardContainsPoint(drawPile.cards.at(-1) ?? drawPile, x, y)) {
       this.drawCards(player).catch(console.error);
     }
@@ -353,7 +369,12 @@ export class Game {
       );
     }
     return Boolean(
-      selection && hasEnoughCompanions(selection.card, selection.companions)
+      selection &&
+      hasEnoughCompanions(
+        selection.card,
+        selection.companions,
+        selection.fromDiscard
+      )
     );
   }
   startComboLift(card) {
@@ -404,7 +425,17 @@ export class Game {
         for (const removed of selection.companions.splice(index, count)) {
           selection.lifts.delete(removed);
         }
-      } else if (canAddCompanion(selection.card, selection.companions, card)) {
+      } else if (
+        (!selection.fromDiscard ||
+          !this.drawPlayOptions ||
+          this.drawPlayOptions.has(card)) &&
+        canAddCompanion(
+          selection.card,
+          selection.companions,
+          card,
+          selection.fromDiscard
+        )
+      ) {
         selection.companions.push(card);
         this.startComboLift(card);
       } else {
@@ -716,9 +747,7 @@ export class Game {
         order.splice(lastDiscard, 0, top);
       }
     }
-    const lifted = this.comboSelection?.lifts;
-    if (!lifted?.size) return order;
-    return [...order.filter(card => !lifted.has(card)), ...lifted.keys()];
+    return order;
   }
   integrate() {
     this.draw();
@@ -1050,6 +1079,25 @@ export class Game {
     );
     return cards[top];
   }
+  discardRun(player) {
+    const card = this.echo.deck.discardPile.cards.at(-1);
+    if (
+      card?.type !== 'sequence' ||
+      !player ||
+      player !== this.activePlayer ||
+      !this.roundController ||
+      this.playInProgress ||
+      this.pendingDraw ||
+      this.isBombFinishPending ||
+      this.echo.gameOver
+    )
+      return null;
+    const hand = this.drawPlayOptions
+      ? player.hand.cards.filter(next => this.drawPlayOptions.has(next))
+      : player.hand.cards;
+    const companions = bestCompanions(card, hand, true);
+    return companions.length ? { card, companions } : null;
+  }
   canPlayCard(player, card) {
     if (
       !card ||
@@ -1186,7 +1234,14 @@ export class Game {
   }
 
   async playCard(player, card, color, companions, chosenMimicRank) {
-    if (!this.canPlayCard(player, card)) return false;
+    const fromDiscard =
+      card?.type === 'sequence' &&
+      card === this.echo.deck.discardPile.cards.at(-1);
+    if (fromDiscard) {
+      const run = this.discardRun(player);
+      if (!run) return false;
+      if (companions === undefined) companions = run.companions;
+    } else if (!this.canPlayCard(player, card)) return false;
 
     const before = this.debugHistory?.capture(this);
     const { signal } = this.roundController;
@@ -1211,6 +1266,7 @@ export class Game {
     let bundle;
     let turnShield;
     let effectShield;
+    let playedWildColor;
     let acceptedDrawPenalty = false;
     try {
       if (isCombo) {
@@ -1220,7 +1276,7 @@ export class Game {
         if (
           signal.aborted ||
           !Array.isArray(companions) ||
-          !hasEnoughCompanions(card, companions)
+          !hasEnoughCompanions(card, companions, fromDiscard)
         ) {
           return false;
         }
@@ -1229,7 +1285,15 @@ export class Game {
           !companions.every(
             (next, index) =>
               player.hand.cards.includes(next) &&
-              canAddCompanion(card, companions.slice(0, index), next)
+              (!fromDiscard ||
+                !this.drawPlayOptions ||
+                this.drawPlayOptions.has(next)) &&
+              canAddCompanion(
+                card,
+                companions.slice(0, index),
+                next,
+                fromDiscard
+              )
           )
         ) {
           return false;
@@ -1317,8 +1381,11 @@ export class Game {
         }
       }
 
-      bundle =
-        card.type === 'bomb' ? [...companions, card] : [card, ...companions];
+      bundle = fromDiscard
+        ? companions
+        : card.type === 'bomb'
+          ? [...companions, card]
+          : [card, ...companions];
       for (const played of bundle) {
         const lift = played === card ? leadLift : this.cardLiftFor(played, 0);
         if (lift) played.setPosition({ ...played.pos, y: played.pos.y - lift });
@@ -1353,6 +1420,7 @@ export class Game {
         card,
         companions,
         echoSource,
+        fromDiscard,
         counter: card.type === 'bomb' && Boolean(previousBomb),
       });
 
@@ -1361,6 +1429,7 @@ export class Game {
       }
       if (replaysWild && !chooseAfterRefresh)
         await this.setCommittedWildColor(player, color, signal);
+      playedWildColor = this.wildColor;
       effectShield = await this.resolveExpansionEffect(
         player,
         effectCard,
@@ -1385,8 +1454,10 @@ export class Game {
       if (turnShield || effectShield) {
         await this.drawShieldRetaliation(player, signal);
       }
-      if (chooseAfterRefresh)
+      if (chooseAfterRefresh) {
         await this.setCommittedWildColor(player, color, signal);
+        playedWildColor = this.wildColor;
+      }
       if (echoSource) {
         const name =
           effectType === 'shield' && effectCard.color === 'all'
@@ -1425,11 +1496,11 @@ export class Game {
       DRAW_ATTACKS.has(effectType)
         ? this.limitDraw(this.rules[effectType] * multiplier)
         : 0;
-    this.opponentMemory.observePlay(player, bundle, this.wildColor);
+    this.opponentMemory.observePlay(player, bundle, playedWildColor);
     this.debugHistory?.record(before, {
       player: player.name,
       cards: bundle,
-      wildColor: this.wildColor,
+      wildColor: playedWildColor,
       mimicRank: this.mimicRank,
       effect: this.turnEffect,
       penalty,
@@ -1532,7 +1603,6 @@ export class Game {
     this.debugHistory?.record(before, {
       player: defender.name,
       cards: [shield],
-      wildColor: this.wildColor,
       effect: this.turnEffect,
       won,
     });
@@ -1595,7 +1665,6 @@ export class Game {
   }
   async commitShield(defender, shield, attack, signal) {
     const { deck } = this.echo;
-    const color = this.activeColor;
     if (shield === this.shieldResponse?.controls.card)
       shield.setPosition({
         ...shield.pos,
@@ -1605,14 +1674,17 @@ export class Game {
     if (!(await deck.discardCard(defender.hand, shield, PLAY_DURATION, signal)))
       return false;
     signal.throwIfAborted();
-    this.wildColor = shield.color === 'all' ? color : null;
+    const wild = shield.color === 'all';
+    this.wildColor = null;
+    if (wild) await this.setCommittedWildColor(defender, undefined, signal);
     this.opponentMemory.observePlay(defender, [shield], this.wildColor);
     this.effectMessages?.show('BLOCKED');
     this.onEvent?.({ type: 'shield', player: defender, card: shield, attack });
-    const name = shield.color === 'all' ? ECHO_SHIELD_NAME : `${color} Shield`;
+    const name = wild ? ECHO_SHIELD_NAME : `${shield.color} Shield`;
+    const colorChoice = wild ? ` and chose ${this.wildColor}` : '';
     this.turnEffect = [
       this.turnEffect,
-      `${defender.name} blocked ${attack} with ${shield.color === 'all' ? 'an' : 'a'} ${name}.`,
+      `${defender.name} blocked ${attack} with ${wild ? 'an' : 'a'} ${name}${colorChoice}.`,
     ]
       .filter(Boolean)
       .join(' ');
@@ -1979,7 +2051,8 @@ export class Game {
       return 0;
     if (this.pendingDraw) return this.pendingDraw;
     return this.canPlayEchoBomb(player) ||
-      player.hand.cards.some(card => this.canPlayCard(player, card))
+      player.hand.cards.some(card => this.canPlayCard(player, card)) ||
+      this.discardRun(player)
       ? 0
       : 1;
   }
@@ -2071,7 +2144,19 @@ export class Game {
       (await this.resolveShieldResponse(signal))
     )
       return true;
-    if (this.canPlayCard(player, this.drawnCard) || completedEchoBomb) {
+    const top = this.echo.deck.discardPile.cards.at(-1);
+    const drawnRun =
+      drawnCard &&
+      top?.type === 'sequence' &&
+      canAddCompanion(top, [], drawnCard, true) &&
+      [...originalHand].some(other =>
+        canAddCompanion(top, [drawnCard], other, true)
+      );
+    if (
+      this.canPlayCard(player, this.drawnCard) ||
+      completedEchoBomb ||
+      drawnRun
+    ) {
       this.startTurn(signal);
     } else {
       if (!penalty && count > 0)

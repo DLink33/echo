@@ -53,7 +53,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   vi.stubGlobal(
     'Image',
     class {
-      width = 1065;
+      width = 1207;
       height = 500;
       async decode() {}
     }
@@ -171,7 +171,9 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
 
   function expectCell(type, color, column, row) {
     const card = cards.find(next => next.type === type && next.color === color);
+    ctx.drawImage.mockClear();
     card.draw(true);
+    expect(ctx.drawImage).toHaveBeenCalledOnce();
     expect(ctx.drawImage.mock.lastCall.slice(1, 5)).toEqual([
       column * 71,
       row * 100,
@@ -184,12 +186,15 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     expectCell('draw2', color, 10, index + 1);
     expectCell('bomb', color, 13, index + 1);
     expectCell('sequence', color, 14, index + 1);
+    expectCell('shield', color, 15, index + 1);
+    expectCell('powerSurge', color, 16, index + 1);
   }
   for (const [index, type] of [
     'sequence',
     'battle',
     'refresh',
     'draw7',
+    'shield',
   ].entries()) {
     expectCell(type, 'all', index + 4, 0);
   }

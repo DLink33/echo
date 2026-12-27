@@ -129,8 +129,11 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
         break;
       case 'play': {
         const { companions, echoSource, counter } = event;
-        playedLast = { player, card };
-        exited(card, 'leads');
+        playedLast = {
+          player,
+          card: event.fromDiscard ? companions.at(-1) : card,
+        };
+        if (!event.fromDiscard) exited(card, 'leads');
         for (const piece of companions)
           exited(piece, card.type === 'bomb' ? 'fuel' : 'runPieces');
         if (counter) bombCounters++;
@@ -145,7 +148,9 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
         }
         if (echoSource) tally(totals.echoEffects, names[cardGroup(echoSource)]);
         log(
-          `${who} plays ${cardLabel(card)}${companions.length ? ' with ' + companions.map(cardLabel).join(', ') : ''}${echoSource ? ', copying ' + cardLabel(echoSource) : ''}.`
+          event.fromDiscard
+            ? `${who} plays ${companions.map(cardLabel).join(', ')} on the discarded ${cardLabel(card)}.`
+            : `${who} plays ${cardLabel(card)}${companions.length ? ' with ' + companions.map(cardLabel).join(', ') : ''}${echoSource ? ', copying ' + cardLabel(echoSource) : ''}.`
         );
         break;
       }
@@ -217,6 +222,8 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
       legal.map(card => `${card.color}:${cardGroup(card)}`)
     );
     if (game.canPlayEchoBomb(player)) faces.add('echoBomb');
+    const discardRun = game.discardRun(player);
+    if (discardRun) faces.add('discardRun');
     if (!game.pendingDraw && !game.isBombFinishPending) {
       const key = faces.size === 0 ? 'zero' : faces.size === 1 ? 'one' : 'more';
       totals.choices[key]++;
@@ -225,6 +232,7 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
           card.type === 'sequence' &&
           bestCompanions(card, player.hand.cards).length >= 2
       );
+      if (discardRun) runs.push(discardRun.card);
       if (runs.some(card => card.color !== 'all'))
         totals.sequences.colorReady++;
       if (runs.some(card => card.color === 'all')) totals.sequences.echoReady++;

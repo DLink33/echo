@@ -162,7 +162,7 @@ function duelFollowUp(context, hand, effect, color, symbol) {
 function evaluate(game, context, card, companions) {
   const { player, next, nextSize, hand, odds, multiplier, dumb } = context;
   const rest = hand.filter(item => item !== card && !companions.includes(item));
-  const removed = 1 + companions.length;
+  const removed = hand.length - rest.length;
   const effect = (card.type === 'echo' && context.echoSource) || card;
   const last =
     card.type === 'sequence' && companions.length ? companions.at(-1) : effect;
@@ -190,7 +190,7 @@ function evaluate(game, context, card, companions) {
     );
   let score =
     removed * 2 -
-    value(card) -
+    (card === context.top ? 0 : value(card)) -
     companions.reduce((sum, c) => sum + value(c), 0);
   score +=
     sequencePotential(rest) +
@@ -370,7 +370,11 @@ function continuation(hand, { color, symbol, card: topCard }, depth, certain) {
 export function chooseOpponentMove(game, player, difficulty) {
   const hand = player.hand.cards;
   const playable = hand.filter(card => game.canPlayCard(player, card));
-  if (!playable.length || (game.isBombFinishPending && difficulty === 'dumb'))
+  const discardRun = game.discardRun(player);
+  if (
+    (!playable.length && !discardRun) ||
+    (game.isBombFinishPending && difficulty === 'dumb')
+  )
     return { card: null };
   // Preserve Easy's ordering as the tie breaker for equally valued plays.
   const priority = card => {
@@ -380,6 +384,14 @@ export function chooseOpponentMove(game, player, difficulty) {
   };
   playable.sort((a, b) => priority(a) - priority(b));
   if (difficulty === 'easy') {
+    if (discardRun) {
+      const lead = playable[0];
+      const handPlaySize =
+        lead && game.usesCompanions(player, lead)
+          ? 1 + bestCompanions(lead, hand).length
+          : 1;
+      if (discardRun.companions.length >= handPlaySize) return discardRun;
+    }
     return { card: playable[0] };
   }
 
@@ -407,6 +419,11 @@ export function chooseOpponentMove(game, player, difficulty) {
     multiplier: game.powerSurge?.multiplier ?? 1,
   };
   const moves = [];
+  if (discardRun) {
+    const { card, companions } = discardRun;
+    moves.push(evaluate(game, context, card, companions));
+    moves.push(evaluate(game, context, card, [...companions].reverse()));
+  }
   const seen = new Set();
   for (const card of playable) {
     const key = card.color + card.symbol;

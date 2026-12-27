@@ -24,6 +24,7 @@ var SPECIAL_CARD_NAMES = [
   'battle',
   'refresh',
   'draw7',
+  'shield',
 ];
 var CARD_SYMBOLS = [
   '0',
@@ -41,6 +42,8 @@ var CARD_SYMBOLS = [
   '<->',
   'Bomb',
   'Sequence',
+  'Shield',
+  'Power Surge',
 ];
 
 var SPRITE_MAP;

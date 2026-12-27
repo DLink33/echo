@@ -10,33 +10,32 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 - [Game](http://127.0.0.1:8000/) opens the standard four-player game.
 - [Game debugger](http://127.0.0.1:8000/deal-tester.html) lets you configure the table, inspect the piles and turn state, and step through opponent actions with automatic play turned off.
-- [Echo Bomb demo](http://127.0.0.1:8000/deal-tester.html?demo=echo-bomb) deals all four Bomb colors plus a 2, Echo Draw Four, and Hand Refresh. Click one Bomb of each color, then click the discard pile. When the four Bombs fuse in a flash, click the hovering **Echo Bomb** to release it and watch the finish. Use **Undo last action** to replay the finish or **Reset deck** to return to your regular tester settings.
-- [Balance Lab](http://127.0.0.1:8000/balance-lab.html) runs reproducible, adjustable bot simulations using the same game rules.
+- [Echo Bomb demo](http://127.0.0.1:8000/deal-tester.html?demo=echo-bomb) starts with one Bomb of each color in your hand.
+- [Shield demo](http://127.0.0.1:8000/deal-tester.html?demo=shield) opens with a Skip you can block.
+- [Balance Lab](http://127.0.0.1:8000/balance-lab.html) runs reproducible bot simulations with adjustable decks and rules.
 
-Scroll up in the game log below the board to see earlier actions in the current round. Each entry shows how long the action took, including animations and choices made during it. Use **Undo last action** and **Redo last action** to move backward and forward through plays, draws, and passes. Both pause automatic opponent turns so you can inspect the restored table. Playing a new action after Undo clears the redo history.
+### Playing a round
 
-In the game, press **Enter** to deal. In the tester, use **Deal hands** or **Deal full deck** to start a deal. Press **R** on either page or use **Reset deck** in the tester to restore the starting pile and empty the hands.
+The standard game deals seven cards to each of four players. Empty your hand to win. Press **Enter** to deal and **R** to reset. Press **S** to switch between color-first and value-first hand sorting. Hold **H** over a face-up card for its rules, and scroll while hovering to read longer tips.
 
-On a standard deal, Player 1 usually starts. An opening Skip skips that player, Reverse starts with the dealer in the opposite direction, and Draw Two makes Player 1 draw two and lose their turn. Player 1 can block an opening Skip or Draw Two with a matching Shield. For an opening Echo, Player 1 chooses the starting color. An opening Echo Draw Four is shuffled back into the draw pile and replaced.
+- **Opening discard.** Player 1 usually starts. An opening Skip skips Player 1. Draw Two makes them draw two and lose their turn. They can block either attack with a matching Shield or Echo Shield. Reverse starts with the dealer in the opposite direction. On Standard Echo, Player 1 chooses the starting color. Only these cards and numbers can open a standard round.
+- **Playing.** When your edge of the table glows, click a card that matches the active color or the number or symbol on a colored top discard. Wild cards can be played on any color, even if you hold a match. After a wild, use the chosen color. Sequences and Bombs also allow the plays described below.
+- **Drawing.** You may click the draw pile even if you have a legal play. If the card you draw is playable, completes an Echo Bomb, or fits a run on the exposed Sequence, you may play it, make another legal play from your hand, or click the draw pile again to pass. Otherwise your turn ends. Hot Potato extras from that draw cannot lead the follow-up play, join a discard-pile run, or complete an Echo Bomb that turn. After an unblocked Draw Two, Echo Draw Four, or Draw to Seven, play advances past the defender.
+- **Refilling the pile.** Draw the remaining cards first. If more are needed, shuffle all discards except the top card into a new draw pile. If that still falls short, draw what is available.
+- **Finishing.** A final Skip, Reverse, Draw Two, or Echo Draw Four wins immediately, including when replayed by a colored Echo. Battle and Hand Refresh resolve before victory. A Shield can stop a final Draw to Seven or Battle, and the next player may counter a final Bomb.
 
-Press **S** on either page to switch your hand between color-first and value-first sorting. In value-first sorting, all Echo cards rank above colored cards.
-
-Hold **H** while hovering over any face-up card to see its name and rules. If a tooltip is taller than the window, keep hovering and scroll to read the rest.
-
-In the tester, use **Shuffle deck** before dealing. The cards wash around the draw pile and return to their shuffled slots. The next deal uses that order.
-
-After dealing, click a matching card in your hand when your edge of the table glows. You can click the draw pile to draw one card even if you already have a match. If the drawn card is playable, it lifts above your hand. Play it or a matching card you already held, or click the draw pile again to pass. If the card you drew is unplayable, your turn ends even if you already held a legal play. After a penalty draw, play also advances automatically. Cards added by a Hot Potato detonation cannot lead the follow-up play after your voluntary draw. The other players play and draw automatically in the main game.
+In the debugger, use **Deal hands** or **Deal full deck** to start and **Reset deck** to start over. **Shuffle deck** sets the draw order for the next deal. Scroll the game log to review actions and their durations. **Undo last action** and **Redo last action** pause automatic play. Taking a new action after Undo clears the redo history.
 
 ### Computer opponents
 
 In the main game, **Opponent difficulty** applies to all three computer players. In the tester, **Player difficulty** sets each seat independently. Player 1 defaults to Human and can also use any computer level. Turn off automatic play and use **Step opponent action** to inspect one decision at a time, including a computer-controlled Player 1. Changes apply to the next decision and carry over when you reset the table.
 
-| Level          | How it plays                                                                                                                                                                                                                                                                                                                                                          |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dumb           | Tries to lose. It picks the least favorable play it evaluates, breaks up useful combinations, declines Shields, and can pass up a win or concede a final Bomb.                                                                                                                                                                                                        |
-| Easy (default) | Uses the original priority order. It counters a Bomb first, then prefers a Sequence or Bomb, a colored card, and finally an Echo.                                                                                                                                                                                                                                      |
-| Medium         | Looks for a finish, compares legal plays and their companions, saves useful actions, and keeps numbers that could form a Sequence. It pressures opponents with short hands and estimates Battle outcomes from number totals and public hand sizes.                                                                                                                    |
-| Hard           | Adds card counting, estimates the chance of a Bomb counter or matching Shield, and learns which colors opponents have passed on. It projects up to two future turns of its own and can draw or pass when playing would be worse. In a duel, it looks for a finish after Skip, Reverse, or a draw penalty and can call an Echo Draw Four color to set up its last card. |
+| Level | How it plays |
+| --- | --- |
+| Dumb | Tries to lose. It declines Shields and can pass up a win or concede a final Bomb. |
+| Easy (default) | Takes an Echo Bomb win or counters an armed Bomb. Otherwise it prefers Sequences and Bombs, then colored cards, then wilds. It uses an exposed Sequence when its run sheds at least as many cards as its preferred hand play. |
+| Medium | Compares plays and companions, looks for a finish, preserves useful combinations, and estimates Battle outcomes from its own numbers and public hand sizes. |
+| Hard | Also counts cards, tracks colors opponents pass on, and looks ahead up to two of its own turns. It can draw or pass to keep a better position. |
 
 Computer players use their own cards and public table information. Showing all hands in the tester gives the same decisions as hiding them. Undo and redo restore the color observations along with the table.
 
@@ -53,7 +52,7 @@ The page opens idle. Simulations run locally in a browser worker, and the lab re
 
 ### Standard deck
 
-| Card           |             Per color | Echo copies |   Total |
+| Card           |             Per color | Wild copies |   Total |
 | -------------- | --------------------: | ----------: | ------: |
 | Numbers 0–9    |        20 (2 of each) |           0 |      80 |
 | Reverse        |                     2 |           0 |       8 |
@@ -61,7 +60,7 @@ The page opens idle. Simulations run locally in a browser worker, and the lab re
 | Draw Two       |                     2 |           0 |       8 |
 | Bomb           |                     2 |           0 |       8 |
 | Color Sequence |                     2 |           0 |       8 |
-| Echo           |                     2 |           0 |       8 |
+| Echo (colored) |                     2 |           0 |       8 |
 | Mimic          |                     2 |           0 |       8 |
 | Power Surge    |                     2 |           0 |       8 |
 | Shield         |                     2 |           0 |       8 |
@@ -77,47 +76,49 @@ The page opens idle. Simulations run locally in a browser worker, and the lab re
 
 ### Card rules
 
-#### Matching, opening, and finishing
+#### Numbers and turn cards
 
-A colored card normally matches the active color or the number or symbol of a colored top discard. After a wild card, use the chosen color. A numbered Mimic can be matched by its displayed rank. Color Sequence, Shield, and Bomb have additional play rules below. Wild cards can be played even when you already hold a match.
+| Card | Effect |
+| --- | --- |
+| Number (0–9) | Match its color or rank, including the rank shown on a Mimic. Numbers score at face value in Battle, form Sequence runs, and fuel Bombs of their color. |
+| Reverse | Reverse play direction. In a two-player game you go again. If the opponent blocks, direction still reverses and they take the turn. |
+| Skip | Skip the next player. A boosted Skip can skip up to every opponent. The first defender to block takes the turn and ends the chain. Earlier skips stand. |
+| Draw Two | The next player draws two and loses their turn. |
+| Standard Echo | Choose the active color. Play passes to the next player. |
+| Echo Draw Four | Choose the active color. The next player draws four and loses their turn. |
 
-The opening discard can be a number, Reverse, Skip, Draw Two, or Standard Echo. If another card is drawn to open, the game shuffles it back into the draw pile and finds an eligible opener. When the draw pile runs short, draw its remaining cards first, then shuffle the discards under the top card into a new draw pile. If there are still too few cards, draw what is available.
+#### Sequences
 
-You usually win as soon as you play your last card. A final Skip, Reverse, Draw Two, or Echo Draw Four ends the round without delivering a skip or draw penalty, including when Echo replays one of those effects. Bomb, Echo Battle, Hand Refresh, Draw to Seven, and effects Echo copies can delay or prevent a win as described below.
+A run is at least two consecutive ranks in ascending or descending order. Runs stop at 0 or 9. Each Mimic fills one rank. The last card sets the color and rank to match next. If a final Mimic could show several ranks, choose one.
 
-#### Standard cards
+| Where you start | Color Sequence | Echo Sequence |
+| --- | --- | --- |
+| **From your hand** | Play on its color or on any exposed Sequence. Only the **first** card of your run must match the Sequence’s printed color. | Play on any discard. The run can mix colors from the start. |
+| **From the discard pile** | **Every** card in the run must match the exposed Sequence’s printed color, including Mimics. | Use any mix of colors, regardless of the color chosen when the Sequence was played. |
 
-- **Numbers 0–9.** Match the active color or the displayed number. Numbers count at face value in Echo Battle. They can form Sequence runs or fuel a Bomb of the same color.
-- **Reverse.** Flip play direction. In a duel, you take another turn unless the opponent blocks the skip with a Shield. A block gives them the turn while direction still flips. An opening Reverse starts with the dealer in the opposite direction. Power Surge does not boost Reverse.
-- **Skip.** The next player loses their turn. Power Surge can skip multiple opponents, up to everyone else at the table. The first of those players to block with a Shield gets the turn and stops the chain. Earlier skips still count. An opening Skip targets Player 1.
-- **Draw Two.** The next player draws two and loses their turn. Power Surge multiplies the draw. A block cancels the draw and restores the defender’s turn. An opening Draw Two targets Player 1.
-- **Standard Echo.** Play on any discard, choose the active color, and pass play to the next player. If it opens the round, Player 1 chooses the starting color.
-- **Echo Draw Four.** Play on any discard and choose the active color. The next player draws four and loses their turn. Power Surge multiplies the draw. A colored Shield must match the chosen color. A block cancels both effects and restores the defender’s turn.
+From your hand, click the Sequence, select cards in run order, then click the discard pile. To play the Sequence alone, confirm with no companions. A solo Color Sequence sets its printed color and plays immediately if you have no legal run. A solo Echo Sequence lets you choose the color.
 
-#### Sequences and Bombs
+To use a Sequence already on top of the pile, click **that discard**, select a run from your hand, then **click the same discard again**. Click a selected companion to remove it and everything after it, or press **Esc** to cancel. Selected cards keep their stacking order in your hand.
 
-When building a combo, selected cards lift above your hand. Click the lead card again or press **Esc** to cancel. For a Sequence, clicking a selected companion removes it and every card selected after it. For a Bomb, clicking selected fuel removes just that card.
+#### Bombs
 
-- **Color Sequence.** Play when its color is active or when either kind of Sequence is the actual top discard. If the previous Sequence ended in a run, its last card is on top. If you have no legal run, clicking the Sequence plays it immediately. Otherwise, choose a run or click the discard pile with no companions to play alone. A solo play sets the active color to the Sequence’s printed color.
-- **Echo Sequence.** Play on any discard. Click the discard pile without selecting companions to play alone and choose a color, or build a run in any mix of colors from the first card onward.
-- **Building a run.** Select at least two consecutive ranks in one direction, with no wrap between 9 and 0. For a Color Sequence, the first card must be a number or Mimic of the Sequence’s printed color. Every later card can be any color. Mimics can fill missing ranks. After clicking the discard pile to confirm, the last card sets both the color and rank to match next. A final Mimic may prompt for its rank if several values fit.
-- **Bomb.** Match its color or symbol. Select one to three cards of its printed color or wild cards as fuel and click the discard pile. The fuel goes underneath the Bomb without performing its actions.
-- **Countering a Bomb.** Any Bomb can be played alone on a Bomb still on top. The player who placed the previous Bomb draws two cards per fuel card they used, or two if they used no fuel. A draw or pass does not move the target to a different player. Each new Bomb can be countered in the same way. Power Surge multiplies the detonation draw.
-- **Blocking or finishing on a Bomb.** The original bomber can block the detonation with a Shield matching the countering Bomb’s color or with Echo Shield. The Shield covers the Bomb and ends the chain. The countering player then draws one. If a Bomb empties your hand, the next player can counter to keep the round going. You win if they have no Bomb or click the draw pile to let your Bomb stand.
-- **Echo Bomb.** Hold a red, blue, green, and yellow Bomb at the same time. On your turn, click one Bomb of each color in any order. Click a selected Bomb to take it back or press Esc to clear the selection. Once all four are raised, click the discard pile to fuse them. Click the hovering **Echo Bomb** to release it. Your remaining cards discard one at a time without firing their effects, then the Echo Bomb slams into the pile and a four-color shockwave ends the round. You win even if the four Bombs were your whole hand. The combo needs no match or fuel and cannot be blocked or countered. You cannot use it to avoid a forced draw or respond to an opponent’s final Bomb. If your voluntary draw supplies the missing Bomb color, you can play it that turn.
+- **Arming.** Play a Bomb on its color. Select one to three fuel cards of its color or any wilds, then click the discard pile. Fuel goes underneath without triggering its effects. Click selected fuel to remove it or press **Esc** to cancel.
+- **Countering.** While the Bomb stays on top, any single Bomb can counter it without fuel. The previous bomber draws two cards per fuel card, or two for an unfueled Bomb. Intervening draws and passes leave the target unchanged. The countering Bomb can itself be countered. If the previous bomber blocks, their Shield covers the Bomb and ends the chain.
+- **Finishing.** If a Bomb empties your hand, you win unless the next player counters. If they hold a Bomb, they may click the draw pile to concede.
+- **Echo Bomb.** On your turn, select one Bomb of each color, click the discard pile to fuse them, then click the hovering Echo Bomb. Your remaining cards discard without taking effect and you win. The combo needs no match or fuel and opponents cannot block or counter it. A forced draw or an opponent’s final Bomb prevents this play. To make a normal counter while holding all four colors, select just one Bomb and click the discard pile.
 
 #### Replays and hand effects
 
-- **Echo (colored).** Match its color or symbol and click to commit. Search backward through the discard pile, including cards discarded as Bomb fuel. Pass over numbers, Mimics, colored Echo cards, Bombs, and both Sequences. Standard Echo and Echo Shield can be copied. The original eligible card moves to the top and stays there. It sets the active match and follows its regular rules, including Shields, Power Surge, and finishing. For a replay that needs a color, choose it after the animation, or after seeing the new hand if the replay is Hand Refresh. A copied Shield can defuse Hot Potato at one. If there is no eligible action, the colored Echo stays on top and play continues on its color.
-- **Mimic.** When its printed color is active, choose any number from 0 to 9. On another color, it can match only a number or numbered Mimic on top and copies that rank. Its own color and chosen rank are the next match. It can fill a missing Sequence rank, counts as zero in Echo Battle, and can fuel a Bomb of its color. A Mimic returns to its original face when recycled.
-- **Echo Battle.** Choose the active color and challenge the next player. They can block before the totals are revealed. Otherwise, compare the sum of ordinary number cards remaining in both hands. Mimics and actions are worth zero. The lower total draws four, multiplied by Power Surge. A tie draws nothing and leaves the boost available. The challenged player keeps their regular turn. The Battle resolves before a win is checked, so playing it as your last card leaves you with zero points and can make you draw.
-- **Hand Refresh.** Return the rest of your hand to the bottom of the draw pile, then draw the same number. If it was your last card, draw one and stay in the round. Choose the active color after seeing your new hand, then pass play to the next player. The draw counts once toward Hot Potato.
-- **Draw to Seven.** Choose the active color. The next player draws until they hold seven cards, then loses their turn. Players holding seven or more still lose their turn. A block cancels the draw and skip, gives the defender the turn, and makes the attacker draw one, including if it was their last card. Power Surge does not change the target of seven or get spent by this effect. The draw can still trigger Hot Potato.
+- **Echo (colored).** Replay the most recent eligible action in the discard pile, including an action discarded as Bomb fuel. Skip numbers, Mimics, colored Echoes, Bombs, and both Sequences. Move the original action to the top and apply its normal rules, including blocks, boosts, and last-card effects. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, the colored Echo stays on top.
+- **Mimic.** On its printed color, choose a rank from 0 to 9. On another color, copy the rank of an exposed number or numbered Mimic. Its printed color and new rank set the next match. It can fill a rank in a Sequence and scores zero in Battle. Recycling clears its rank.
+- **Echo Battle.** Choose a color and challenge the next player. They may block before the totals are shown. Otherwise, add up the ordinary numbers left in each hand. The lower total draws four. A tie draws nothing. The defender keeps their regular turn. A last-card Battle gives the challenger a total of zero, so they can still lose the Battle and draw.
+- **Hand Refresh.** Put the rest of your hand under the draw pile and draw the same number. If Hand Refresh is your last card, draw one. Choose a color after seeing your new hand.
+- **Draw to Seven.** Choose a color. The next player draws until they have seven cards, then loses their turn. At seven or more they still lose the turn. A block cancels both effects, even on a last-card play.
 
-#### Hot Potato, Power Surge, and Shields
+#### Shields, Hot Potato, and Power Surge
 
-- **Hot Potato.** Choose the active color and start or reset the countdown to five. A voluntary draw, forced draw, Hand Refresh exchange, or Shield retaliation counts once if cards are drawn. Discarding and passing do not advance the count. On the fifth draw, the player takes three extra cards on top of the original draw. An active Power Surge multiplies the extra cards and is spent. If the original draw penalty already used the boost, the extras are three. Play a Shield on your own turn at one to defuse Hot Potato, or play another Hot Potato to reset the count.
-- **Power Surge.** Start at ×2. Another Surge while one is active doubles the multiplier and refreshes the duration, even if other cards intervened. Any player can use it. The boost lasts through the latest Surge player’s next turn and the turn immediately after it. It boosts the next Skip, Draw Two, Echo Draw Four, Bomb detonation, Echo Battle, or Hot Potato detonation. Echo uses the rule of the action it replays. A blocked eligible effect still spends the boost. An unblocked Battle tie leaves it active, as do Reverse, Draw to Seven, and ordinary draws that do not detonate Hot Potato.
-- **Shield.** On your turn, match the active color or play on any colored Shield. To block Skip, a two-player Reverse skip, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation, match the attack color, the color chosen for a wild attack, or the countering Bomb’s color. A successful block puts your Shield on top, cancels the attack, and gives you your turn back if it would have been skipped. The attacker draws one, which counts toward Hot Potato. An opening attack has no attacker to punish. Blocking with your last Shield wins the round.
-- **Echo Shield.** Blocks the same attacks in any color. The attack color stays active after the block. On your own turn, play it on any discard and choose a color. Both Shields can defuse Hot Potato when played on your turn at a count of one. Using a Shield to react to an attack does not defuse an active countdown.
-- **Choosing to block.** When an eligible Shield rises from your hand, click the green check to block or the red X to let the attack resolve automatically. Use the arrows to switch between Shields if both types qualify. For Skip and two-player Reverse, decide before the next card is played. Other attacks wait for your choice. When a Shield lands and blocks an attack, **BLOCKED** appears in the center of the table.
+- **Blocking.** A Shield can block Skip, a two-player Reverse skip, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. The Shield becomes the top discard. The defender recovers any turn the attack would skip, and the attacker draws one. Opening attacks have no attacker. Blocking with your last Shield wins.
+- **Shield color.** A colored Shield must match the attacking card’s color, the color chosen for a wild attack, or the **countering** Bomb’s color. On your own turn, play it on its color or any colored Shield. Echo Shield plays or blocks on any color and lets its owner choose the new active color. On a block, the **defender chooses after the Shield lands**.
+- **Block controls.** Click **✓** on the raised Shield to block, **×** to take the effect, or **↔** to switch between eligible Shields. For Skip and two-player Reverse, respond before the next card is played. Other attacks wait for your choice. A successful block displays **BLOCKED**.
+- **Hot Potato.** Choose a color and start or reset the countdown to five. Each draw counts once regardless of size, including a Hand Refresh exchange or the attacker’s draw after a block. On the fifth draw, that player takes three extra cards. At one, playing either Shield on your turn (including via a colored Echo) defuses it. On a block, the attacker’s draw can trigger the detonation.
+- **Power Surge.** Start at ×2. Each additional Surge doubles the current multiplier and restarts its duration. Any player can spend it on the next Skip, Draw Two, Echo Draw Four, Bomb detonation, Battle loss, or Hot Potato detonation. Blocking a boosted attack spends the boost. A Battle tie preserves it. If a penalty already used the boost, any Hot Potato extras from that draw stay at three. An unused boost lasts through the latest Surge player’s next turn and the turn immediately after it.

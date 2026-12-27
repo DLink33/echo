@@ -1,48 +1,47 @@
-import { WILD_COLOR_SWATCHES } from '../display.js';
+const COLOR_SELECTOR = new URL(
+  '../assets/echo-color-select.png',
+  import.meta.url
+);
+const COLORS = ['Red', 'Blue', 'Yellow', 'Green'];
 
 export async function chooseWildColor(signal, { required = false } = {}) {
   signal.throwIfAborted();
   const dialog = document.createElement('dialog');
   dialog.className = 'wild-color-picker';
-  dialog.setAttribute('aria-labelledby', 'wild-color-heading');
+  dialog.setAttribute('aria-label', 'Choose a color');
+
+  const image = document.createElement('img');
+  image.src = COLOR_SELECTOR.href;
+  image.alt = '';
+  image.width = 234;
+  image.height = 75;
 
   const form = document.createElement('form');
   form.method = 'dialog';
-  const heading = document.createElement('h2');
-  heading.id = 'wild-color-heading';
-  heading.textContent = 'Choose a color';
-
-  const wheel = document.createElement('div');
-  wheel.className = 'wild-color-wheel';
-  for (const [color, swatch] of Object.entries(WILD_COLOR_SWATCHES)) {
+  for (const color of COLORS) {
     const button = document.createElement('button');
     button.type = 'submit';
-    button.value = color;
-    button.textContent = color[0].toUpperCase() + color.slice(1);
-    button.style.setProperty('--wild-swatch', swatch);
-    wheel.append(button);
+    button.value = color.toLowerCase();
+    button.setAttribute('aria-label', color);
+    form.append(button);
   }
 
-  form.append(heading, wheel);
   if (required) {
     dialog.addEventListener('cancel', event => event.preventDefault());
   } else {
-    const cancel = document.createElement('button');
-    cancel.type = 'submit';
-    cancel.value = '';
-    cancel.className = 'wild-color-cancel';
-    cancel.textContent = 'Cancel';
-    form.append(cancel);
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
+    });
   }
-  dialog.append(form);
+  dialog.append(image, form);
   document.body.append(dialog);
 
   const close = () => dialog.close();
   signal.addEventListener('abort', close, { once: true });
   try {
-    dialog.showModal();
     await new Promise(resolve => {
       dialog.addEventListener('close', resolve, { once: true });
+      dialog.showModal();
     });
     return dialog.returnValue;
   } finally {

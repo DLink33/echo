@@ -1,7 +1,7 @@
 export async function chooseCardOption(heading, options, signal) {
   signal.throwIfAborted();
   const dialog = document.createElement('dialog');
-  dialog.className = 'wild-color-picker companion-picker';
+  dialog.className = 'companion-picker';
   dialog.setAttribute('aria-label', heading);
   const title = document.createElement('h2');
   title.textContent = heading;
