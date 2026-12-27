@@ -2,7 +2,11 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { Game } from '../src/components/game.js';
 import { Card } from '../src/components/card.js';
 import { Deck } from '../src/components/deck.js';
-import { chooseOpponentMove } from '../src/components/opponent-strategy.js';
+import { Match } from '../src/components/match.js';
+import {
+  chooseCarryover,
+  chooseOpponentMove,
+} from '../src/components/opponent-strategy.js';
 import { OpponentMemory } from '../src/components/opponent-memory.js';
 
 const num = (color, value) =>
@@ -290,4 +294,36 @@ test('Hard calls a color that sets up a finish after Wild Draw Four', () => {
     card: drawFour,
     color: 'blue',
   });
+});
+
+test.each(['medium', 'hard'])(
+  '%s sheds a high rank to avoid elimination',
+  difficulty => {
+    const high = num('red', 9);
+    const low = num('red', 2);
+    const game = table([low, high, num('blue', 5)], [[num('green', 3)]]);
+    const match = new Match({ opponents: 1, startingPoints: 10 });
+    game.roundSetup = match.roundSetup;
+    expect(chooseOpponentMove(game, game.activePlayer, difficulty).card).toBe(
+      high
+    );
+  }
+);
+
+test('carryover depends on difficulty and can favor a fourth Bomb color over a duplicate', () => {
+  const match = new Match({ opponents: 1, startingPoints: 85, carryover: 3 });
+  const hand = [
+    action('bomb', 'red'),
+    action('bomb', 'green'),
+    action('bomb', 'blue'),
+    action('bomb', 'yellow'),
+    action('bomb', 'red'),
+    num('red', 0),
+  ].map((card, id) => Object.assign(card, { id }));
+
+  const select = difficulty =>
+    chooseCarryover(hand, 3, difficulty, match.standings(), 1, match.rules);
+  expect(select('dumb')).toContain(5);
+  expect(new Set(select('hard').map(id => hand[id].color)).size).toBe(3);
+  expect(select('hard')).not.toContain(5);
 });

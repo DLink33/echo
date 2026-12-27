@@ -15,8 +15,8 @@ import { EchoBombEffect, ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
 import { CardHelp } from './card-help.js';
 import { EffectMessages } from './effect-messages.js';
-import { STANDARD_RULES } from './game-rules.js';
-import { clockwiseSeat } from './match.js';
+import { STANDARD_RULES, canOpenRound } from './game-rules.js';
+import { clockwiseDealOrder, clockwiseSeat } from './match.js';
 import { OpponentMemory } from './opponent-memory.js';
 import {
   chooseOpponentColor,
@@ -52,12 +52,6 @@ const ECHO_LAND_DURATION = 290;
 const ECHO_HOLD_DURATION = 340;
 const ECHO_EASING = 'easeInOutSin';
 const MIMIC_TRANSFORM_DURATION = 620;
-function canOpenRound(card) {
-  return (
-    card.type !== 'wild4' && !Object.hasOwn(EXPANSION_CARD_NAMES, card.type)
-  );
-}
-
 const DRAW_ATTACKS = new Set(['draw2', 'wild4']);
 const ECHO_BOMB_EFFECT = (game, player) =>
   game.finishRound(player, 'echo-bomb');
@@ -1086,7 +1080,10 @@ export class Game {
     if (method === 'batch') {
       await this.echo.batchDeal(handSizes, dealDuration, signal);
     } else {
-      await this.echo.roundRobinDeal(handSizes, dealDuration, signal);
+      const order = elimination
+        ? clockwiseDealOrder(setup.dealer, players.length)
+        : undefined;
+      await this.echo.roundRobinDeal(handSizes, dealDuration, signal, order);
     }
     signal.throwIfAborted();
 
@@ -1146,15 +1143,14 @@ export class Game {
   selectOpeningCard() {
     const { deck } = this.echo;
     const { cards } = deck.drawPile;
-    const canOpen = canOpenRound;
     const topCard = cards.at(-1);
-    if (!topCard || canOpen(topCard)) return topCard;
+    if (!topCard || canOpenRound(topCard)) return topCard;
 
     // A shortened debugger deck may have no eligible opener.
-    if (!cards.some(canOpen)) return undefined;
+    if (!cards.some(canOpenRound)) return undefined;
 
     deck.shuffleCards(cards);
-    const replacement = cards.findLastIndex(canOpen);
+    const replacement = cards.findLastIndex(canOpenRound);
     const top = cards.length - 1;
     [cards[replacement], cards[top]] = [cards[top], cards[replacement]];
     this.reorderCardActors(cards);

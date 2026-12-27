@@ -134,3 +134,83 @@ test('the round engine emits a settled result only once', () => {
     hands: [[], [], [], []],
   });
 });
+
+test('extreme carryover leaves room to deal and reserves a legal opener', async () => {
+  const game = new Game(false, { headless: true, numPlayers: 2 });
+  const match = new Match(
+    { opponents: 1, carryover: 'all', startingPoints: 5000 },
+    { random: () => 0 }
+  );
+  const hand = game.startingCards.slice(0, -1);
+  match.settle({ roundId: 1, winnerSeat: 0, hands: [[], hand] });
+  expect(
+    match.selectCarryover(
+      1,
+      hand.map(card => card.id)
+    )
+  ).toBe(true);
+  match.nextRound(game.startingCards);
+  game.resetDeck(match.roundSetup);
+  await game.shuffleDeck();
+  await game.deal();
+  expect(game.echo.players.map(player => player.hand.cards.length)).toEqual([
+    7, 170,
+  ]);
+  expect(game.echo.deck.discardPile.cards).toHaveLength(1);
+});
+
+function seededRandom(initial) {
+  let seed = initial;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+test('continuing a running match without presentation preserves its results', async () => {
+  const { chooseCarryover } =
+    await import('../src/components/opponent-strategy.js');
+  async function run(skipAfter) {
+    const random = seededRandom(932975);
+    const game = new Game(false, { headless: true, random });
+    const match = new Match({ carryover: 3, difficulty: 'medium' }, { random });
+    for (const { seat } of match.participants)
+      game.setPlayerDifficulty(seat, 'medium');
+    game.onRoundEnd = result => match.settle(result);
+    let actions = 0;
+    do {
+      game.resetDeck(match.roundSetup);
+      await game.shuffleDeck();
+      await game.deal();
+      while (match.phase === 'round') {
+        actions++;
+        if (actions === skipAfter) game.disablePresentation();
+        expect(actions).toBeLessThan(1800);
+        expect(await game.playOpponentTurn()).toBe(true);
+      }
+      for (const seat of match.activeSeats) {
+        if (match.phase !== 'intermission') break;
+        const ids = chooseCarryover(
+          match.lastResult.hands[seat],
+          match.carryoverLimit(seat),
+          'medium',
+          match.standings(),
+          seat,
+          match.rules
+        );
+        expect(match.selectCarryover(seat, ids)).toBe(true);
+      }
+    } while (match.nextRound(game.startingCards));
+    return match.history.map(
+      ({ winnerSeat, standings, keptCounts, reason }) => ({
+        winnerSeat,
+        standings,
+        keptCounts,
+        reason,
+      })
+    );
+  }
+  const ordinary = await run(Infinity);
+  expect(ordinary.length).toBeGreaterThan(1);
+  expect(await run(20)).toEqual(ordinary);
+});

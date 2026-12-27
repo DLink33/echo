@@ -3690,3 +3690,75 @@ test('a matching Shield blocks the Draw to Seven skip even when there is no draw
   expect(game.activePlayer).toBe(opponent);
   expect(game.powerSurge).toBeNull();
 });
+
+test('a last-card Bomb settles a boosted detonation and Trap before reporting the losing hand', async () => {
+  const bomb = action('bomb', 'red');
+  const fuel = number('red', 3);
+  const counter = action('bomb', 'blue');
+  const stock = Array.from({ length: 7 }, (_, rank) => number('yellow', rank));
+  const {
+    game,
+    players: [bomber, counterPlayer],
+  } = setupRound([[bomb, fuel], [counter]], stock);
+  const result = vi.fn();
+  game.onRoundEnd = result;
+  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+  expect(game.echo.winner).toBeNull();
+  game.powerSurge = {
+    owner: counterPlayer,
+    multiplier: 2,
+    turnsRemaining: null,
+  };
+  game.trap = 1;
+  expect(await counterPlayer.playCard(counter)).toBe(true);
+  expect(result).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      winnerSeat: 1,
+      hands: [stock, []],
+    })
+  );
+});
+
+test.each([true, false])(
+  'a Shield can reflect the last-card Bomb before victory (last card: %s)',
+  async lastCard => {
+    const bomb = action('bomb', 'red');
+    const fuel = number('red', 3);
+    const counter = action('bomb', 'blue');
+    const shield = action('shield', 'blue');
+    const stock = [number('green', 1), number('yellow', 2)];
+    const hand = lastCard
+      ? [bomb, fuel, shield]
+      : [bomb, fuel, shield, number('yellow', 1)];
+    const {
+      game,
+      players: [bomber, counterPlayer],
+    } = setupRound([hand, [counter]], stock);
+    expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+    expect(await counterPlayer.playCard(counter)).toBe(true);
+    expect(counterPlayer.hand.cards).toEqual(stock);
+    expect(game.echo.winner).toBe(lastCard ? bomber : null);
+    expect(game.pendingBomb).toBeNull();
+  }
+);
+
+test('last-card self-counters refill the hand before checking for victory', async () => {
+  const bomb = action('bomb', 'red');
+  const fuel = number('red', 3);
+  const counter = action('bomb', 'blue');
+  const stock = [number('green', 1), number('yellow', 2)];
+  const {
+    game,
+    players: [bomber, opponent],
+  } = setupRound(
+    [[bomb, fuel, counter], [number('yellow', 9)]],
+    [number('green', 7), ...stock]
+  );
+  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+  expect(await game.drawCards(opponent)).toBe(true);
+  expect(game.activePlayer).toBe(bomber);
+  expect(await bomber.playCard(counter)).toBe(true);
+  expect(new Set(bomber.hand.cards)).toEqual(new Set(stock));
+  expect(game.echo.winner).toBeNull();
+  expect(game.pendingBomb).toBe(bomber);
+});

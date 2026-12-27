@@ -369,3 +369,29 @@ button.carryover-card {
 #elimination-settings[hidden] {
   display: none;
 }
+
+.board-menu:not(:has(#win-actions:not([hidden]))) {
+  justify-content: safe flex-start;
+  padding: 34% 0.75rem 0.55rem;
+}
+
+.board-menu .menu-setting {
+  grid-template-columns: 8em auto;
+}
+
+.board-menu .menu-setting select {
+  appearance: auto;
+  min-width: 5em;
+  padding-left: 0.15rem;
+  border-bottom: 1px solid #65768d;
+}
+
+#start-button {
+  color: #f8d47f;
+}
+
+.menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}

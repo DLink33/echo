@@ -37,7 +37,7 @@ export class Echo {
     this.trackScore = trackScore;
     this.headless = headless;
     this.currentPlayer = null;
-    this.direction = false; // true will mean CW, false will mean CCW
+    this.direction = false; // Increasing seats follow the existing Quick Game opening order.
     this.winner = null;
     this.gameOver = false;
   }
@@ -129,13 +129,19 @@ export class Echo {
   async roundRobinDeal(
     handSizes = this.players.map(() => this.handSize),
     duration = 165,
-    signal
+    signal,
+    order = this.players.map((_, seat) => seat)
   ) {
     const rounds = Math.max(...handSizes);
     for (let round = 0; round < rounds; round++) {
-      for (const [index, player] of this.players.entries()) {
-        if (round < handSizes[index]) {
-          await this.deck.drawCards(player.hand, 1, duration, signal);
+      for (const seat of order) {
+        if (round < handSizes[seat]) {
+          await this.deck.drawCards(
+            this.players[seat].hand,
+            1,
+            duration,
+            signal
+          );
         }
       }
     }

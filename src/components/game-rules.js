@@ -1,4 +1,4 @@
-import { TRAP_PENALTY } from './expansion-cards.js';
+import { EXPANSION_CARD_NAMES, TRAP_PENALTY } from './expansion-cards.js';
 
 export const STANDARD_RULES = Object.freeze({
   draw2: 2,
@@ -12,3 +12,9 @@ export const STANDARD_RULES = Object.freeze({
   maxSurge: null,
   maxDraw: null,
 });
+
+export function canOpenRound(card) {
+  return (
+    card.type !== 'wild4' && !Object.hasOwn(EXPANSION_CARD_NAMES, card.type)
+  );
+}

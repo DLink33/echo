@@ -1,3 +1,5 @@
+import { canOpenRound } from './game-rules.js';
+
 export const MATCH_RULES = Object.freeze({
   actionPoints: 8,
   wildPoints: 12,
@@ -21,12 +23,18 @@ export function handCardPoints(card, rules = MATCH_RULES) {
   return card.color === 'all' ? rules.wildPoints : rules.actionPoints;
 }
 
+export function clockwiseDealOrder(seat, seats) {
+  return Array.from(
+    { length: seats },
+    (_, index) => (seat - index - 1 + seats) % seats
+  );
+}
+
 export function clockwiseSeat(seat, seats, activeSeats) {
-  for (let offset = 1; offset <= seats; offset++) {
-    const next = (seat - offset + seats) % seats;
-    if (activeSeats.includes(next)) return next;
-  }
-  return null;
+  return (
+    clockwiseDealOrder(seat, seats).find(next => activeSeats.includes(next)) ??
+    null
+  );
 }
 
 export class Match {
@@ -168,8 +176,40 @@ export class Match {
     return true;
   }
 
-  nextRound() {
+  fitCarryover(deck) {
+    if (!deck || !this.kept.some(ids => ids.length)) return;
+    const retained = new Set(this.kept.flat());
+    const ownerOf = id => this.kept.findIndex(ids => ids.includes(id));
+    const release = (seat, id) => {
+      this.kept[seat] = this.kept[seat].filter(kept => kept !== id);
+      retained.delete(id);
+    };
+    if (!deck.some(card => canOpenRound(card) && !retained.has(card.id))) {
+      const opening = deck.find(
+        card => canOpenRound(card) && retained.has(card.id)
+      );
+      if (opening) release(ownerOf(opening.id), opening.id);
+    }
+    const { handSize } = this.rules;
+    const needed = this.activeSeats.reduce(
+      (sum, seat) => sum + Math.max(handSize, this.kept[seat].length),
+      1
+    );
+    let excess = needed - deck.length;
+    // Extreme carryover selections can leave too few cards for other seats.
+    // Return extra cards in reverse selection order until everyone can start.
+    for (const seat of [...this.activeSeats].reverse()) {
+      while (excess > 0 && this.kept[seat].length > handSize) {
+        release(seat, this.kept[seat].at(-1));
+        excess--;
+      }
+    }
+  }
+
+  nextRound(deck) {
     if (this.phase !== 'intermission') return false;
+    this.fitCarryover(deck);
+    this.lastResult.keptCounts = this.kept.map(ids => ids.length);
     this.dealer = clockwiseSeat(
       this.dealer,
       this.participants.length,

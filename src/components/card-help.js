@@ -50,7 +50,7 @@ const EFFECTS = {
     'Select one to three fuel cards of this color or any wilds, then click the discard pile. Fuel goes under the Bomb without taking effect.',
     'Counter an exposed Bomb with any single Bomb, without fuel. The previous bomber draws two per fuel card, or two for an unfueled Bomb. Power Surge multiplies the draw. A Shield matching the counter’s color or an Echo Shield ends the chain and sends the draw penalty to the countering player.',
     'If arming a Bomb with fuel empties your hand, you win unless the next player counters. They may click the draw pile to concede. A counter with your last card resolves the detonation, any Shield and all draws before checking for a winner. If you counter your own Bomb, you take the detonation penalty.',
-    'On your regular turn, select one Bomb of each color, click the discard pile, then click the hovering Echo Bomb. Discard the rest of your hand without triggering its effects and win. This needs no match or fuel, and no opponent can block or counter it.',
+    'On your regular turn, select one Bomb of each color, click the discard pile, then click the hovering Echo Bomb. Discard the rest of your hand without triggering its effects and win the game. In Elimination, everyone keeps their current points. This needs no match or fuel, and no opponent can block or counter it.',
   ],
   echo: [
     'Replay the most recent action in the discard pile. Skip numbers, Mimics, colored Echoes, Bombs, and Sequences. Eligible Bomb fuel counts.',
@@ -100,7 +100,7 @@ export function describeCard(card, { genericColor = false } = {}) {
 
   if (type === 'echoBomb') {
     return help(name, [
-      'Click to release the Echo Bomb. Discard the rest of your hand without triggering its effects and win immediately. No player can block or counter it.',
+      'Click to release the Echo Bomb. Discard the rest of your hand without triggering its effects and win the game immediately. In Elimination, all players keep their points. No player can block or counter it.',
     ]);
   }
   if (type === 'sequence') {

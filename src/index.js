@@ -405,7 +405,7 @@ try {
     openPause('retry');
   }
 
-  async function prepareRound(table, setup = true) {
+  async function prepareRound(table, { returnedCards = 0 } = {}) {
     const attempt = ++roundAttempt;
     busy = true;
     table.readyToDeal = false;
@@ -413,7 +413,7 @@ try {
     wildColorStatus.textContent = '';
     announce('Shuffling…');
     try {
-      if (setup) table.resetDeck(match.roundSetup);
+      table.resetDeck(match.roundSetup);
       table.draw();
       await new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))
@@ -422,7 +422,16 @@ try {
       if (!(await table.shuffleDeck())) return;
       if (attempt !== roundAttempt) return;
       table.readyToDeal = true;
-      announce('Click the draw pile to deal.');
+      const returned =
+        returnedCards === 1
+          ? '1 selected card was'
+          : returnedCards + ' selected cards were';
+      announce(
+        returnedCards
+          ? returned +
+              ' returned to the deck to make room for the next deal. Click the draw pile to deal.'
+          : 'Click the draw pile to deal.'
+      );
       if (spectating && !table.isPaused && !skipping) await dealRound(table);
     } catch (error) {
       handleRoundError(table, attempt, error);
@@ -447,10 +456,13 @@ try {
   }
 
   function advance() {
-    if (!match.nextRound()) return;
+    const selected = match.kept[0].length;
+    if (!match.nextRound(game.startingCards)) return;
     results.close();
     updateHud();
-    prepareRound(game);
+    prepareRound(game, {
+      returnedCards: selected - match.kept[0].length,
+    });
   }
 
   async function startSkip() {
@@ -476,7 +488,7 @@ try {
         }
         if (currentMatch.phase === 'intermission') {
           pickBotCards();
-          currentMatch.nextRound();
+          currentMatch.nextRound(table.startingCards);
           table.resetDeck(currentMatch.roundSetup);
           actionsInRound = 0;
         }
@@ -631,7 +643,10 @@ try {
     if (!pause.open) pause.showModal();
   }
 
-  results.addEventListener('cancel', event => event.preventDefault());
+  results.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (match?.phase === 'intermission') openPause();
+  });
   pause.addEventListener('cancel', event => {
     event.preventDefault();
     if (match?.phase === 'round' && game?.headless && !skipping) return;
