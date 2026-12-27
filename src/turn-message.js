@@ -5,8 +5,7 @@ export function turnMessage(game) {
     const top = game.echo.deck.discardPile.cards.at(-1);
     if (top?.type === 'mimic')
       activeEffects.push(`Mimic is ${top.color} ${game.matchSymbol}.`);
-    if (game.hotPotato)
-      activeEffects.push(`Hot Potato countdown is ${game.hotPotato}.`);
+    if (game.trap) activeEffects.push(`Trap countdown is ${game.trap}.`);
     if (game.powerSurge) {
       const { multiplier, owner, turnsRemaining } = game.powerSurge;
       const duration =

@@ -59,7 +59,7 @@ export function createTotals(players) {
     echoEffects: {},
     drawReasons: {},
     shields: {},
-    potato: {},
+    trap: {},
     surge: {},
   };
 }
@@ -196,12 +196,12 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
         for (const item of event.cards) entered(item);
         log(`${who} exchanges ${event.returned.length} cards.`);
         break;
-      case 'potato':
+      case 'trap':
       case 'surge':
         tally(totals[type], event.outcome);
         maxSurge = Math.max(maxSurge, event.multiplier ?? 0);
         log(
-          `${type === 'surge' ? 'Power Surge' : 'Hot Potato'} ${event.outcome}${event.multiplier ? ' ×' + event.multiplier : ''}.`
+          `${type === 'surge' ? 'Power Surge' : 'Trap'} ${event.outcome}${event.multiplier ? ' ×' + event.multiplier : ''}.`
         );
         break;
     }
@@ -306,7 +306,7 @@ export function recordRound(totals, { deal, rotation, profiles, trace }) {
     }
     if (winner && playedLast?.player === winner)
       totals.cards[cardGroup(playedLast.card)].finish++;
-    if (game.hotPotato) tally(totals.potato, 'active at end');
+    if (game.trap) tally(totals.trap, 'active at end');
     if (game.powerSurge) tally(totals.surge, 'active at end');
     log(
       winner

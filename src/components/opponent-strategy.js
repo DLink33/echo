@@ -27,7 +27,7 @@ const keepValue = {
   draw7: 1.4,
   refresh: 1.1,
   battle: 1.2,
-  hotPotato: 1,
+  trap: 1,
 };
 const value = card => keepValue[card.type] ?? 0;
 const activeColor = card => (card?.color !== 'all' ? card?.color : null);
@@ -210,7 +210,7 @@ function evaluate(game, context, card, companions) {
   const bombRisk = odds && exposed ? odds.bombChance(nextSize) : 0.2;
   const finishing = rest.length === 0;
   const { rules } = game;
-  const potatoPenalty = game.hotPotato === 1 ? rules.hotPotatoPenalty : 0;
+  const trapPenalty = game.trap === 1 ? rules.trapPenalty : 0;
   let finishValue = 1000;
 
   switch (effect.type) {
@@ -233,7 +233,7 @@ function evaluate(game, context, card, companions) {
         attack *
         Math.min(
           10,
-          game.limitDraw(rules[effect.type] * multiplier + potatoPenalty)
+          game.limitDraw(rules[effect.type] * multiplier + trapPenalty)
         ) *
         0.65;
       break;
@@ -243,7 +243,7 @@ function evaluate(game, context, card, companions) {
         score +=
           attack *
           game.limitDraw(
-            rules.drawTarget - nextSize + potatoPenalty * multiplier
+            (rules.drawTarget - nextSize) * multiplier + trapPenalty
           ) *
           0.6;
       break;
@@ -254,21 +254,19 @@ function evaluate(game, context, card, companions) {
         (numberTotal(rest) - expected) / (2 + Math.sqrt(nextSize) * 2.5);
       score +=
         Math.tanh(advantage) *
-        (rules.battlePenalty + potatoPenalty) *
+        (rules.battlePenalty + trapPenalty) *
         Math.min(3, multiplier) *
         (advantage > 0 ? attack : 1);
-      // An empty hand can only tie or lose; a penalty can prevent going out.
-      if (finishing) finishValue = Math.max(0, 6 - nextSize * 2);
       break;
     }
     case 'bomb':
       if (game.canCounterBomb(player)) {
         if (game.pendingBomb === player) {
-          score -= game.armedBomb.penalty * multiplier + potatoPenalty;
+          score -= game.armedBomb.penalty * multiplier + trapPenalty;
         } else {
           score += game.isBombFinishPending
             ? 200
-            : (game.armedBomb.penalty * 2 * multiplier) / 3 + potatoPenalty;
+            : (game.armedBomb.penalty * 2 * multiplier) / 3 + trapPenalty;
         }
       }
       score -= bombRisk * bombDrawPenalty(companions.length, rules.bombPerFuel);
@@ -277,12 +275,11 @@ function evaluate(game, context, card, companions) {
         finishValue = 0;
       break;
     case 'refresh':
-      finishValue = 0;
       // Refresh replaces resources, including valuable Wilds and almost-complete runs.
       score -=
         rest.reduce((sum, c) => sum + value(c), 0) * 0.35 +
         sequencePotential(rest) +
-        potatoPenalty * multiplier;
+        trapPenalty * multiplier;
       break;
     case 'powerSurge':
       score += rest.some(c =>
@@ -293,10 +290,10 @@ function evaluate(game, context, card, companions) {
       if (nextSize <= 2) score -= 1;
       break;
     case 'shield':
-      score += game.hotPotato === 1 ? 1.4 * multiplier : -0.5;
+      score += game.trap === 1 ? 1.4 * multiplier : -0.5;
       break;
-    case 'hotPotato':
-      if (game.hotPotato === 1) score += 0.5 * multiplier;
+    case 'trap':
+      if (game.trap === 1) score += 0.5 * multiplier;
       break;
   }
   if (finishing) score += finishValue;
@@ -376,6 +373,10 @@ export function chooseOpponentMove(game, player, difficulty) {
     (game.isBombFinishPending && difficulty === 'dumb')
   )
     return { card: null };
+  if (hand.length === 1 && playable.length)
+    return {
+      card: difficulty === 'dumb' && game.canDraw(player) ? null : playable[0],
+    };
   // Preserve Easy's ordering as the tie breaker for equally valued plays.
   const priority = card => {
     if (card.type === 'bomb' && game.canCounterBomb(player)) return 0;
@@ -453,14 +454,14 @@ export function chooseOpponentMove(game, player, difficulty) {
     best = bestChoice(finalists, m => m.score);
   }
   if (!game.isBombFinishPending && game.canDraw(player)) {
-    const triggersPotato = game.hotPotato === 1 && !game.drawnCard;
+    const triggersTrap = game.trap === 1 && !game.drawnCard;
     const drawScore =
       (game.drawnCard ? 0 : -1.5) -
-      (triggersPotato ? game.rules.hotPotatoPenalty * context.multiplier : 0);
+      (triggersTrap ? game.rules.trapPenalty * context.multiplier : 0);
     if (
       (hard && best.score < drawScore) ||
       (dumb && !best.rest.length && best.score > 10) ||
-      (dumb && triggersPotato && drawScore < best.score)
+      (dumb && triggersTrap && drawScore < best.score)
     )
       return { card: null };
   }

@@ -23,7 +23,7 @@ test.each([false, true])(
     };
 
     messages.show('BLOCKED');
-    messages.show('Next effect');
+    messages.show('DRAW 4');
     messages.draw(ctx, 0);
     messages.draw(ctx, 800);
     expect(frames[0]).toEqual({ text: 'BLOCKED', x: 300, y: 200, alpha: 1 });
@@ -36,7 +36,7 @@ test.each([false, true])(
     messages.draw(ctx, 1500);
     messages.draw(ctx, 1516);
     expect(frames.at(-1)).toEqual({
-      text: 'Next effect',
+      text: 'DRAW 4',
       x: 300,
       y: 200,
       alpha: 1,
@@ -47,3 +47,84 @@ test.each([false, true])(
     expect(frames).toHaveLength(count);
   }
 );
+
+function recordingContext() {
+  return {
+    canvas: { width: 600, height: 400 },
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    translate: vi.fn(),
+    scale: vi.fn(),
+    strokeText() {},
+    fillText: vi.fn(),
+    measureText: () => ({ width: 24 }),
+  };
+}
+
+test('Reverse mirrors every letter and flips them upright in reading order', () => {
+  const ctx = recordingContext();
+  const messages = new EffectMessages();
+  messages.show('REVERSED', { motion: 'reverse' });
+
+  const sample = now => {
+    ctx.scale.mockClear();
+    messages.draw(ctx, now);
+    return ctx.scale.mock.calls.slice(1).map(([horizontal]) => horizontal);
+  };
+  expect(sample(0)).toEqual(Array(8).fill(-1));
+  const halfway = sample(375);
+  expect(halfway[0]).toBe(1);
+  expect(halfway[3]).toBeGreaterThan(0);
+  expect(halfway[5]).toBeLessThan(0);
+  expect(halfway[7]).toBe(-1);
+  expect(sample(800)).toEqual(Array(8).fill(1));
+});
+
+test('Skip travels right across three contacts with smaller bounces each time', () => {
+  const ctx = recordingContext();
+  const messages = new EffectMessages();
+  messages.show('SKIPPED', { motion: 'skip' });
+
+  const positions = [0, 0.33, 0.455, 0.58, 0.67, 0.76, 0.99].map(progress => {
+    messages.draw(ctx, 1200 * progress);
+    const [, x, y] = ctx.fillText.mock.calls.at(-1);
+    return { x, y };
+  });
+  const [entry, first, firstBounce, second, secondBounce, third, exit] =
+    positions;
+  expect(positions.map(({ x }) => x)).toEqual(
+    positions.map(({ x }) => x).sort((a, b) => a - b)
+  );
+  expect(entry.x).toBeLessThan(0);
+  expect(exit.x).toBeGreaterThan(ctx.canvas.width);
+  expect([first.y, second.y, third.y]).toEqual([200, 200, 200]);
+  expect(firstBounce.y).toBeLessThan(secondBounce.y);
+  expect(secondBounce.y).toBeLessThan(third.y);
+  expect(exit.y).toBeLessThan(third.y);
+});
+
+test.each([
+  'reverse',
+  'skip',
+  'echo',
+  'sequence',
+  'impact',
+  'pulse',
+  'refresh',
+  'battle',
+  'hop',
+])('reduced motion presents %s as stationary, untransformed text', motion => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const ctx = recordingContext();
+  const messages = new EffectMessages();
+  messages.show('ACTION', { motion });
+  messages.draw(ctx, 0);
+  messages.draw(ctx, 600);
+  expect(ctx.fillText.mock.calls).toEqual([
+    ['ACTION', 300, 200, 540],
+    ['ACTION', 300, 200, 540],
+  ]);
+  expect(ctx.translate).not.toHaveBeenCalled();
+  expect(ctx.scale).not.toHaveBeenCalled();
+});

@@ -88,6 +88,31 @@ test('the inline controls can switch Shields and accept the selected one', async
   expect(dom.activeElement).toBe(dom.body);
 });
 
+test('the inline controls cycle through both Shields and a colored Echo', async () => {
+  const coloredEcho = { ...red, type: 'echo' };
+  const signal = new AbortController().signal;
+  const response = showShieldResponse(
+    canvas,
+    [red, echo, coloredEcho],
+    'Skip',
+    signal
+  );
+  const [accept, , alternate] = dom.body.children[0].children;
+
+  alternate.click();
+  alternate.click();
+  expect(response.card).toBe(coloredEcho);
+  expect(accept.attributes.get('aria-label')).toBe(
+    'Block Skip with red Echo (replay Shield)'
+  );
+  alternate.click();
+  expect(response.card).toBe(red);
+  alternate.click();
+  alternate.click();
+  accept.click();
+  expect(await response.choice).toBe(coloredEcho);
+});
+
 test.each(['decline', 'next play', 'reset'])(
   'the shield controls clear on %s',
   async action => {

@@ -6,6 +6,7 @@ const COLORS = ['Red', 'Blue', 'Yellow', 'Green'];
 
 export async function chooseWildColor(signal, { required = false } = {}) {
   signal.throwIfAborted();
+  const canvas = document.getElementById('display');
   const dialog = document.createElement('dialog');
   dialog.className = 'wild-color-picker';
   dialog.setAttribute('aria-label', 'Choose a color');
@@ -36,6 +37,16 @@ export async function chooseWildColor(signal, { required = false } = {}) {
   dialog.append(image, form);
   document.body.append(dialog);
 
+  const position = () => {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    dialog.style.setProperty('--canvas-center-x', `${left + width / 2}px`);
+    dialog.style.setProperty('--canvas-center-y', `${top + height / 2}px`);
+    dialog.style.setProperty('--canvas-width', `${width}px`);
+  };
+  position();
+  window.addEventListener('resize', position);
+  window.addEventListener('scroll', position, { capture: true });
+
   const close = () => dialog.close();
   signal.addEventListener('abort', close, { once: true });
   try {
@@ -46,6 +57,8 @@ export async function chooseWildColor(signal, { required = false } = {}) {
     return dialog.returnValue;
   } finally {
     signal.removeEventListener('abort', close);
+    window.removeEventListener('resize', position);
+    window.removeEventListener('scroll', position, { capture: true });
     dialog.remove();
   }
 }

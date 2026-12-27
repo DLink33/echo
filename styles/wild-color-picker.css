@@ -1,5 +1,11 @@
 .wild-color-picker {
-  width: min(22rem, calc(100% - 2rem));
+  position: fixed;
+  inset: auto;
+  left: var(--canvas-center-x);
+  top: var(--canvas-center-y);
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(22rem, calc(var(--canvas-width) - 2rem));
   max-width: none;
   padding: 0;
   border: 0;

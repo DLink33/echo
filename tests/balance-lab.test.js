@@ -51,7 +51,23 @@ test('fixed opening cards reserve exact colors before wildcard requests', () => 
   ).toThrow(/too few/);
 });
 
-test('the headless engine limits a draw together with any Hot Potato extras', async () => {
+test('saved Hot Potato settings load as Trap settings', () => {
+  const saved = defaultConfig();
+  delete saved.counts.trap;
+  delete saved.rules.trapPenalty;
+  delete saved.rules.trapCountdown;
+  saved.counts.hotPotato = 2;
+  saved.rules.hotPotatoPenalty = 6;
+  saved.rules.hotPotatoCountdown = 3;
+  saved.opening = ['hotPotato'];
+
+  const config = validateConfig(saved);
+  expect(config.counts.trap).toBe(2);
+  expect(config.rules).toMatchObject({ trapPenalty: 6, trapCountdown: 3 });
+  expect(config.opening).toEqual(['trap']);
+});
+
+test('the headless engine limits a draw together with any Trap extras', async () => {
   const num = (color, value) => ({
     type: 'number',
     color,
@@ -72,11 +88,11 @@ test('the headless engine limits a draw together with any Hot Potato extras', as
     handSize: 2,
     headless: true,
     startingCards: cards,
-    rules: { maxDraw: 4, hotPotatoPenalty: 3 },
+    rules: { maxDraw: 4, trapPenalty: 3 },
     onEvent: event => events.push(event),
   });
   await game.deal({ dealMethod: 'round-robin' });
-  game.hotPotato = 1;
+  game.trap = 1;
   const [attacker, defender] = game.echo.players;
 
   expect(await game.playCard(attacker, attacker.hand.cards[0])).toBe(true);
@@ -88,7 +104,7 @@ test('the headless engine limits a draw together with any Hot Potato extras', as
       .map(({ reason, drawn, combined }) => [reason, drawn, combined])
   ).toEqual([
     ['draw2', 2, 0],
-    ['hotPotato', 2, 2],
+    ['trap', 2, 2],
   ]);
 });
 

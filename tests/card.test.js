@@ -67,7 +67,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   game.run();
   const [tooltip] = body.children;
   const [name, description] = tooltip.children;
-  const discard = game.startingCards.find(card => card.type === 'hotPotato');
+  const discard = game.startingCards.find(card => card.type === 'trap');
   const opponentCard = game.startingCards.find(
     card => card.type === 'shield' && card.color === 'blue'
   );
@@ -90,7 +90,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   game.draw();
   expect(tooltip.hidden).toBe(false);
   expect(name.textContent).toBe('Blue Shield');
-  expect(description.textContent).toContain('Hot Potato');
+  expect(description.textContent).toContain('Trap');
   expect(Number.parseInt(tooltip.style.top, 10)).toBeLessThan(254);
   expect(
     Number.parseInt(tooltip.style.left, 10) + tooltip.offsetWidth
@@ -107,7 +107,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   game.showFaces = false;
   opponentCard.setPosition({ ...position, x: 300 });
   game.draw();
-  expect(name.textContent).toBe('Hot Potato');
+  expect(name.textContent).toBe('Trap');
   expect(description.textContent).toContain('countdown to five');
   expect(tooltip.scrollTop).toBe(0);
   for (const card of game.startingCards) {

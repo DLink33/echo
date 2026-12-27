@@ -81,18 +81,18 @@ test('Dumb avoids winning and declines to counter a final Bomb', async () => {
   expect(another.echo.winner).toBe(human);
 });
 
-test('Dumb takes a surging Hot Potato penalty when it could play a Shield', async () => {
+test('Dumb takes a surging Trap penalty when it could play a Shield', async () => {
   const shield = action('shield', 'red');
   const game = table([shield, num('blue', 2)], undefined, num('red', 4));
   const bot = game.activePlayer;
   game.setPlayerDifficulty(0, 'dumb');
-  game.hotPotato = 1;
+  game.trap = 1;
   game.powerSurge = { owner: bot, multiplier: 2, turnsRemaining: null };
   expect(game.canPlayCard(bot, shield)).toBe(true);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(bot.hand.cards).toContain(shield);
   expect(bot.hand.cards).toHaveLength(9);
-  expect(game.hotPotato).toBe(0);
+  expect(game.trap).toBe(0);
 });
 
 test('Medium keeps a Draw Two in reserve and uses it against a one-card opponent', () => {

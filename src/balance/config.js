@@ -19,7 +19,7 @@ const labels = {
   battle: 'Echo Battle',
   refresh: 'Hand Refresh',
   draw7: 'Draw to Seven',
-  hotPotato: 'Hot Potato',
+  trap: 'Trap',
   'echo-shield': 'Echo Shield',
 };
 
@@ -62,8 +62,8 @@ export const ruleFields = [
   { key: 'battlePenalty', label: 'Battle penalty', min: 1, max: 30 },
   { key: 'bombPerFuel', label: 'Bomb draw per fuel card', min: 1, max: 30 },
   { key: 'drawTarget', label: 'Draw to Seven target', min: 1, max: 30 },
-  { key: 'hotPotatoPenalty', label: 'Hot Potato extra draw', min: 1, max: 30 },
-  { key: 'hotPotatoCountdown', label: 'Hot Potato countdown', min: 1, max: 30 },
+  { key: 'trapPenalty', label: 'Trap extra draw', min: 1, max: 30 },
+  { key: 'trapCountdown', label: 'Trap countdown', min: 1, max: 30 },
   {
     key: 'surgeExtraTurns',
     label: 'Surge turns, starting at owner’s next turn',
@@ -125,7 +125,7 @@ export function validateConfig(input) {
     rules,
     profiles,
     rotateSeats,
-    opening,
+    opening: savedOpening,
   } = config;
   if (typeof seed !== 'string' || !seed.trim() || seed.length > 100)
     throw new Error('Use a seed of 1 to 100 characters.');
@@ -151,13 +151,26 @@ export function validateConfig(input) {
   config.counts = Object.fromEntries(
     deckGroups.map(({ key, name, copies }) => [
       key,
-      integer(counts[key] ?? copies, 0, 30, name),
+      integer(
+        counts[key] ??
+          (key === 'trap' ? counts.hotPotato : undefined) ??
+          copies,
+        0,
+        30,
+        name
+      ),
     ])
   );
   config.rules = { ...STANDARD_RULES };
+  const savedTrapRules = {
+    trapPenalty: rules.hotPotatoPenalty,
+    trapCountdown: rules.hotPotatoCountdown,
+  };
   for (const field of ruleFields) {
     const { key, min, max, label, choices, optional } = field;
-    const value = Object.hasOwn(rules, key) ? rules[key] : STANDARD_RULES[key];
+    const value = Object.hasOwn(rules, key)
+      ? rules[key]
+      : (savedTrapRules[key] ?? STANDARD_RULES[key]);
     if (choices && value !== null && !choices.includes(value))
       throw new Error(`${label} must be one of ${choices.join(', ')}.`);
     config.rules[key] =
@@ -178,8 +191,11 @@ export function validateConfig(input) {
     )
   )
     throw new Error('Include at least one card that can open a round.');
-  if (!Array.isArray(opening) || opening.length > handSize)
+  if (!Array.isArray(savedOpening) || savedOpening.length > handSize)
     throw new Error('Fixed opening cards must fit in Seat 1’s starting hand.');
+  const opening = savedOpening.map(spec =>
+    spec === 'hotPotato' ? 'trap' : spec
+  );
   const exactCounts = new Map();
   for (const spec of opening) {
     const [key, color, extra] = typeof spec === 'string' ? spec.split(':') : [];
@@ -209,7 +225,7 @@ export function validateConfig(input) {
       throw new Error(`There are too few copies of ${group.name}.`);
   }
   config.profiles = profiles.slice(0, players);
-  config.opening = [...opening];
+  config.opening = opening;
   return config;
 }
 

@@ -184,7 +184,7 @@ export function reportDetails(report) {
     ['Echo copied', totals.echoEffects],
     ['Cards drawn', totals.drawReasons],
     ['Shield blocked', totals.shields],
-    ['Hot Potato', totals.potato],
+    ['Trap', totals.trap],
     ['Power Surge', totals.surge],
   ].flatMap(([name, counts]) =>
     Object.entries(counts).map(([key, count]) => [name, key, count])

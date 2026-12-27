@@ -23,6 +23,7 @@ try {
   baseline = JSON.parse(localStorage.getItem(baselineKey));
   if (baseline?.format !== 1 || !baseline.summary || !baseline.config)
     baseline = null;
+  else baseline.config = validateConfig(baseline.config);
 } catch {
   baseline = null;
 }

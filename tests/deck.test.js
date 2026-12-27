@@ -67,7 +67,7 @@ test('a complete deck contains 178 cards and two of each colored action per colo
     battle: 4,
     refresh: 4,
     draw7: 2,
-    hotPotato: 4,
+    trap: 4,
     shield: 2,
   };
   for (const [type, count] of Object.entries(wildCounts)) {

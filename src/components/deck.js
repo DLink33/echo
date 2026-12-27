@@ -131,7 +131,7 @@ export class Deck extends Actor {
       ...Array.from({ length: 4 }, () => ({ type: 'battle', value: 17 })),
       ...Array.from({ length: 4 }, () => ({ type: 'refresh', value: 18 })),
       ...Array.from({ length: 2 }, () => ({ type: 'draw7', value: 19 })),
-      ...Array.from({ length: 4 }, () => ({ type: 'hotPotato', value: 23 })),
+      ...Array.from({ length: 4 }, () => ({ type: 'trap', value: 23 })),
       ...Array.from({ length: 2 }, () => ({
         type: 'shield',
         value: 24,

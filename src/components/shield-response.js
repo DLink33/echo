@@ -1,6 +1,7 @@
 import { ECHO_SHIELD_NAME } from './expansion-cards.js';
 
 function shieldName(card) {
+  if (card.type === 'echo') return `${card.color} Echo (replay Shield)`;
   return card.color === 'all' ? ECHO_SHIELD_NAME : `${card.color} Shield`;
 }
 
@@ -34,6 +35,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
   }
 
   let index = 0;
+  const nextIndex = () => (index + 1) % cards.length;
   let resolve;
   const choice = new Promise(done => {
     resolve = done;
@@ -52,7 +54,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
     accept.title = `Block ${attackName} with ${shieldName(cards[index])}`;
     accept.setAttribute('aria-label', accept.title);
     if (alternate) {
-      alternate.title = `Choose ${shieldName(cards[1 - index])}`;
+      alternate.title = `Choose ${shieldName(cards[nextIndex()])}`;
       alternate.setAttribute('aria-label', alternate.title);
     }
   };
@@ -72,7 +74,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
   accept.addEventListener('click', () => finish(cards[index]));
   decline.addEventListener('click', () => finish(null));
   alternate?.addEventListener('click', () => {
-    index = 1 - index;
+    index = nextIndex();
     refresh();
   });
   controls.addEventListener('keydown', event => {

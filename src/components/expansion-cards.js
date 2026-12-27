@@ -6,13 +6,13 @@ export const EXPANSION_CARD_NAMES = {
   draw7: 'Draw to Seven',
   echo: 'Echo',
   mimic: 'Mimic',
-  hotPotato: 'Hot Potato',
+  trap: 'Trap',
   powerSurge: 'Power Surge',
   shield: 'Shield',
 };
 
 export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
-export const HOT_POTATO_PENALTY = 3;
+export const TRAP_PENALTY = 3;
 export const ECHO_SHIELD_NAME = 'Echo Shield';
 
 export function bombDrawPenalty(fuelCount, perFuel = 2) {
