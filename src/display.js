@@ -44,6 +44,8 @@ var CARD_SYMBOLS = [
   'Sequence',
   'Shield',
   'Power Surge',
+  'Mimic',
+  'Echo',
 ];
 
 var SPRITE_MAP;
