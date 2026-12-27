@@ -13,12 +13,12 @@ const MATCH_ACTION =
   'Match the active color or the same symbol if the top discard is colored.';
 const PLAY_WILD = 'Play on any color and choose the active color.';
 const BLOCKED_DRAW =
-  'A matching Shield cancels the draw and skip. The defender takes their turn and you draw one.';
+  'A matching Shield cancels the skip and sends the draw penalty back to you, including any Power Surge boost. The defender takes their turn.';
 const FINISH =
   'If this is your only card, a legal play wins without resolving its effect.';
 const SHIELD_EFFECT = [
   'Block Skip, a two-player Reverse skip, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a two-player Reverse, respond before the next card is played.',
-  'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws one, even if you block with your last card and win. Opening attacks have no attacker.',
+  'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws the cards you would have drawn, including any Power Surge boost. If the blocked effect did not require you to draw, the attacker draws one. Blocking with your last card still wins. Opening attacks have no attacker.',
   'Playing a Shield on your turn defuses the Trap at one. When you block, the attacker’s draw can trip the Trap.',
 ];
 
@@ -48,7 +48,7 @@ const EFFECTS = {
   ],
   bomb: [
     'Select one to three fuel cards of this color or any wilds, then click the discard pile. Fuel goes under the Bomb without taking effect.',
-    'Counter an exposed Bomb with any single Bomb, without fuel. The previous bomber draws two per fuel card, or two for an unfueled Bomb. Power Surge multiplies the draw. A Shield matching the counter’s color or an Echo Shield ends the chain and makes the countering player draw one.',
+    'Counter an exposed Bomb with any single Bomb, without fuel. The previous bomber draws two per fuel card, or two for an unfueled Bomb. Power Surge multiplies the draw. A Shield matching the counter’s color or an Echo Shield ends the chain and sends the draw penalty to the countering player.',
     'If arming a Bomb with fuel empties your hand, you win unless the next player counters. They may click the draw pile to concede. A legal counter with your only card wins immediately.',
     'On your regular turn, select one Bomb of each color, click the discard pile, then click the hovering Echo Bomb. Discard the rest of your hand without triggering its effects and win. This needs no match or fuel, and no opponent can block or counter it.',
   ],
@@ -63,11 +63,11 @@ const EFFECTS = {
   ],
   battle: [
     'Challenge the next player. Add up the ordinary numbers left in each hand. All other cards score zero. The lower total draws four, multiplied by Power Surge. A tie draws nothing and preserves the boost.',
-    'The defender may block before totals are shown. A block spends the boost and makes you draw one. The defender keeps their normal turn.',
+    'The defender may block before totals are shown. A block spends the boost. If the defender would have lost, you draw their full penalty. Otherwise you draw one. The defender keeps their normal turn.',
     FINISH,
   ],
   refresh: [
-    'Play on any color. Put the rest of your hand under the draw pile and draw that many cards. The exchange counts as one draw for Trap.',
+    'Play on any color. Put the rest of your hand under the draw pile and automatically draw that many cards. The exchange counts as one draw for Trap.',
     'Choose the active color after seeing your new hand.',
     FINISH,
   ],
@@ -86,12 +86,13 @@ const EFFECTS = {
   ],
 };
 
-function describeCard(card) {
+export function describeCard(card, { genericColor = false } = {}) {
   const { type, color, symbol } = card;
   const wild = color === 'all';
   const colorName = color[0].toUpperCase() + color.slice(1);
   const typeName = STANDARD_NAMES[type] ?? EXPANSION_CARD_NAMES[type] ?? symbol;
-  const name = wild ? typeName : `${colorName} ${typeName}`;
+  const name = wild || genericColor ? typeName : `${colorName} ${typeName}`;
+  const playColor = genericColor ? 'its printed color' : color;
   const help = (title, paragraphs) => ({
     name: title,
     description: paragraphs.join('\n\n'),
@@ -103,14 +104,20 @@ function describeCard(card) {
     ]);
   }
   if (type === 'sequence') {
-    return help(wild ? 'Echo Sequence' : `${colorName} Sequence`, [
+    const sequenceName = wild
+      ? 'Echo Sequence'
+      : genericColor
+        ? 'Color Sequence'
+        : name;
+    const anchor = genericColor ? 'match its printed color' : `be ${color}`;
+    return help(sequenceName, [
       wild
         ? 'Play on any color. Play alone to choose the active color, or start a run in any mix of colors.'
-        : `Play on ${color} or on any exposed Sequence. From your hand, only the first card of your run must be ${color}. Played alone, this sets the active color to ${color}.`,
+        : `Play on ${playColor} or on any exposed Sequence. From your hand, only the first card of your run must ${anchor}. Played alone, this sets the active color to ${playColor}.`,
       'For a run, select at least two consecutive ranks going up or down. Mimics fill one rank each. Runs stop at 0 or 9. The final card sets the color and rank to match.',
       wild
         ? 'On the discard pile, click this Sequence, select a run in any colors, then click it again to play.'
-        : `On the discard pile, click this Sequence, select a run entirely in ${color} (including Mimics), then click it again to play.`,
+        : `On the discard pile, click this Sequence, select a run entirely in ${playColor} (including Mimics), then click it again to play.`,
       'From your hand, click the discard pile to confirm a run or a solo play. Esc cancels selection.' +
         (wild
           ? ''
@@ -126,7 +133,7 @@ function describeCard(card) {
     return help(wild ? ECHO_SHIELD_NAME : name, [
       wild
         ? 'Play on any color, or block an attack of any color. In either case, choose the new active color. When blocking, choose after the Shield lands.'
-        : `Play on ${color} or any colored Shield. To block, ${color} must match the attack color, including the chosen color of a wild attack or the color of a countering Bomb.`,
+        : `Play on ${playColor} or any colored Shield. To block, ${playColor} must match the attack color, including the chosen color of a wild attack or the color of a countering Bomb.`,
       ...SHIELD_EFFECT,
     ]);
   }
@@ -248,9 +255,11 @@ export class CardHelp {
       if (!this.tooltip.hidden) this.tooltip.hidden = true;
       return;
     }
-    const { tooltip, pointer } = this;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const { canvas, tooltip, pointer } = this;
+    const rect = canvas.getBoundingClientRect();
+    const left = rect.left + canvas.clientLeft;
+    const top = rect.top + canvas.clientTop;
+    const { clientWidth: width, clientHeight: height } = canvas;
     if (tooltip.hidden || this.card !== card) {
       const { name, description } = describeCard(card);
       this.name.textContent = name;
@@ -259,7 +268,9 @@ export class CardHelp {
     } else if (
       this.positionedAt === pointer &&
       this.width === width &&
-      this.height === height
+      this.height === height &&
+      this.left === left &&
+      this.top === top
     ) {
       return;
     }
@@ -267,14 +278,20 @@ export class CardHelp {
     this.positionedAt = pointer;
     this.width = width;
     this.height = height;
+    this.left = left;
+    this.top = top;
     tooltip.hidden = false;
 
     const gap = 12;
-    const maxX = width - tooltip.offsetWidth - gap;
-    const maxY = height - tooltip.offsetHeight - gap;
+    tooltip.style.maxWidth = `min(29rem, ${width - 2 * gap}px)`;
+    tooltip.style.maxHeight = `${height - 2 * gap}px`;
+    const maxX = left + width - tooltip.offsetWidth - gap;
+    const maxY = top + height - tooltip.offsetHeight - gap;
     const below = pointer.y + gap;
-    tooltip.style.left = `${Math.max(gap, Math.min(pointer.x + gap, maxX))}px`;
-    tooltip.style.top = `${Math.max(gap, below <= maxY ? below : pointer.y - tooltip.offsetHeight - gap)}px`;
+    const desiredTop =
+      below <= maxY ? below : pointer.y - tooltip.offsetHeight - gap;
+    tooltip.style.left = `${Math.max(left + gap, Math.min(pointer.x + gap, maxX))}px`;
+    tooltip.style.top = `${Math.max(top + gap, Math.min(desiredTop, maxY))}px`;
   }
 
   destroy() {

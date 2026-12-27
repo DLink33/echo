@@ -10,25 +10,60 @@
     <title>Echo Game</title>
   </head>
   <body>
-    <canvas
-      id="display"
-      width="500"
-      height="500"
-      aria-label="Echo card table"
-    ></canvas>
-    <p id="game-status" role="status">
-      <span id="game-status-text">Loading card art…</span>
-      <span> · Hold <kbd>H</kbd> over a card for help.</span>
-      <span id="wild-color-status" class="visually-hidden"></span>
-    </p>
-    <label>Opponent difficulty
-      <select id="opponent-difficulty" aria-label="Opponent difficulty">
-        <option value="dumb">Dumb</option>
-        <option value="easy" selected>Easy</option>
-        <option value="medium">Medium</option>
-        <option value="hard">Hard</option>
-      </select>
-    </label>
+    <main class="game-board">
+      <canvas
+        id="display"
+        width="500"
+        height="500"
+        aria-label="Echo card table"
+      ></canvas>
+      <section id="game-menu" class="board-menu" aria-label="Game menu">
+        <div class="menu-content">
+          <h1 id="winner-message" hidden></h1>
+          <button id="start-button" type="button" disabled>Start</button>
+          <div id="win-actions" class="menu-actions" hidden>
+            <button id="new-game" type="button">New Game</button>
+            <button id="exit-game" type="button">Exit</button>
+          </div>
+          <label class="menu-setting">
+            <span>Difficulty</span>
+            <select id="opponent-difficulty">
+              <option value="dumb">Dumb</option>
+              <option value="easy" selected>Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+          <label class="menu-setting">
+            <span>Opponents</span>
+            <select id="opponent-count">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+            </select>
+          </label>
+          <button id="help-button" type="button" disabled>Help</button>
+        </div>
+      </section>
+      <dialog id="help-dialog" aria-labelledby="help-title">
+        <header class="help-header">
+          <h2 id="help-title">How to play Echo</h2>
+          <form method="dialog"><button type="submit">Close</button></form>
+        </header>
+        <div class="help-content">
+          <p>Be the first player to empty your hand. Start a game, let the deck shuffle, then click the draw pile to deal seven cards to each player.</p>
+          <p>On your turn, match the active color or the rank or symbol of a colored top discard. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or choose to draw. When the drawn card is playable, you can play it or click the pile again to pass.</p>
+          <p>When an effect requires you to draw, wait for its messages to finish, then click the draw pile to take the required cards. Computer players take their draws automatically.</p>
+          <p>Playing your only card on your turn wins immediately if the play is legal. Its effect is skipped.</p>
+          <h3>Card guide</h3>
+          <ul id="help-cards"></ul>
+        </div>
+      </dialog>
+      <p id="game-status" class="visually-hidden" role="status">
+        <span id="game-status-text">Loading card art…</span>
+        <span id="wild-color-status" class="visually-hidden"></span>
+      </p>
+    </main>
     <script type="module" src="src/index.js"></script>
   </body>
 </html>

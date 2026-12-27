@@ -96,7 +96,6 @@ test('the headless engine limits a draw together with any Trap extras', async ()
   const [attacker, defender] = game.echo.players;
 
   expect(await game.playCard(attacker, attacker.hand.cards[0])).toBe(true);
-  expect(await game.drawCards(defender)).toBe(true);
   expect(defender.hand.cards).toHaveLength(6);
   expect(
     events

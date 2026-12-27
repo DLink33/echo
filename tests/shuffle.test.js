@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
+import * as display from '../src/display.js';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -13,6 +15,39 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test('only the top card jitters while the shuffled deck is ready to deal', async () => {
+  const game = new Game(false, { numPlayers: 2 });
+  const { cards } = game.echo.deck.drawPile;
+  const top = cards.at(-1);
+  const next = cards.at(-2);
+  const tilts = new Map();
+  vi.spyOn(Card.prototype, 'draw').mockImplementation(function (_, __, tilt) {
+    tilts.set(this, tilt);
+  });
+  vi.spyOn(display, 'getCanvasCtx').mockReturnValue({
+    save() {},
+    restore() {},
+  });
+  vi.spyOn(display, 'clearCanvas').mockImplementation(() => {});
+  vi.spyOn(display, 'drawBg').mockImplementation(() => {});
+  game.draw(19);
+  expect(tilts.get(top)).toBe(0);
+
+  game.readyToDeal = true;
+  game.draw(19);
+  const firstTilt = tilts.get(top);
+  expect(firstTilt).not.toBe(0);
+  expect(tilts.get(next)).toBe(0);
+  game.draw(80);
+  expect(tilts.get(top)).not.toBe(firstTilt);
+
+  const deal = game.deal();
+  expect(game.readyToDeal).toBe(false);
+  game.resetDeck();
+  await vi.runAllTimersAsync();
+  await deal;
 });
 
 test('wash-shuffles within 80 pixels of the pile and keeps the same draw order throughout', async () => {

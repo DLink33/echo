@@ -295,7 +295,6 @@ function describeAction(action) {
     wildColor,
     mimicRank,
     effect,
-    penalty,
     target,
     won,
     powerSurgeExpired,
@@ -308,7 +307,6 @@ function describeAction(action) {
     wildColor && `Chose ${wildColor}.`,
     mimicRank !== null && `Mimic set the number to ${mimicRank}.`,
     effect,
-    penalty && `${target} must draw ${penalty}.`,
     won && 'Won the round.',
     powerSurgeExpired &&
       `Power Surge expired at the start of ${target}’s turn.`,

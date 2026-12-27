@@ -21,6 +21,10 @@ export function turnMessage(game) {
 function currentTurnMessage(game) {
   const { winner, deck } = game.echo;
   if (winner) return winner.isUser ? 'You win!' : `${winner.name} wins!`;
+  if (game.forcedDraw) {
+    const { count } = game.forcedDraw;
+    return `Click the draw pile to draw ${count} ${count === 1 ? 'card' : 'cards'}.`;
+  }
 
   const player = game.activePlayer;
   if (!player) return 'Deal cards to begin.';
@@ -114,9 +118,7 @@ function currentTurnMessage(game) {
     }
     if (!deck.drawableCount)
       return 'No cards available. Click the draw pile to pass.';
-    return game.pendingDraw
-      ? `Click the draw pile to draw ${count} cards and end your turn.`
-      : 'No matching card. Click the draw pile to draw a card.';
+    return 'No matching card. Click the draw pile to draw a card.';
   }
 
   return count

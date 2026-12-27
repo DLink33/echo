@@ -80,7 +80,7 @@ export class Player extends Actor {
     }
     return cardPositions;
   }
-  async adjustCardPositions(sort = this.isUser) {
+  async adjustCardPositions(sort = this.isUser, waitForLayout = false) {
     if (this.headless) return;
     if (sort) {
       if (this.sortByValue) {
@@ -90,8 +90,9 @@ export class Player extends Actor {
       }
     }
     let cardPositions = this.calculateCardPositions();
+    const moves = [];
     for (const card of this.hand.cards) {
-      card.moveTo(cardPositions.shift(), 350, 'easeInOutExp');
+      moves.push(card.moveTo(cardPositions.shift(), 350, 'easeInOutExp'));
       if (this.isUser) {
         // if the card's belong to the User, flip them over
         for (const card of this.hand.cards) {
@@ -102,6 +103,7 @@ export class Player extends Actor {
       }
     }
     this.onHandLayout?.(this.hand.cards);
+    if (waitForLayout) await Promise.all(moves);
   }
   toggleHandSort() {
     this.sortByValue = !this.sortByValue;

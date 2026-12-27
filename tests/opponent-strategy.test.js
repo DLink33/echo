@@ -264,7 +264,6 @@ test('Hard wins a duel by playing Draw Two before its last matching number', asy
   game.setPlayerDifficulty(0, 'hard');
   expect(chooseOpponentMove(game, bot, 'hard').card).toBe(drawTwo);
   expect(await game.playOpponentTurn()).toBe(true);
-  expect(await game.playOpponentTurn()).toBe(true);
   expect(game.activePlayer).toBe(bot);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.echo.winner).toBe(bot);

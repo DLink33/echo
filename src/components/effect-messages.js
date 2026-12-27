@@ -138,20 +138,32 @@ export class EffectMessages {
 
   async showAndWait(text, options, signal) {
     signal.throwIfAborted();
-    const message = this.show(text, options);
+    return this.waitFor(this.show(text, options), signal);
+  }
+
+  waitForQueuedMessages(signal) {
+    return this.waitFor(this.queue.at(-1), signal);
+  }
+
+  async waitFor(message, signal) {
+    signal.throwIfAborted();
+    if (!message) return;
     await new Promise(resolve => {
       const finish = () => {
         signal.removeEventListener('abort', finish);
+        message.waiters.delete(finish);
         resolve();
       };
-      message.finish = finish;
+      message.waiters ??= new Set();
+      message.waiters.add(finish);
       signal.addEventListener('abort', finish, { once: true });
     });
     signal.throwIfAborted();
   }
 
   clear() {
-    for (const message of this.queue) message.finish?.();
+    for (const message of this.queue)
+      for (const finish of message.waiters ?? []) finish();
     this.queue.length = 0;
     this.startedAt = null;
   }
@@ -163,7 +175,7 @@ export class EffectMessages {
     if (progress >= 1) {
       const message = this.queue.shift();
       this.startedAt = null;
-      message.finish?.();
+      for (const finish of message.waiters ?? []) finish();
       return;
     }
 

@@ -349,17 +349,7 @@ export function drawCard(
   mimic = null
 ) {
   const ctx = getCanvasCtx();
-  let key;
-  if (faceUp) {
-    if (Card.color === 'all') {
-      key = `${Card.type}`;
-    } else {
-      key = `${Card.color}${Card.symbol}`;
-    }
-  } else {
-    //key = 'back1';
-    key = 'back2'; // if a alternate back design is desired
-  }
+  const key = faceUp ? cardFaceKey(Card) : 'back2';
   ctx.save();
   ctx.translate(Card.pos.x, Card.pos.y - lift);
   ctx.rotate(degToRads(Card.pos.theta + tilt));
@@ -368,6 +358,22 @@ export function drawCard(
   } else {
     drawCardFace(ctx, Card, key);
   }
+  ctx.restore();
+}
+
+function cardFaceKey(card) {
+  return card.color === 'all' ? card.type : card.color + card.symbol;
+}
+
+export function drawCardPreview(ctx, card) {
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
+  const scale = Math.min(width / spriteWidth, height / spriteHeight);
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+  drawCardFace(ctx, card, cardFaceKey(card));
   ctx.restore();
 }
 

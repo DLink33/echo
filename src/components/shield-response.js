@@ -45,10 +45,13 @@ export function showShieldResponse(canvas, cards, attack, signal) {
     const scaleX = canvas.clientWidth / canvas.width;
     const scaleY = canvas.clientHeight / canvas.height;
     const { x, y } = cards[index].pos;
+    const left = bounds.left + canvas.clientLeft;
+    const top = bounds.top + canvas.clientTop;
     const halfWidth = controls.offsetWidth / 2 + 4;
-    const center = bounds.left + canvas.clientLeft + x * scaleX;
-    controls.style.left = `${Math.max(halfWidth, Math.min(window.innerWidth - halfWidth, center))}px`;
-    controls.style.top = `${bounds.top + canvas.clientTop + (y - lift - 42) * scaleY}px`;
+    const center = left + x * scaleX;
+    const aboveCard = top + (y - lift - 42) * scaleY;
+    controls.style.left = `${Math.max(left + halfWidth, Math.min(left + canvas.clientWidth - halfWidth, center))}px`;
+    controls.style.top = `${Math.max(top + 4, Math.min(top + canvas.clientHeight - controls.offsetHeight - 4, aboveCard))}px`;
   };
   const refresh = () => {
     accept.title = `Block ${attackName} with ${shieldName(cards[index])}`;

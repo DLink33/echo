@@ -94,7 +94,10 @@ test('holding H shows help for the top visible card and releases it on keyup', a
   expect(Number.parseInt(tooltip.style.top, 10)).toBeLessThan(254);
   expect(
     Number.parseInt(tooltip.style.left, 10) + tooltip.offsetWidth
-  ).toBeLessThan(300);
+  ).toBeLessThanOrEqual(20 + canvas.clientLeft + canvas.clientWidth);
+  expect(Number.parseInt(tooltip.style.top, 10)).toBeGreaterThanOrEqual(
+    30 + canvas.clientTop
+  );
   tooltip.scrollHeight = 240;
   tooltip.clientHeight = 100;
   const scroll = Object.assign(new Event('wheel', { cancelable: true }), {

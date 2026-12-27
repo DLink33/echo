@@ -8,6 +8,7 @@ function testDocument() {
     attributes = new Map();
     isConnected = false;
     offsetWidth = 100;
+    offsetHeight = 70;
 
     setAttribute(key, value) {
       this.attributes.set(key, value);
@@ -86,6 +87,26 @@ test('the inline controls can switch Shields and accept the selected one', async
   expect(await response.choice).toBe(echo);
   expect(dom.body.children).toHaveLength(0);
   expect(dom.activeElement).toBe(dom.body);
+});
+
+test('the Shield controls stay within an offset canvas near the edge', () => {
+  const controller = new AbortController();
+  const offsetCanvas = {
+    ...canvas,
+    getBoundingClientRect: () => ({ left: 80, top: 110 }),
+  };
+  const edge = { ...red, pos: { x: 490, y: 30 } };
+  const response = showShieldResponse(
+    offsetCanvas,
+    [edge],
+    'Skip',
+    controller.signal
+  );
+  const [group] = dom.body.children;
+  response.position(68);
+  expect(group.style.left).toBe('526px');
+  expect(group.style.top).toBe('114px');
+  controller.abort();
 });
 
 test('the inline controls cycle through both Shields and a colored Echo', async () => {

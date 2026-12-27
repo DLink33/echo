@@ -219,6 +219,21 @@ test.each(['choose a color', 'reset the table'])(
       expect(game.echo.deck.discardPile.cards).toHaveLength(0);
     } else {
       choose('blue');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(game.activePlayer).toBeNull();
+      expect(game.effectMessages.has('COLOR CHANGED')).toBe(true);
+      const ctx = {
+        canvas: { width: 500, height: 500 },
+        globalAlpha: 1,
+        save() {},
+        restore() {},
+        translate() {},
+        scale() {},
+        strokeText() {},
+        fillText() {},
+      };
+      game.effectMessages.draw(ctx, 0);
+      game.effectMessages.draw(ctx, 1200);
       await deal;
       expect(game.wildColor).toBe('blue');
       expect(game.activePlayer).toBe(user);
@@ -574,7 +589,7 @@ test.each([false, true])(
     expect(deck.discardPile.cards).toHaveLength(2);
     expect(deck.discardPile.cards.at(-1)).toBe(selected);
     const [wild] = deck.discardPile.cards;
-    await vi.advanceTimersByTimeAsync(650 + 300 + 165);
+    await vi.advanceTimersByTimeAsync(650 + 300 + 165 + 350);
     expect(opponent.hand.cards).toContain(wild);
     expect(opponent.hasTurn).toBe(true);
     expect(deck.discardPile.cards).toEqual([selected]);
@@ -710,6 +725,42 @@ test.each(['red', 'green'])(
   }
 );
 
+test.each([0, 1])(
+  'a draw into seat %i uses the correct face during flight',
+  async seat => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const game = new Game(false, { numPlayers: 2, handSize: 1 });
+    game.setOpponentAutoPlay(false);
+    setDrawOrder(
+      game,
+      ['blue', '2'],
+      ['red', '3'],
+      ['red', '5'],
+      ['red', '4'],
+      ['red', '6']
+    );
+    const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
+    await vi.runAllTimersAsync();
+    await deal;
+
+    const { deck, players } = game.echo;
+    game.advanceTurn(game.roundController.signal, seat);
+    const card = deck.drawPile.cards.at(-1);
+    expect(card.faceUp).toBe(false);
+
+    const draw = game.drawCards(players[seat]);
+    expect(card.transform.dest).toEqual(players[seat].hand.pos);
+    expect(card.faceUp).toBe(seat === 0);
+    expect(deck.drawPile.cards.at(-1).faceUp).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(await draw).toBe(true);
+    expect(card.faceUp).toBe(seat === 0);
+  }
+);
+
 test.each(['play the new card', 'play the original card', 'pass', 'miss'])(
   'a player who already has a match can draw and %s',
   async outcome => {
@@ -799,7 +850,7 @@ test.each([
   ['red', '+2', 'draw2', 2],
   ['all', '+4', 'wild4', 4],
 ])(
-  'an opponent can issue a %s %s penalty that the player must draw',
+  'an opponent can issue a %s %s penalty that draws and skips the player',
   async (color, symbol, type, count) => {
     vi.useFakeTimers();
     vi.stubGlobal('document', {
@@ -833,16 +884,11 @@ test.each([
     expect(opponent.hasTurn).toBe(true);
     expect(deck.discardPile.cards.at(-1)).toBe(first);
     const step = game.playOpponentTurn();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(deck.discardPile.cards.at(-1).type).toBe(type);
+    expect(await player.playCard(otherwisePlayable)).toBe(false);
     await vi.runAllTimersAsync();
     expect(await step).toBe(true);
-    expect(deck.discardPile.cards.at(-1).type).toBe(type);
-    expect(player.hasTurn).toBe(true);
-    expect(game.drawCountFor(player)).toBe(count);
-    expect(await player.playCard(otherwisePlayable)).toBe(false);
-
-    const draw = game.drawCards(player);
-    await vi.runAllTimersAsync();
-    expect(await draw).toBe(true);
     expect(player.hand.cards).toHaveLength(1 + count);
     expect(deck.drawPile.cards).toHaveLength(4 - count);
     expect(game.pendingDraw).toBe(0);
@@ -877,11 +923,11 @@ test('reset aborts a draw penalty before the remaining cards transfer', async ()
   const play = player.playCard(
     player.hand.cards.find(card => card.type === 'draw2')
   );
-  await vi.advanceTimersByTimeAsync(300 + 650);
-  expect(await play).toBe(true);
+  await vi.advanceTimersByTimeAsync(300 + 1);
   expect(opponent.hand.cards).toHaveLength(3);
   game.resetDeck();
   await vi.runAllTimersAsync();
+  expect(await play).toBe(false);
   expect(deck.drawPile.cards).toEqual(game.startingCards);
   expect(deck.discardPile.cards).toHaveLength(0);
   expect(opponent.hand.cards).toHaveLength(0);
