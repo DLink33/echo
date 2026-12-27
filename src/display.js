@@ -59,7 +59,7 @@ export async function loadGameArt() {
   ]);
 }
 
-export const loadBoardBg = async (bgImgPath) => {
+export const loadBoardBg = async bgImgPath => {
   BG_IMG = new Image();
   BG_IMG.src = bgImgPath;
   await BG_IMG.decode();
@@ -114,7 +114,7 @@ export function loadSpriteBoard(spriteBoardImgPath, numRows, numCols) {
           console.log(SPRITE_MAP); // for debugging
           resolve();
         })
-        .catch((error) => {
+        .catch(error => {
           reject(error);
         });
     } catch (error) {
@@ -326,20 +326,26 @@ function makeMimicTiles(width, height) {
   return Array.from({ length: columns * rows }, (_, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
-    const x = Math.round(column * width / columns);
-    const y = Math.round(row * height / rows);
+    const x = Math.round((column * width) / columns);
+    const y = Math.round((row * height) / rows);
     return {
       x: x - width / 2,
       y: y - height / 2,
-      width: Math.round((column + 1) * width / columns) - x,
-      height: Math.round((row + 1) * height / rows) - y,
+      width: Math.round(((column + 1) * width) / columns) - x,
+      height: Math.round(((row + 1) * height) / rows) - y,
       // Scramble the reveal order without using the deck’s random stream.
       order: Math.imul(index + 1, 0x9e3779b1) >>> 0,
     };
   }).sort((a, b) => a.order - b.order);
 }
 
-export function drawCard(Card, faceUp = Card.faceUp, lift = 0, tilt = 0, mimic = null) {
+export function drawCard(
+  Card,
+  faceUp = Card.faceUp,
+  lift = 0,
+  tilt = 0,
+  mimic = null
+) {
   const ctx = getCanvasCtx();
   let key;
   if (faceUp) {
