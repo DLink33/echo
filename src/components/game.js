@@ -1612,17 +1612,14 @@ export class Game {
     return color;
   }
   announceWildColor(color, waitSignal) {
+    const name = color.toUpperCase();
     const style = {
       motion: 'pulse',
       color: WILD_COLOR_SWATCHES[color],
     };
     if (waitSignal)
-      return this.effectMessages?.showAndWait(
-        'COLOR CHANGED',
-        style,
-        waitSignal
-      );
-    this.effectMessages?.show('COLOR CHANGED', style);
+      return this.effectMessages?.showAndWait(name, style, waitSignal);
+    this.effectMessages?.show(name, style);
   }
   openShieldResponse(offer, signal) {
     const { cards, attack } = offer;
@@ -2038,7 +2035,6 @@ export class Game {
           return { blockedBy: opponent, drawCount };
         const count = await draw(opponent, penalty);
         signal.throwIfAborted();
-        if (!count) this.effectMessages?.show('SKIPPED', { motion: 'skip' });
         this.turnEffect = [
           this.turnEffect,
           count
@@ -2108,12 +2104,12 @@ export class Game {
     this.powerSurge = null;
     return multiplier;
   }
-  async drawWithCount(player, draw, previousCount = 0) {
+  async drawWithCount(player, draw) {
     if (this.headless) return draw();
     let badge;
     try {
       return await draw(count => {
-        badge = { count: previousCount + count, fadeStart: null };
+        badge = { count, fadeStart: null };
         this.drawCounts.set(player, badge);
       });
     } finally {
@@ -2158,7 +2154,6 @@ export class Game {
     count,
     signal,
     {
-      previousCount = 0,
       alreadyDrawn = 0,
       reason,
       announce = reason && reason !== 'turn' && reason !== 'shield',
@@ -2170,7 +2165,11 @@ export class Game {
       this.limitDraw(count, alreadyDrawn),
       deck.drawableCount
     );
-    if (announce && drawCount) {
+    const showDrawBanner =
+      drawCount === 3 ||
+      drawCount === 4 ||
+      (reason === 'draw2' && drawCount === 2);
+    if (announce && showDrawBanner) {
       if (this.isRunning)
         await this.effectMessages?.showAndWait(
           `DRAW ${drawCount}`,
@@ -2184,18 +2183,15 @@ export class Game {
     if (reason !== 'turn')
       await this.waitForForcedDraw(player, drawCount, signal);
     const stockBefore = deck.drawPile.cards.length;
-    const drawn = await this.drawWithCount(
-      player,
-      onDrawStart =>
-        deck.drawCards(
-          player.hand,
-          drawCount,
-          DRAW_DURATION,
-          signal,
-          onDrawStart,
-          true
-        ),
-      previousCount
+    const drawn = await this.drawWithCount(player, onDrawStart =>
+      deck.drawCards(
+        player.hand,
+        drawCount,
+        DRAW_DURATION,
+        signal,
+        onDrawStart,
+        true
+      )
     );
     signal.throwIfAborted();
     this.opponentMemory.observeDraw(player, drawn);
@@ -2224,7 +2220,6 @@ export class Game {
         this.rules.trapPenalty * multiplier,
         signal,
         {
-          previousCount: drawnCount,
           alreadyDrawn: exchanged ? 0 : drawnCount,
           reason: 'trap',
         }

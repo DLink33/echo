@@ -1011,10 +1011,7 @@ test('TRAP SET appears on play and TRIPPED appears on the fifth draw', async () 
   const message = vi.spyOn(game.effectMessages, 'show');
 
   expect(await user.playCard(trap, 'red')).toBe(true);
-  expect(message.mock.calls.map(([text]) => text)).toEqual([
-    'COLOR CHANGED',
-    'TRAP SET',
-  ]);
+  expect(message.mock.calls.map(([text]) => text)).toEqual(['RED', 'TRAP SET']);
   for (let remaining = 4; remaining > 0; remaining--) {
     expect(await game.drawCards(game.activePlayer)).toBe(true);
     expect(game.trap).toBe(remaining);
@@ -1026,7 +1023,7 @@ test('TRAP SET appears on play and TRIPPED appears on the fifth draw', async () 
   expect(game.trap).toBe(0);
   expect(opponent.hand.cards).toHaveLength(7);
   expect(message.mock.calls.map(([text]) => text)).toEqual([
-    'COLOR CHANGED',
+    'RED',
     'TRAP SET',
     'TRIPPED',
     'DRAW 3',
@@ -1077,9 +1074,8 @@ test('a forced draw and its Trap penalty finish their banners and flights before
   const play = attacker.playCard(attack);
   await vi.advanceTimersByTimeAsync(0);
   expect(message.mock.calls.map(([text]) => text)).toEqual(['DRAW 2']);
-  expect(deck.drawPile.cards).toHaveLength(5);
+  expect(defender.hand.cards).toHaveLength(1);
   expect(glow).not.toHaveBeenCalled();
-
   frame();
   await vi.advanceTimersByTimeAsync(1200);
   frame();
@@ -1145,6 +1141,24 @@ test.each(['click', 'reset'])(
       click(deck.drawPile.cards.at(-1));
       await vi.runAllTimersAsync();
       expect(user.hand.cards).toHaveLength(5);
+      const fillText = vi.fn();
+      game.drawCardCounts(
+        {
+          globalAlpha: 1,
+          save() {},
+          restore() {},
+          beginPath() {},
+          roundRect() {},
+          fill() {},
+          fillText,
+        },
+        performance.now()
+      );
+      expect(fillText).toHaveBeenCalledExactlyOnceWith(
+        '+3',
+        expect.any(Number),
+        expect.any(Number)
+      );
       expect(game.activePlayer).toBe(next);
     } else {
       game.resetDeck();
@@ -1522,9 +1536,9 @@ test.each(
     const message = vi.spyOn(game.effectMessages, 'show');
     expect(await attacker.playCard(attack, wildColor)).toBe(true);
     expect(message.mock.calls.map(([text]) => text)).toEqual([
-      ...(wildColor ? ['COLOR CHANGED'] : []),
+      ...(wildColor ? [wildColor.toUpperCase()] : []),
       ...(shieldType === 'replay' ? ['ECHO'] : []),
-      ...(shieldType === 'echo' ? ['COLOR CHANGED'] : []),
+      ...(shieldType === 'echo' ? ['YELLOW'] : []),
       'BLOCKED',
     ]);
     const discarded =
@@ -1838,7 +1852,7 @@ test.each([
     await vi.advanceTimersByTimeAsync(1199);
     frame();
     expect(message.mock.calls.map(([text]) => text)).toEqual([
-      'COLOR CHANGED',
+      'GREEN',
       'BLOCKED',
     ]);
     expect(retaliation).not.toHaveBeenCalled();
@@ -1862,7 +1876,7 @@ test.each([
   }
   expect(game.shieldResponse).toBeNull();
   expect(message.mock.calls.map(([text]) => text)).toEqual([
-    ...(useShield ? ['COLOR CHANGED', 'BLOCKED'] : []),
+    ...(useShield ? ['GREEN', 'BLOCKED'] : []),
     ...(type === 'reverse' ? ['REVERSED'] : useShield ? [] : ['SKIPPED']),
   ]);
   expect(game.echo.direction).toBe(type === 'reverse');
@@ -2007,7 +2021,7 @@ test('an automatic opponent waits for both banners before playing again after Re
   game.setOpponentAutoPlay(true);
   await vi.advanceTimersByTimeAsync(650);
   expect(deck.discardPile.cards.at(-1)).toBe(reverse);
-  game.effectMessages.show('DRAW 2');
+  game.effectMessages.show('DRAW 4');
 
   frame();
   await vi.advanceTimersByTimeAsync(1200);
@@ -2225,8 +2239,8 @@ test.each([
     expect(await play).toBe(true);
     expect(choice).toHaveBeenCalledTimes(Number(offered));
     const banners = [
-      ...(type !== 'draw2' ? ['COLOR CHANGED'] : []),
-      `DRAW ${count}`,
+      ...(type !== 'draw2' ? ['RED'] : []),
+      ...(type === 'draw2' || count === 4 ? [`DRAW ${count}`] : []),
     ];
     expect(message.mock.calls.map(([text]) => text)).toEqual(banners);
     expect(user.hand.cards).toContain(shield);
@@ -2240,7 +2254,7 @@ test.each([
 );
 
 test.each(['wild', 'wild4', 'sequence', 'battle', 'draw7', 'trap', 'shield'])(
-  '%s shows COLOR CHANGED immediately after the picker, before continuing',
+  '%s shows the chosen color name immediately after the picker',
   async type => {
     vi.useFakeTimers();
     const card = action(type);
@@ -2265,7 +2279,7 @@ test.each(['wild', 'wild4', 'sequence', 'battle', 'draw7', 'trap', 'shield'])(
     expect(message).not.toHaveBeenCalled();
     choose('blue');
     await vi.advanceTimersByTimeAsync(0);
-    expect(message).toHaveBeenCalledExactlyOnceWith('COLOR CHANGED', {
+    expect(message).toHaveBeenCalledExactlyOnceWith('BLUE', {
       motion: 'pulse',
       color: display.WILD_COLOR_SWATCHES.blue,
     });
@@ -2305,7 +2319,7 @@ test('an Echo Sequence run takes its last card’s color without a color picker'
 });
 
 test.each(['shield', 'echo'])(
-  'choosing an Echo Shield color with %s finishes COLOR CHANGED before the turn passes',
+  'choosing an Echo Shield color with %s shows the color before the turn passes',
   async type => {
     vi.useFakeTimers();
     const shield = action('shield');
@@ -2335,9 +2349,9 @@ test.each(['shield', 'echo'])(
     }
     expect(picker).toHaveBeenCalledOnce();
     expect(message.mock.calls.map(([text]) => text)).toEqual(
-      type === 'echo' ? ['ECHO', 'COLOR CHANGED'] : ['COLOR CHANGED']
+      type === 'echo' ? ['ECHO', 'BLUE'] : ['BLUE']
     );
-    expect(message).toHaveBeenCalledWith('COLOR CHANGED', {
+    expect(message).toHaveBeenCalledWith('BLUE', {
       motion: 'pulse',
       color: display.WILD_COLOR_SWATCHES.blue,
     });
@@ -2345,7 +2359,7 @@ test.each(['shield', 'echo'])(
     await vi.advanceTimersByTimeAsync(1199);
     frame();
     expect(game.activePlayer).toBe(user);
-    expect(game.effectMessages.has('COLOR CHANGED')).toBe(true);
+    expect(game.effectMessages.has('BLUE')).toBe(true);
 
     await vi.advanceTimersByTimeAsync(1);
     frame();
@@ -2356,7 +2370,7 @@ test.each(['shield', 'echo'])(
 );
 
 test.each(['draw7', 'echo'])(
-  'Draw to Seven played as %s waits for COLOR CHANGED before the attack',
+  'Draw to Seven played as %s shows the chosen color before the attack',
   async type => {
     vi.useFakeTimers();
     const drawSeven = action('draw7');
@@ -2387,14 +2401,14 @@ test.each(['draw7', 'echo'])(
       await vi.advanceTimersByTimeAsync(0);
     }
     expect(picker).toHaveBeenCalledOnce();
-    expect(message).toHaveBeenCalledWith('COLOR CHANGED', {
+    expect(message).toHaveBeenCalledWith('BLUE', {
       motion: 'pulse',
       color: display.WILD_COLOR_SWATCHES.blue,
     });
     frame();
     await vi.advanceTimersByTimeAsync(1199);
     frame();
-    expect(game.effectMessages.has('COLOR CHANGED')).toBe(true);
+    expect(game.effectMessages.has('BLUE')).toBe(true);
     expect(shield).not.toHaveBeenCalled();
     expect(defender.hand.cards).toEqual([defenderCard]);
 
@@ -2407,13 +2421,12 @@ test.each(['draw7', 'echo'])(
     expect(defender.hand.cards).toHaveLength(7);
     expect(message.mock.calls.map(([text]) => text)).toEqual([
       ...(type === 'echo' ? ['ECHO'] : []),
-      'COLOR CHANGED',
-      'DRAW 6',
+      'BLUE',
     ]);
   }
 );
 
-test('a boosted draw banner uses the capped penalty and available cards', async () => {
+test('a boosted draw limited to two available cards has no draw banner', async () => {
   const attack = action('wild4');
   const {
     game,
@@ -2427,12 +2440,8 @@ test('a boosted draw banner uses the capped penalty and available cards', async 
   const message = vi.spyOn(game.effectMessages, 'show');
 
   expect(await attacker.playCard(attack, 'red')).toBe(true);
-  expect(message.mock.calls.map(([text]) => text)).toEqual([
-    'COLOR CHANGED',
-    'DRAW 2',
-  ]);
+  expect(message.mock.calls.map(([text]) => text)).toEqual(['RED']);
   expect(defender.hand.cards).toHaveLength(3);
-  expect(message).toHaveBeenCalledTimes(2);
 });
 
 test.each(['shield', 'echo', 'replay'])(
@@ -2516,9 +2525,7 @@ test.each(['shield', 'echo', 'replay'])(
       await vi.advanceTimersByTimeAsync(1200);
       frame();
       await vi.advanceTimersByTimeAsync(0);
-      expect(message.mock.calls.map(([text]) => text)).toEqual([
-        'COLOR CHANGED',
-      ]);
+      expect(message.mock.calls.map(([text]) => text)).toEqual(['YELLOW']);
       frame();
       await vi.advanceTimersByTimeAsync(1200);
       frame();
@@ -2526,7 +2533,7 @@ test.each(['shield', 'echo', 'replay'])(
     }
     const banners = [
       ...(shieldType === 'replay' ? ['ECHO'] : []),
-      ...(shieldType === 'echo' ? ['COLOR CHANGED'] : []),
+      ...(shieldType === 'echo' ? ['YELLOW'] : []),
       'DEFUSED',
     ];
     expect(message.mock.calls.map(([text]) => text)).toEqual(banners);
@@ -3350,7 +3357,7 @@ test.each(['resolve', 'reset'])(
     await vi.runAllTimersAsync();
     expect(show.mock.calls.map(([text]) => text)).toEqual([
       'ECHO',
-      'COLOR CHANGED',
+      'RED',
       'BATTLE',
     ]);
     expect(deck.discardPile.cards.slice(-2)).toEqual([echo, battle]);
@@ -3387,7 +3394,7 @@ test.each(['resolve', 'reset'])(
     expect(opponent.hand.cards).toHaveLength(5);
     expect(show.mock.calls.map(([text]) => text)).toEqual([
       'ECHO',
-      'COLOR CHANGED',
+      'RED',
       'BATTLE',
       'DRAW 4',
     ]);
@@ -3466,7 +3473,7 @@ test.each(['refresh', 'echo'])(
     expect(await play).toBe(true);
     expect(message.mock.calls.slice(bannersBeforePick)).toEqual([
       [
-        'COLOR CHANGED',
+        'YELLOW',
         { motion: 'pulse', color: display.WILD_COLOR_SWATCHES.yellow },
       ],
     ]);
@@ -3618,6 +3625,8 @@ test('a last-card Bomb needs a legal counter and wins without detonating it', as
 
 test.each([
   [1, 1, 6],
+  [3, 1, 4],
+  [4, 1, 3],
   [4, 2, 6],
   [4, 4, 12],
   [7, 2, 0],
@@ -3643,7 +3652,12 @@ test.each([
     if (multiplier > 1)
       game.powerSurge = { owner: user, multiplier, turnsRemaining: null };
 
+    const message = vi.spyOn(game.effectMessages, 'show');
     expect(await user.playCard(draw7, 'blue')).toBe(true);
+    expect(message.mock.calls.map(([text]) => text)).toEqual([
+      'BLUE',
+      ...(penalty === 3 || penalty === 4 ? [`DRAW ${penalty}`] : []),
+    ]);
     expect(opponent.hand.cards).toHaveLength(size + penalty);
     expect(deck.drawPile.cards).toHaveLength(stock.length - penalty);
     expect(game.powerSurge).toBeNull();

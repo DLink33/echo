@@ -221,7 +221,7 @@ test.each(['choose a color', 'reset the table'])(
       choose('blue');
       await vi.advanceTimersByTimeAsync(0);
       expect(game.activePlayer).toBeNull();
-      expect(game.effectMessages.has('COLOR CHANGED')).toBe(true);
+      expect(game.effectMessages.has('BLUE')).toBe(true);
       const ctx = {
         canvas: { width: 500, height: 500 },
         globalAlpha: 1,
