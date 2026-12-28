@@ -2,11 +2,14 @@
 
 ### Card Game for the Regem Ludos Arcade
 
-Start a local server from the project directory.
+From the project directory, install dependencies and start the local development server.
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1
+npm ci
+npm start
 ```
+
+After the first install, run `npm start` to launch the server again. If port 8000 is in use, run `npm start -- --port 8001` and use the address printed in the terminal.
 
 - [Game](http://127.0.0.1:8000/) opens the standard four-player game.
 - [Game debugger](http://127.0.0.1:8000/deal-tester.html) lets you configure the table, inspect the piles and turn state, and step through opponent actions with automatic play turned off.
