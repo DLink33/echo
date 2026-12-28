@@ -14,16 +14,23 @@ architecture that needs to be complete to have this game work within Regem Ludos
 hosted on a server somewhere. (Perhaps primitia.net/echo or echo.primitia.net)
 
 TODO:
+
+- Sprites
+  - Colored Echo cards
+    - shield
+    - skip
+
+
 - Game menu
     - start game
     - player count
+    - number of rounds
     - computer difficulty
     - directions
 
-- Card Sprites
-    - Echo
-    - Power Surge
-    - Hot Potato (rename)
-    - Shield
-    - Echo Shield
-    - Echo Bomb
+- Multiple Rounds
+  - Scoring based on the number of remaining cards in each hand
+  - Any number of rounds?
+
+- Change font for menu and effect messages
+- Add special card abilities for collecting 4 different colors of the same active card

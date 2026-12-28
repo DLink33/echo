@@ -28,3 +28,9 @@ The user approved implementation of the 27-decision plan in `/Users/vulpski/Docu
 - Ran 5,400 seeded matches with Easy and Medium bots at two, three and four seats, using no carryover, a two-card limit and Entire Hand. At the default Easy difficulty and no carryover, medians were five, six and six rounds respectively. With Medium and no carryover, medians were six, seven and seven. All seeded matches finished and every match awarded one ticket per completed round plus five for the champion.
 - The default stays at 100 starting points, face-value numbers, 8-point actions and 12-point wilds. Human playtesting remains the way to confirm the pacing target. Extreme carryover selections return cards only as needed to provide a legal opening discard and enough cards to deal.
 - Added regression coverage for final Bomb defenses, self-counter and Trap resolution, difficulty-aware choices, end-to-end match completion without presentation and extreme carryover. At this checkpoint, the full staging suite passed 311 tests. The source worktree also contains an independent DEV_LOG edit, which was left in place.
+
+## Final verification in the source repository
+
+- `npm test` passed all 311 tests. `npm run lint` passed. Prettier passed on every JavaScript file changed for Elimination.
+- The repository-wide format check reported six existing files from the starting revision. They are actor.js, card.js, player.js, testDeck.js, deal-tester.js and utils.js. The feature diff passed the whitespace check. The separate DEV_LOG edit has its own whitespace notices.
+- Brave also rendered a 10-deal Balance Lab report and opened the debugger's Echo Bomb demo. The feature is ready for human playtesting with the approved defaults.
