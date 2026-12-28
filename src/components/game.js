@@ -56,6 +56,7 @@ const DRAW_ATTACKS = new Set(['draw2', 'wild4']);
 const ECHO_BOMB_EFFECT = (game, player) =>
   game.finishRound(player, 'echo-bomb');
 const BOMB_DETONATION = 'Bomb detonation';
+const SHIELD_COUNTER = 'Shield';
 const BATTLE_REVEAL_DURATION = 1500;
 const TRAP_COLORS = ['#e94152', '#e6ae13', '#23985d', '#4974ed', '#fff'];
 const STANDARD_ACTION_NAMES = {
@@ -1350,6 +1351,7 @@ export class Game {
     let bundle;
     let turnShield;
     let shieldBlock;
+    let shieldWinner;
     let playedWildColor;
     let resolvedDrawPenalty;
     try {
@@ -1461,6 +1463,7 @@ export class Game {
       this.mimicRank = mimicRank;
       if (
         effectType === 'skip' ||
+        effectType === 'reverse' ||
         effectType === 'draw7' ||
         DRAW_ATTACKS.has(effectType)
       ) {
@@ -1468,7 +1471,9 @@ export class Game {
         if (multiplier > 1) {
           this.turnEffect = [
             this.turnEffect,
-            `Power Surge applied a ×${multiplier} boost.`,
+            effectType === 'reverse'
+              ? 'Power Surge boosted Reverse.'
+              : `Power Surge applied a ×${multiplier} boost.`,
           ]
             .filter(Boolean)
             .join(' ');
@@ -1566,7 +1571,14 @@ export class Game {
         resolvedDrawPenalty = response?.drawPenalty;
       }
       if (shieldBlock) {
-        await this.drawShieldRetaliation(player, signal, shieldBlock.drawCount);
+        const { recipient, winner } = await this.resolveShieldChain(
+          player,
+          shieldBlock.blockedBy,
+          signal,
+          shieldBlock.drawCount
+        );
+        if (recipient !== player) turnShield = null;
+        shieldWinner = winner;
       }
       if (chooseAfterRefresh) {
         await this.setCommittedWildColor(player, color, signal);
@@ -1601,10 +1613,9 @@ export class Game {
       !singleCardWin &&
       this.isBombFinishPending &&
       nextPlayer?.hand.cards.some(next => next.type === 'bomb');
-    const defender = shieldBlock?.blockedBy;
-    let winner = null;
-    if (defender && !defender.hand.cards.length) winner = defender;
-    else if (!player.hand.cards.length && !canCounterFinish) winner = player;
+    let winner = shieldWinner ?? null;
+    if (!winner && !player.hand.cards.length && !canCounterFinish)
+      winner = player;
     this.opponentMemory.observePlay(player, bundle, playedWildColor);
     this.debugHistory?.record(before, {
       player: player.name,
@@ -1738,10 +1749,20 @@ export class Game {
 
     this.cancelOpponentTurn();
     this.playInProgress = true;
+    let winner;
+    let recipient = attacker;
     try {
       if (!(await this.commitShield(defender, card, attack, signal, replay)))
         return false;
-      if (attacker) await this.drawShieldRetaliation(attacker, signal);
+      if (attacker) {
+        ({ recipient, winner } = await this.resolveShieldChain(
+          attacker,
+          defender,
+          signal
+        ));
+      } else if (!defender.hand.cards.length) {
+        winner = defender;
+      }
       signal.throwIfAborted();
     } catch (error) {
       if (signal.aborted) return false;
@@ -1750,15 +1771,17 @@ export class Game {
       if (!signal.aborted) this.playInProgress = false;
     }
 
-    const won = !defender.hand.cards.length;
     this.debugHistory?.record(before, {
       player: defender.name,
       cards: [card],
       effect: this.turnEffect,
-      won,
+      won: winner === defender,
     });
-    if (won) {
-      this.finishRound(defender);
+    if (winner) {
+      this.finishRound(winner);
+    } else if (recipient === defender) {
+      // The original skip stands. The turn was already advanced while offering the block.
+      this.startTurn(signal);
     } else {
       this.advanceTurn(signal, this.echo.players.indexOf(defender));
     }
@@ -1855,19 +1878,38 @@ export class Game {
       ? `by replaying ${name} with Echo`
       : `with ${wild ? 'an' : 'a'} ${name}`;
     const colorChoice = wild ? ` and chose ${this.wildColor}` : '';
+    const response =
+      attack === SHIELD_COUNTER ? 'countered the Shield' : `blocked ${attack}`;
     this.turnEffect = [
       this.turnEffect,
-      `${defender.name} blocked ${attack} ${method}${colorChoice}.`,
+      `${defender.name} ${response} ${method}${colorChoice}.`,
     ]
       .filter(Boolean)
       .join(' ');
-    const banner = attack === BOMB_DETONATION ? 'DEFUSED' : 'BLOCKED';
+    const banner =
+      attack === SHIELD_COUNTER
+        ? 'COUNTERED'
+        : attack === BOMB_DETONATION
+          ? 'DEFUSED'
+          : 'BLOCKED';
     if (this.isRunning)
       await this.effectMessages?.showAndWait(banner, undefined, signal);
     else this.effectMessages?.show(banner);
     if (attack === 'Reverse')
       this.effectMessages?.show('REVERSED', { motion: 'reverse' });
     return true;
+  }
+  async resolveShieldChain(attacker, defender, signal, drawCount = 1) {
+    let recipient = attacker;
+    let blocker = defender;
+    while (await this.tryShield(recipient, SHIELD_COUNTER, signal, blocker)) {
+      [recipient, blocker] = [blocker, recipient];
+    }
+    await this.drawShieldRetaliation(recipient, signal, drawCount);
+    const winner = [blocker, recipient].find(
+      player => !player.hand.cards.length
+    );
+    return { recipient, winner };
   }
   shieldDrawCount(penalty) {
     return penalty
@@ -1910,14 +1952,17 @@ export class Game {
       await this.resolveTrapDraw(target, count, signal);
       return { drawPenalty: { player: target, count } };
     } else if (type === 'reverse') {
-      const target = players[next];
-      if (
-        target &&
-        target !== player &&
-        this.turnAfterPlay(type).seat === this.echo.currentPlayer &&
-        (await this.tryShield(target, 'Reverse', signal, player))
-      )
-        return { blockedBy: target };
+      const { currentPlayer } = this.echo;
+      const { seat, direction } = this.turnAfterPlay(type, multiplier);
+      if (seat === currentPlayer) {
+        const target = players[this.echo.nextSeat(currentPlayer, direction)];
+        if (
+          target &&
+          target !== player &&
+          (await this.tryShield(target, 'Reverse', signal, player))
+        )
+          return { blockedBy: target };
+      }
       if (!this.shieldResponse)
         this.effectMessages?.show('REVERSED', { motion: 'reverse' });
     } else if (type === 'skip') {
@@ -2058,6 +2103,7 @@ export class Game {
             signal
           );
         else this.effectMessages?.show('HAND REFRESH', banner);
+        await this.announceDraw(player.hand.cards.length, signal);
         const returned = this.onEvent ? [...player.hand.cards] : null;
         const count = await this.drawWithCount(player, onDrawStart =>
           this.echo.deck.refreshHand(
@@ -2206,34 +2252,25 @@ export class Game {
     request.confirm();
     return true;
   }
-  async drawToHand(
-    player,
-    count,
-    signal,
-    {
-      alreadyDrawn = 0,
-      reason,
-      announce = reason && reason !== 'turn' && reason !== 'shield',
-    } = {}
-  ) {
+  async announceDraw(count, signal) {
+    if (!count) return;
+    if (this.isRunning)
+      await this.effectMessages?.showAndWait(
+        `DRAW ${count}`,
+        undefined,
+        signal
+      );
+    else this.effectMessages?.show(`DRAW ${count}`);
+  }
+  async drawToHand(player, count, signal, { alreadyDrawn = 0, reason } = {}) {
     const before = this.onEvent ? new Set(player.hand.cards) : null;
     const { deck } = this.echo;
     const drawCount = Math.min(
       this.limitDraw(count, alreadyDrawn),
       deck.drawableCount
     );
-    const showDrawBanner =
-      drawCount === 3 ||
-      drawCount === 4 ||
-      (reason === 'draw2' && drawCount === 2);
-    if (announce && showDrawBanner) {
-      if (this.isRunning)
-        await this.effectMessages?.showAndWait(
-          `DRAW ${drawCount}`,
-          undefined,
-          signal
-        );
-      else this.effectMessages?.show(`DRAW ${drawCount}`);
+    if (reason !== 'turn' && drawCount) {
+      await this.announceDraw(drawCount, signal);
     } else if (this.isRunning && this.effectMessages?.isPlaying) {
       await this.effectMessages.waitForQueuedMessages(signal);
     }
@@ -2313,18 +2350,17 @@ export class Game {
     const { currentPlayer, direction, players } = this.echo;
     const reverse = type === 'reverse';
     const nextDirection = reverse ? !direction : direction;
-    let seat = this.echo.nextSeat(currentPlayer, nextDirection);
     const occupied = players.filter(
       player => player.hand.cards.length > 0
     ).length;
+    if (reverse && (multiplier > 1 || occupied === 2))
+      return { direction: nextDirection, seat: currentPlayer };
+
+    let seat = this.echo.nextSeat(currentPlayer, nextDirection);
     const skips =
       type === 'skip'
         ? Math.min(multiplier, occupied - 1)
-        : Number(
-            DRAW_ATTACKS.has(type) ||
-              type === 'draw7' ||
-              (reverse && occupied === 2)
-          );
+        : Number(DRAW_ATTACKS.has(type) || type === 'draw7');
     for (let skipped = 0; skipped < skips; skipped++) {
       seat = this.echo.nextSeat(seat, nextDirection);
     }

@@ -46,13 +46,17 @@ vi.mock('../src/components/game.js', async importOriginal => {
       resetDeck(options) {
         this.roundId = options.roundId;
       }
-      win(winnerSeat, reason = 'empty-hand') {
+      win(
+        winnerSeat,
+        reason = 'empty-hand',
+        hands = this.echo.players.map(() => [])
+      ) {
         this.echo.winner = this.echo.players[winnerSeat];
         this.onRoundEnd({
           roundId: this.roundId,
           winnerSeat,
           reason,
-          hands: this.echo.players.map(() => []),
+          hands,
         });
       }
     },
@@ -150,7 +154,7 @@ async function loadMenu(mode = 'quick') {
     'restore-defaults',
     'lifetime-tickets',
     'round-label',
-    'seat-points',
+    'match-standings',
     'spectator-visibility',
     'results-title',
     'results-body',
@@ -406,7 +410,26 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
 test('Elimination shows intermission and deposits the round ticket before continuing', async () => {
   const { button, window, elements, storage } = await loadMenu('elimination');
   button.click();
-  window.game.win(0);
+  const rows = () =>
+    elements['#match-standings'].children.map(row =>
+      row.children.map(cell => cell.textContent)
+    );
+  expect(elements['#round-label'].textContent).toBe('Round 1');
+  expect(rows()).toEqual([
+    ['Player 1', '100', '0'],
+    ['Player 2', '100', '0'],
+    ['Player 3', '100', '0'],
+  ]);
+  window.game.win(0, 'empty-hand', [
+    [],
+    [{ type: 'number', value: 5 }],
+    [{ type: 'number', value: 9 }],
+  ]);
+  expect(rows()).toEqual([
+    ['Player 1', '100', '1'],
+    ['Player 2', '95', '0'],
+    ['Player 3', '91', '0'],
+  ]);
   expect(elements['#match-results'].open).toBe(true);
   expect(elements['#results-title'].textContent).toBe(
     'Round 1 · Player 1 wins'
@@ -423,7 +446,9 @@ test('Elimination shows intermission and deposits the round ticket before contin
   advance.click();
   expect(elements['#match-results'].open).toBe(false);
   expect(window.game.roundId).toBe(2);
+  expect(elements['#round-label'].textContent).toBe('Round 2');
   window.game.win(0, 'echo-bomb');
+  expect(rows()[0]).toEqual(['Player 1', '100', '7']);
   expect(elements['#results-title'].textContent).toBe(
     'Echo Bomb Victory · Player 1'
   );

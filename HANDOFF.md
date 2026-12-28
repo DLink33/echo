@@ -34,3 +34,20 @@ The user approved implementation of the 27-decision plan in `/Users/vulpski/Docu
 - `npm test` passed all 311 tests. `npm run lint` passed. Prettier passed on every JavaScript file changed for Elimination.
 - The repository-wide format check reported six existing files from the starting revision. They are actor.js, card.js, player.js, testDeck.js, deal-tester.js and utils.js. The feature diff passed the whitespace check. The separate DEV_LOG edit has its own whitespace notices.
 - Brave also rendered a 10-deal Balance Lab report and opened the debugger's Echo Bomb demo. The feature is ready for human playtesting with the approved defaults.
+
+## Follow-up — Shield counters and forced draw banners
+
+- The original attacker and defender can alternate eligible Shield responses. The same draw penalty moves between them, using the active color set by the previous Shield. If the original defender takes the penalty, the original attack's turn order applies. The winner check follows the final draw and any Trap draw.
+- All positive forced draws show the actual `DRAW X` count before cards move. This includes reflected penalties, traps and Hand Refresh replacements.
+- Added coverage for accepting and declining a counter, a three-Shield chain, color changes from Echo Shield, a delayed Skip block, and banner order before draws. The suite passed 317 tests.
+
+## Follow-up — Match standings layout
+
+- Moved the round display to a right-hand panel with a Player, Points and Tickets table. The panel sits below the canvas on narrow screens.
+- Replaced the spectator checkbox appearance with a white square switch and a yellow strip when active. It still supports keyboard input and saves the visibility preference.
+- Verified standings changes in the menu tests and checked desktop and mobile layouts and keyboard switching in Brave.
+
+## Follow-up — Reverse under Power Surge
+
+- Reverse now spends an active Surge, changes direction and gives the player one extra turn regardless of the number of seats or the stacked multiplier. The next opponent in the new direction can block the extra turn using the existing Shield rules.
+- Updated Hard strategy, the in-game guide and the README. Verified two-, three- and four-player rounds, Shield responses and colored Echo replays. The suite passed 324 tests.

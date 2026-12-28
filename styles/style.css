@@ -220,20 +220,116 @@ body .companion-picker {
 }
 
 .game-shell {
-  width: var(--board-size);
+  display: grid;
+  grid-template-columns: var(--board-size);
+  align-items: start;
+  gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .game-shell:has(.match-hud:not([hidden])) {
+    --board-size: min(508px, calc(100vw - 19rem), calc(100dvh - 32px));
+    grid-template-columns: var(--board-size) 16rem;
+  }
 }
 
 .match-hud {
-  padding: 0.45rem 0.65rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid #344153;
+  border-radius: 6px;
   background: #18202c;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 
-.match-hud p {
-  margin: 0.25rem 0;
+#round-label {
+  margin: 0 0 0.5rem;
+  color: #f8d47f;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
-#round-label,
+.match-standings {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.match-standings :is(th, td) {
+  padding: 0.35rem 0.25rem;
+  border-bottom: 1px solid #344153;
+}
+
+.match-standings thead th {
+  color: #c9d5e5;
+  font-size: 0.75rem;
+}
+
+.match-standings tr > :first-child {
+  text-align: left;
+}
+
+.match-standings tr > :not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-standings td {
+  overflow-wrap: anywhere;
+}
+
+.match-standings tbody th {
+  font-weight: 550;
+}
+
+.spectator-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.8rem;
+  cursor: pointer;
+}
+
+.spectator-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch-strip {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0.125rem;
+  border: 1px solid #77889d;
+  background: #2d3b4e;
+}
+
+.switch-strip::before {
+  content: '';
+  width: 0.875rem;
+  height: 0.875rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px #131a24;
+}
+
+.spectator-switch input:checked + .switch-strip {
+  justify-content: flex-end;
+  border-color: #f8d47f;
+  background: #f8d47f;
+}
+
+.spectator-switch input:focus-visible + .switch-strip {
+  outline: 2px solid #eef2f7;
+  outline-offset: 3px;
+}
+
 #lifetime-tickets {
   font-weight: 650;
 }
@@ -357,11 +453,14 @@ button.carryover-card {
 }
 
 .storage-warning {
+  grid-column: 1 / -1;
+  margin: 0;
   font-size: 0.85rem;
   color: #f3d495;
 }
 
 .match-hud[hidden],
+.spectator-switch[hidden],
 .menu-setting[hidden] {
   display: none;
 }

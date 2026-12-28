@@ -9,10 +9,12 @@ export function showShieldResponse(canvas, cards, attack, signal) {
   signal.throwIfAborted();
   const priorFocus = document.activeElement;
   const attackName = attack.replace(/^Wild /, 'Echo ');
+  const countering = attack === 'Shield';
+  const response = countering ? 'Counter Shield' : `Block ${attackName}`;
   const controls = document.createElement('div');
   controls.className = 'shield-response';
   controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', `Block ${attackName}?`);
+  controls.setAttribute('aria-label', `${response}?`);
 
   const accept = document.createElement('button');
   accept.type = 'button';
@@ -22,7 +24,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
   decline.type = 'button';
   decline.className = 'shield-decline';
   decline.textContent = '×';
-  decline.title = `Accept ${attackName}`;
+  decline.title = countering ? 'Take the draw penalty' : `Accept ${attackName}`;
   decline.setAttribute('aria-label', decline.title);
   controls.append(accept, decline);
 
@@ -54,7 +56,7 @@ export function showShieldResponse(canvas, cards, attack, signal) {
     controls.style.top = `${Math.max(top + 4, Math.min(top + canvas.clientHeight - controls.offsetHeight - 4, aboveCard))}px`;
   };
   const refresh = () => {
-    accept.title = `Block ${attackName} with ${shieldName(cards[index])}`;
+    accept.title = `${response} with ${shieldName(cards[index])}`;
     accept.setAttribute('aria-label', accept.title);
     if (alternate) {
       alternate.title = `Choose ${shieldName(cards[nextIndex()])}`;

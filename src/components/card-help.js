@@ -13,19 +13,20 @@ const MATCH_ACTION =
   'Match the active color or the same symbol if the top discard is colored.';
 const PLAY_WILD = 'Play on any color and choose the active color.';
 const BLOCKED_DRAW =
-  'A matching Shield cancels the skip and sends the draw penalty back to you, including any Power Surge boost. The defender takes their turn.';
+  'A matching Shield cancels the skip and sends the draw penalty back to you, including any Power Surge boost. The defender takes their turn if the penalty stays with you.';
 const FINISH =
   'If this is your only card, a legal play wins without resolving its effect.';
 const SHIELD_EFFECT = [
-  'Block Skip, a two-player Reverse skip, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a two-player Reverse, respond before the next card is played.',
-  'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws the cards you would have drawn, including any Power Surge boost. If the blocked effect did not require you to draw, the attacker draws one. Blocking with your last card still wins. Opening attacks have no attacker.',
+  'Block Skip, a Reverse that grants another turn, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a Reverse that grants another turn, respond before the next card is played.',
+  'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws the cards you would have drawn, including any Power Surge boost. If the blocked effect did not require you to draw, the attacker draws one. Opening attacks have no attacker.',
+  'To counter a block, use a Shield matching the active color, or use an Echo Shield. Each counter sends the same draw penalty back. If the penalty returns to the original defender, the original attack’s turn order applies. Check for a winner after all responses and required draws.',
   'Playing a Shield on your turn defuses the Trap at one. When you block, the attacker’s draw can trip the Trap.',
 ];
 
 const EFFECTS = {
   reverse: [
-    'Reverse play direction. With two players, go again. If your opponent blocks the skip, direction still reverses, they take the turn, and you draw one.',
-    'An opening Reverse starts with the dealer. Power Surge does not boost Reverse. ' +
+    'Reverse play direction. With two players or an active Power Surge, take one extra turn. A Reverse spends the Surge, even when stacked. The opponent who is next in the new direction can block the extra turn.',
+    'On a block, direction still reverses, the blocker takes the turn, and you draw one if you do not counter. An opening Reverse starts with the dealer. ' +
       FINISH,
   ],
   skip: [

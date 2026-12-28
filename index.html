@@ -11,15 +11,6 @@
   </head>
   <body>
     <main class="game-shell">
-      <section id="match-hud" class="match-hud" aria-label="Match standings" hidden>
-        <p id="round-label"></p>
-        <p id="seat-points"></p>
-        <div class="match-actions">
-          <button id="pause-button" type="button">Pause</button>
-          <label id="spectator-visibility" hidden><input id="show-hands" type="checkbox" /> Show Hands</label>
-          <button id="skip-match" type="button" hidden>Skip to Results</button>
-        </div>
-      </section>
       <div class="game-board">
       <canvas
         id="display"
@@ -115,6 +106,28 @@
         <span id="wild-color-status" class="visually-hidden"></span>
       </p>
       </div>
+      <aside id="match-hud" class="match-hud" aria-label="Match standings" hidden>
+        <h2 id="round-label"></h2>
+        <table class="match-standings" aria-labelledby="round-label">
+          <thead>
+            <tr>
+              <th scope="col">Player</th>
+              <th scope="col">Points</th>
+              <th scope="col">Tickets</th>
+            </tr>
+          </thead>
+          <tbody id="match-standings"></tbody>
+        </table>
+        <label id="spectator-visibility" class="spectator-switch" hidden>
+          <input id="show-hands" type="checkbox" role="switch" />
+          <span class="switch-strip" aria-hidden="true"></span>
+          <span>Show cards</span>
+        </label>
+        <div class="match-actions">
+          <button id="pause-button" type="button">Pause</button>
+          <button id="skip-match" type="button" hidden>Skip to Results</button>
+        </div>
+      </aside>
       <p id="storage-warning" class="storage-warning" role="status" hidden></p>
     </main>
     <script type="module" src="src/index.js"></script>

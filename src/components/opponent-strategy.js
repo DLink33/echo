@@ -130,16 +130,17 @@ export function chooseOpponentColor(game, player) {
   );
 }
 
-// In a duel, a Skip, Reverse or unanswered draw penalty gives us the next
-// play. Treat a legal finish on that turn differently from a speculative one.
-function duelFollowUp(context, hand, effect, color, symbol) {
-  const skipsOpponent = ['skip', 'reverse', 'draw2', 'wild4', 'draw7'].includes(
-    effect.type
-  );
-  if (!context.odds || context.seats !== 2 || !hand.length || !skipsOpponent)
-    return 0;
+// Value a legal finish when the attack lets this player go again.
+function extraTurnFollowUp(context, hand, effect, color, symbol) {
+  const reverses = effect.type === 'reverse';
+  const keepsTurn =
+    context.seats === 2
+      ? ['skip', 'reverse', 'draw2', 'wild4', 'draw7'].includes(effect.type)
+      : reverses && context.multiplier > 1;
+  if (!context.odds || !hand.length || !keepsTurn) return 0;
 
-  const blocked = context.odds.shieldChance(context.nextSize, color);
+  const targetSize = reverses ? context.reverseTargetSize : context.nextSize;
+  const blocked = context.odds.shieldChance(targetSize, color);
   if (hand.length === 1) {
     const [last] = hand;
     const legalFinish =
@@ -186,7 +187,7 @@ function evaluate(game, context, card, companions) {
       COLORS,
       c =>
         colorScore(context, rest, c) +
-        duelFollowUp(context, rest, effect, c, symbol),
+        extraTurnFollowUp(context, rest, effect, c, symbol),
       dumb
     );
   let score =
@@ -197,7 +198,7 @@ function evaluate(game, context, card, companions) {
     sequencePotential(rest) +
     Math.min(4, colorScore(context, rest, color)) * 0.45;
   if (odds) {
-    score += duelFollowUp(context, rest, effect, color, symbol);
+    score += extraTurnFollowUp(context, rest, effect, color, symbol);
     if (companions.length) score += 0.8 * companions.length;
     if (card.color === 'all' && last.color === 'all' && nextSize > 2) {
       // Save color control if the Wild leaves us with little to play in that color.
@@ -219,13 +220,13 @@ function evaluate(game, context, card, companions) {
       score += attack + Math.min(multiplier, context.seats - 1) * 0.6;
       break;
     case 'reverse': {
-      const previous =
-        game.echo.players[
-          game.echo.nextSeat(game.echo.currentPlayer, !game.echo.direction)
-        ];
+      const targetThreat = context.reverseTargetSize <= 2 ? 2.5 : 0.55;
       if (context.seats === 2) score += attack;
-      else if (exposed)
-        score += threat - (previous.hand.cards.length <= 2 ? 2.5 : 0.55);
+      else if (multiplier > 1) {
+        const shieldChance =
+          odds?.shieldChance(context.reverseTargetSize, color) ?? 0;
+        score += (1 + targetThreat) * (1 - shieldChance);
+      } else if (exposed) score += threat - targetThreat;
       break;
     }
     case 'draw2':
@@ -508,8 +509,9 @@ export function chooseOpponentMove(game, player, difficulty) {
     return { card: playable[0] };
   }
 
-  const { deck, players, nextPlayer } = game.echo;
+  const { deck, players, nextPlayer, currentPlayer, direction } = game.echo;
   const next = players[nextPlayer];
+  const reverseTarget = players[game.echo.nextSeat(currentPlayer, !direction)];
   const hard = difficulty === 'hard';
   const dumb = difficulty === 'dumb';
   const odds = hard
@@ -520,6 +522,7 @@ export function chooseOpponentMove(game, player, difficulty) {
     hand,
     next,
     nextSize: next?.hand.cards.length ?? 0,
+    reverseTargetSize: reverseTarget?.hand.cards.length ?? 0,
     hard,
     match: !dumb ? game.roundSetup?.publicState : null,
     dumb,

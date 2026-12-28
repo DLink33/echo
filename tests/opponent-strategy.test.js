@@ -327,3 +327,18 @@ test('carryover depends on difficulty and can favor a fourth Bomb color over a d
   expect(new Set(select('hard').map(id => hand[id].color)).size).toBe(3);
   expect(select('hard')).not.toContain(5);
 });
+
+test('Hard uses a surged Reverse to go out at a three-player table', async () => {
+  const last = num('red', 8);
+  const reverse = action('reverse', 'red');
+  const game = table([last, reverse], [stock(4), stock(4)], num('red', 5));
+  const bot = game.activePlayer;
+  game.setPlayerDifficulty(0, 'hard');
+  game.powerSurge = { owner: bot, multiplier: 2, turnsRemaining: null };
+
+  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(reverse);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.activePlayer).toBe(bot);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.winner).toBe(bot);
+});

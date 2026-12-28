@@ -156,17 +156,28 @@ try {
   function updateHud() {
     hud.hidden = !match?.elimination;
     if (hud.hidden) return;
-    const standings = match.standings();
-    query('round-label').textContent =
-      'Round ' + match.round + ' · ' + standings[match.dealer].name + ' deals';
-    query('seat-points').textContent = standings
-      .map(
-        player =>
-          player.name + ' ' + (player.eliminated ? 'Out' : player.points)
-      )
-      .join(' · ');
+    query('round-label').textContent = 'Round ' + match.round;
+    query('match-standings').replaceChildren(
+      ...match
+        .standings()
+        .map(player =>
+          standingsRow([
+            player.name,
+            player.eliminated ? 'Out' : player.points,
+            player.tickets,
+          ])
+        )
+    );
     query('spectator-visibility').hidden = !spectating || skipping;
     skipButton.hidden = !spectating || skipping;
+  }
+
+  function standingsRow([name, ...values]) {
+    const row = element('tr');
+    const player = element('th', name);
+    player.scope = 'row';
+    row.append(player, ...values.map(value => element('td', String(value))));
+    return row;
   }
 
   function renderStandings(result) {
@@ -202,13 +213,7 @@ try {
           : match.kept[row.seat].length,
         player.tickets,
       ];
-      const line = element('tr');
-      for (const [index, value] of cells.entries()) {
-        const cell = element(index === 0 ? 'th' : 'td', String(value));
-        if (index === 0) cell.scope = 'row';
-        line.append(cell);
-      }
-      body.append(line);
+      body.append(standingsRow(cells));
     }
     return table;
   }
