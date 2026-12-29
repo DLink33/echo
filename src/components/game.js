@@ -1445,7 +1445,7 @@ export class Game {
             if (!this.isRunning) return false;
             this.setHoveredCard(null);
             usedColorPicker = true;
-            color = await this.promptWildColor(signal);
+            color = await this.pickWildColor(signal);
           } else {
             color = chooseOpponentColor(this, player);
           }
@@ -1458,7 +1458,12 @@ export class Game {
       this.setHoveredCard(null);
       this.drawnCard = null;
       this.drawPlayOptions = null;
-      this.wildColor = isWild && !chooseAfterRefresh ? color : null;
+      const announceOnFlight = isWild && !chooseAfterRefresh;
+      const waitForColorBanner =
+        this.isRunning && ['draw7', 'shield'].includes(effectType);
+      const waitForFlightBanner =
+        announceOnFlight && (usedColorPicker || waitForColorBanner);
+      this.wildColor = announceOnFlight ? color : null;
       this.armedBomb = null;
       this.turnEffect = '';
       this.mimicRank = mimicRank;
@@ -1497,9 +1502,17 @@ export class Game {
           bundle.length > 1 ? DRAW_DURATION : PLAY_DURATION,
           signal
         );
+        const colorBanner =
+          played === card && announceOnFlight
+            ? this.announceWildColor(
+                color,
+                waitForFlightBanner ? signal : undefined
+              )
+            : undefined;
         if (
           !Object.hasOwn(EXPANSION_CARD_NAMES, card.type) &&
           !DRAW_ATTACKS.has(effectType) &&
+          !waitForFlightBanner &&
           (!this.isRunning ||
             (!['skip', 'reverse'].includes(effectType) &&
               !this.waitingForTurnBanner)) &&
@@ -1511,7 +1524,8 @@ export class Game {
           );
           this.turnGlow.moveTo(this.echo.players[seat], undefined, direction);
         }
-        if (!(await discard)) return false;
+        const [landed] = await Promise.all([discard, colorBanner]);
+        if (!landed) return false;
         signal.throwIfAborted();
         if (mimicPlays.has(played)) {
           await this.transformMimic(played, mimicPlays.get(played), signal);
@@ -1532,19 +1546,12 @@ export class Game {
         return false;
       }
       if (echoSource) this.effectMessages?.show('ECHO', { motion: 'echo' });
-      const waitForColorBanner =
-        this.isRunning && ['draw7', 'shield'].includes(effectType);
       if (replaysWild && !chooseAfterRefresh)
         await this.setCommittedWildColor(
           player,
           color,
           signal,
           waitForColorBanner
-        );
-      if (isWild && !chooseAfterRefresh && !usedColorPicker)
-        await this.announceWildColor(
-          color,
-          waitForColorBanner ? signal : undefined
         );
       playedWildColor = this.wildColor;
       if (effectCard)
@@ -1655,30 +1662,22 @@ export class Game {
     this.mimicTransform = null;
   }
   async setCommittedWildColor(player, color, signal, waitForBanner = false) {
-    if (
-      (color === undefined || color === null) &&
-      player.isUser &&
-      this.isRunning
-    ) {
-      await this.promptWildColor(signal, { required: true });
-      return;
-    }
-    const selected = color ?? chooseOpponentColor(this, player);
+    const needsPicker = color == null && player.isUser && this.isRunning;
+    const selected = needsPicker
+      ? await this.pickWildColor(signal, { required: true })
+      : (color ?? chooseOpponentColor(this, player));
     signal.throwIfAborted();
+    if (!COLORS.includes(selected)) return;
     this.wildColor = selected;
-    await this.announceWildColor(selected, waitForBanner ? signal : undefined);
+    await this.announceWildColor(
+      selected,
+      needsPicker || waitForBanner ? signal : undefined
+    );
   }
-  async promptWildColor(signal, options) {
+  async pickWildColor(signal, options) {
     if (this.effectMessages?.isPlaying)
       await this.effectMessages.waitForQueuedMessages(signal);
-    const color = await chooseWildColor(signal, options);
-    signal.throwIfAborted();
-    if (COLORS.includes(color)) {
-      // Required picks happen after the wild card has already landed.
-      if (options?.required) this.wildColor = color;
-      await this.announceWildColor(color, signal);
-    }
-    return color;
+    return chooseWildColor(signal, options);
   }
   announceWildColor(color, waitSignal) {
     const name = color.toUpperCase();

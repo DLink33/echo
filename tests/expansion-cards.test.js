@@ -2325,7 +2325,7 @@ test('a four-card penalty can be accepted at the empty stock before recycling', 
 });
 
 test.each(['wild', 'wild4', 'sequence', 'battle', 'draw7', 'trap', 'shield'])(
-  '%s shows the chosen color name immediately after the picker',
+  '%s starts flying to the discard pile while showing the chosen color',
   async type => {
     vi.useFakeTimers();
     const card = action(type);
@@ -2344,19 +2344,25 @@ test.each(['wild', 'wild4', 'sequence', 'battle', 'draw7', 'trap', 'shield'])(
       .spyOn(wildColorPicker, 'chooseWildColor')
       .mockReturnValue(choice);
     const message = vi.spyOn(game.effectMessages, 'show');
+    let land;
+    card.moveTo = vi.fn(() => new Promise(resolve => (land = resolve)));
 
     const play = user.playCard(card, undefined, []);
     expect(picker).toHaveBeenCalledOnce();
     expect(message).not.toHaveBeenCalled();
+    expect(card.moveTo).not.toHaveBeenCalled();
+    expect(user.hand.cards).toContain(card);
     choose('blue');
     await vi.advanceTimersByTimeAsync(0);
     expect(message).toHaveBeenCalledExactlyOnceWith('BLUE', {
       motion: 'pulse',
       color: display.WILD_COLOR_SWATCHES.blue,
     });
-    expect(user.hand.cards).toContain(card);
-    expect(deck.discardPile.cards.at(-1)).not.toBe(card);
+    expect(card.moveTo).toHaveBeenCalledOnce();
+    expect(deck.discardPile.cards.at(-1)).toBe(card);
+    expect(game.activePlayer).toBe(user);
 
+    land();
     await finishAnimatedPlay(game);
     expect(await play).toBe(true);
     expect(deck.discardPile.cards.at(-1)).toBe(card);
