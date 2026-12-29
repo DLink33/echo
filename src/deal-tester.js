@@ -246,7 +246,7 @@ function refreshDebugState() {
     'discard-pile-count': deck.discardPile.cards.length,
     'top-discard': game.echoBombWon ? 'Echo Bomb' : topDiscard && describeCard(topDiscard),
     'wild-color': game.wildColor,
-    'draw-penalty': game.pendingDraw || null,
+    'draw-penalty': game.forcedDraw?.count || game.pendingDraw || null,
     'cards-in-hand': players
       .map((player, index) => `P${index + 1} ${player.hand.cards.length}`)
       .join(' · '),

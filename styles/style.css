@@ -21,6 +21,7 @@ body {
 .game-board {
   position: relative;
   width: var(--board-size);
+  container-type: inline-size;
 }
 
 #display {
@@ -478,8 +479,11 @@ button.carryover-card {
 }
 
 .board-menu:not(:has(#win-actions:not([hidden]))) {
+  align-items: flex-start;
   justify-content: safe flex-start;
-  padding: 34% 0.75rem 0.55rem;
+  margin-inline: 4px;
+  /* The logo begins at x=129 in the 500px artwork, inside the canvas border. */
+  padding: 34% 0.75rem 0.55rem calc((100% - 8px) * 0.258);
 }
 
 .board-menu .menu-setting {
@@ -518,9 +522,9 @@ button.carryover-card {
   border-color: transparent;
 }
 
-@media (max-width: 420px) {
+@container (max-width: 420px) {
   .board-menu:not(:has(#win-actions:not([hidden]))) {
-    padding-inline: 0.4rem;
+    padding-inline-end: 0.4rem;
   }
 
   .menu-content {
@@ -529,8 +533,8 @@ button.carryover-card {
 
   .board-menu .menu-setting,
   #elimination-settings .menu-setting {
-    grid-template-columns: 8em minmax(0, 1fr);
-    font-size: 0.8125rem;
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    font-size: clamp(0.75rem, 3.8cqi, 0.8125rem);
   }
 
   #opponent-personalities {

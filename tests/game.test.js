@@ -785,6 +785,8 @@ test.each(['play the new card', 'play the original card', 'pass', 'miss'])(
     const deal = game.deal({ dealMethod: 'batch', dealDuration: 20 });
     await vi.runAllTimersAsync();
     await deal;
+    game.isRunning = true;
+    const message = vi.spyOn(game.effectMessages, 'show');
     const [matchingCard] = player.hand.cards;
     const [opener] = deck.discardPile.cards;
     const drawnCard = deck.drawPile.cards.at(-1);
@@ -799,6 +801,8 @@ test.each(['play the new card', 'play the original card', 'pass', 'miss'])(
     await vi.runAllTimersAsync();
 
     expect(await draw).toBe(true);
+    expect(message).not.toHaveBeenCalled();
+    expect(game.forcedDraw).toBeNull();
     expect(player.hand.cards).toHaveLength(2);
     expect(player.hand.cards).toContain(drawnCard);
     expect(drawnCard.faceUp).toBe(true);

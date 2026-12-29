@@ -12,18 +12,20 @@ I checked the revised bot on fresh seeds 20,001–30,000. The same starting seat
 
 ## Six personalities at mixed tables
 
-Each column covers 15,000 four-player Elimination matches, 1,000 per distinct lineup. Each personality appeared in 10,000 matches per column. Rates use that personality’s appearances as the denominator. All 45,000 mixed matches finished.
+Each column covers 15,000 four-player Elimination matches, 1,000 per distinct lineup. Each personality appeared in 10,000 matches per column. Rates use that personality’s appearances as the denominator. All 60,000 mixed matches in the table finished. The one-card and two-card limits were run with the same seeds, 1–1,000 per lineup. The two-card rerun reproduced the original win counts.
 
-| Personality | No carryover | Keep up to two | Entire hand allowed |
-| --- | ---: | ---: | ---: |
-| Strategist | 47.32% | 46.05% | 46.99% |
-| Ethical | 37.13% | 37.37% | 36.75% |
-| Bully | 34.51% | 33.95% | 33.97% |
-| Collector | 25.70% | 25.86% | 25.13% |
-| Demolition Expert | 5.33% | 6.77% | 7.16% |
-| Dumb | 0.01% | 0.00% | 0.00% |
+| Personality | No carryover | Keep up to one | Keep up to two | Entire hand allowed |
+| --- | ---: | ---: | ---: | ---: |
+| Strategist | 47.32% | 46.84% | 46.05% | 46.99% |
+| Ethical | 37.13% | 36.95% | 37.37% | 36.75% |
+| Bully | 34.51% | 34.01% | 33.95% | 33.97% |
+| Collector | 25.70% | 26.03% | 25.86% | 25.13% |
+| Demolition Expert | 5.33% | 6.17% | 6.77% | 7.16% |
+| Dumb | 0.01% | 0.00% | 0.00% | 0.00% |
 
-Demolition Expert won every one of its matches by Echo Bomb. Unlimited carryover raised its success rate by 1.83 percentage points. It typically lasted fewer than two rounds, so surviving the opening round mattered. Bully made 29% more attacks per round than Ethical. Collector played 31% more runs per round than Ethical and averaged slightly longer runs.
+Demolition Expert won every one of its matches by Echo Bomb. It detonated 617 times with the one-card limit and 677 times with the two-card limit, each out of 10,000 appearances. Across all personalities, 783 of 15,000 matches (5.22%) ended in an Echo Bomb with the one-card limit and 834 of 15,000 (5.56%) with the two-card limit.
+
+Unlimited carryover raised Demolition Expert’s win rate by 1.83 percentage points over no carryover. It averaged fewer than two rounds per match, so surviving the opening round mattered. With no carryover, Bully made 29% more attacks per round than Ethical. Collector played 31% more runs per round than Ethical and averaged slightly longer runs.
 
 ### No-carryover results
 
@@ -55,6 +57,7 @@ The study used the standard 178 cards, 100 starting points and seven-card hands.
 
 ```sh
 npm run study:personalities -- 1000 0
+npm run study:personalities -- 1000 1
 npm run study:personalities -- 1000 2
 npm run study:personalities -- 1000 all
 ECHO_FIRST_SEED=20001 npm run study:personalities -- 10000 0 strategist ethical ethical ethical

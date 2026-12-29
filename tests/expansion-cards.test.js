@@ -1128,6 +1128,7 @@ test.each(['click', 'reset'])(
     } = setupRound([[number('green', 3)], [number('yellow', 9)]], stock);
     game.isRunning = true;
     game.trap = 1;
+    const message = vi.spyOn(game.effectMessages, 'show');
 
     const click = boardClicks(game);
     click(deck.drawPile.cards.at(-1));
@@ -1136,6 +1137,10 @@ test.each(['click', 'reset'])(
     expect(game.forcedDraw).toMatchObject({ player: user, count: 3 });
     expect(user.hand.cards).toHaveLength(2);
     expect(game.activePlayer).toBe(user);
+    expect(message.mock.calls.map(([text]) => text)).toEqual([
+      'TRIPPED',
+      'DRAW 3',
+    ]);
 
     if (outcome === 'click') {
       click(deck.drawPile.cards.at(-1));
@@ -2227,6 +2232,9 @@ test.each([
     const moveGlow = vi.spyOn(game.turnGlow, 'moveTo');
     const play = attacker.playCard(attack, 'red');
     await vi.advanceTimersByTimeAsync(0);
+    const click = boardClicks(game);
+    click(deck.drawPile.cards.at(-1));
+    expect(game.forcedDraw).toBeNull();
     expect(game.activePlayer).toBe(attacker);
     expect(moveGlow).not.toHaveBeenCalled();
     expect(user.hand.cards).toHaveLength(2);
@@ -2236,9 +2244,9 @@ test.each([
     expect(moveGlow).not.toHaveBeenCalled();
     expect(deck.drawPile.cards).toEqual([...stock].reverse());
     expect(await game.drawCards(attacker)).toBe(false);
-    const click = boardClicks(game);
     click(deck.discardPile);
     expect(game.forcedDraw?.player).toBe(user);
+    click(deck.drawPile.cards.at(-1));
     click(deck.drawPile.cards.at(-1));
     await vi.runAllTimersAsync();
     expect(await play).toBe(true);
@@ -2254,6 +2262,67 @@ test.each([
     expect(game.trap).toBe(1);
   }
 );
+
+test('an opening Draw Two waits for a click and reports only the available cards', async () => {
+  vi.useFakeTimers();
+  const first = number('yellow', 1);
+  const opening = action('draw2', 'red');
+  const extra = number('green', 3);
+  const game = new Game(false, {
+    numPlayers: 2,
+    handSize: 1,
+    startingCards: [extra, opening, number('blue', 2), first],
+  });
+  game.setOpponentAutoPlay(false);
+  game.isRunning = true;
+  const {
+    deck,
+    players: [user, opponent],
+  } = game.echo;
+  const message = vi.spyOn(game.effectMessages, 'show');
+
+  const deal = game.deal({ dealMethod: 'batch' });
+  await vi.runAllTimersAsync();
+  await finishEffectFrames(game);
+  expect(message.mock.calls.map(([text]) => text)).toEqual(['DRAW 1']);
+  expect(game.activePlayer).toBeNull();
+  expect(game.forcedDraw).toMatchObject({ player: user, count: 1 });
+  expect(user.hand.cards).toEqual([first]);
+
+  boardClicks(game)(deck.drawPile.cards.at(-1));
+  await vi.runAllTimersAsync();
+  await deal;
+  expect(user.hand.cards).toEqual([first, extra]);
+  expect(game.activePlayer).toBe(opponent);
+});
+
+test('a four-card penalty can be accepted at the empty stock before recycling', async () => {
+  vi.useFakeTimers();
+  const attack = action('wild4');
+  const opening = number('red', 0);
+  const remaining = number('red', 2);
+  const {
+    game,
+    deck,
+    players: [user, attacker],
+  } = setupRound([[remaining], [attack, number('red', 8)]], [], opening);
+  game.isRunning = true;
+  game.advanceTurn(game.roundController.signal, 1);
+  const message = vi.spyOn(game.effectMessages, 'show');
+
+  const play = attacker.playCard(attack, 'red');
+  await vi.runAllTimersAsync();
+  await finishEffectFrames(game);
+  expect(message.mock.calls.map(([text]) => text)).toEqual(['RED', 'DRAW 1']);
+  expect(game.forcedDraw).toMatchObject({ player: user, count: 1 });
+  expect(deck.drawPile.cards).toHaveLength(0);
+  expect(user.hand.cards).toEqual([remaining]);
+
+  boardClicks(game)(deck.drawPile);
+  expect(await play).toBe(true);
+  expect(user.hand.cards).toHaveLength(2);
+  expect(user.hand.cards).toContain(opening);
+});
 
 test.each(['wild', 'wild4', 'sequence', 'battle', 'draw7', 'trap', 'shield'])(
   '%s shows the chosen color name immediately after the picker',
@@ -3278,6 +3347,7 @@ test.each(['resolve', 'reset'])(
     const stock = Array.from({ length: 4 }, (_, value) => number('red', value));
     const {
       game,
+      deck,
       players: [user, opponent],
     } = setupRound(
       [
@@ -3329,7 +3399,16 @@ test.each(['resolve', 'reset'])(
       return;
     }
 
-    await finishAnimatedPlay(game);
+    await vi.runAllTimersAsync();
+    await finishEffectFrames(game);
+    expect(message.mock.calls.map(([text]) => text)).toEqual([
+      'GREEN',
+      'BATTLE',
+      'DRAW 4',
+    ]);
+    expect(game.forcedDraw).toMatchObject({ player: user, count: 4 });
+    expect(user.hand.cards).toEqual([remaining]);
+    boardClicks(game)(deck.drawPile.cards.at(-1));
     expect(await play).toBe(true);
     expect(game.battleReveal).toBeNull();
     expect(new Set(user.hand.cards)).toEqual(new Set([remaining, ...stock]));
@@ -3466,6 +3545,10 @@ test.each(['refresh', 'echo'])(
         expect(user.hand.cards).toEqual(fresh);
         expect(game.activePlayer).toBe(user);
         expect(game.effectMessages.isPlaying).toBe(false);
+        expect(message.mock.calls.map(([text]) => text)).toEqual([
+          ...(type === 'echo' ? ['ECHO'] : []),
+          'HAND REFRESH',
+        ]);
         bannersBeforePick = message.mock.calls.length;
         return 'yellow';
       });
@@ -3522,7 +3605,6 @@ test('a Trap triggered by Hand Refresh still waits for the draw pile', async () 
   expect(game.forcedDraw).toMatchObject({ player: user, count: 3 });
   expect(message.mock.calls.map(([text]) => text)).toEqual([
     'HAND REFRESH',
-    'DRAW 2',
     'TRIPPED',
     'DRAW 3',
   ]);
@@ -3822,7 +3904,14 @@ test.each([true, false])(
     respond(accept ? counter : null);
     await vi.runAllTimersAsync();
     expect(deck.drawPile.cards).toHaveLength(2);
-    await finishAnimatedPlay(game);
+    await finishEffectFrames(game);
+    if (accept) {
+      expect(game.forcedDraw).toBeNull();
+    } else {
+      expect(game.forcedDraw).toMatchObject({ player: attacker, count: 2 });
+      expect(deck.drawPile.cards).toHaveLength(2);
+      boardClicks(game)(deck.drawPile.cards.at(-1));
+    }
 
     expect(await play).toBe(true);
     expect(message.mock.calls.map(([text]) => text)).toEqual(

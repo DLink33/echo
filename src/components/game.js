@@ -2100,7 +2100,6 @@ export class Game {
             signal
           );
         else this.effectMessages?.show('HAND REFRESH', banner);
-        await this.announceDraw(player.hand.cards.length, signal);
         const returned = this.onEvent ? [...player.hand.cards] : null;
         const count = await this.drawWithCount(player, onDrawStart =>
           this.echo.deck.refreshHand(
@@ -2224,7 +2223,7 @@ export class Game {
   }
   async waitForForcedDraw(player, count, signal) {
     signal.throwIfAborted();
-    if (!this.isRunning || !player.isUser || !count) return;
+    if (!this.isRunning || !player.isUser) return;
 
     let confirm;
     const clicked = new Promise(resolve => {
@@ -2249,16 +2248,6 @@ export class Game {
     request.confirm();
     return true;
   }
-  async announceDraw(count, signal) {
-    if (!count) return;
-    if (this.isRunning)
-      await this.effectMessages?.showAndWait(
-        `DRAW ${count}`,
-        undefined,
-        signal
-      );
-    else this.effectMessages?.show(`DRAW ${count}`);
-  }
   async drawToHand(player, count, signal, { alreadyDrawn = 0, reason } = {}) {
     const before = this.onEvent ? new Set(player.hand.cards) : null;
     const { deck } = this.echo;
@@ -2267,12 +2256,14 @@ export class Game {
       deck.drawableCount
     );
     if (reason !== 'turn' && drawCount) {
-      await this.announceDraw(drawCount, signal);
+      const message = `DRAW ${drawCount}`;
+      if (this.isRunning)
+        await this.effectMessages?.showAndWait(message, undefined, signal);
+      else this.effectMessages?.show(message);
+      await this.waitForForcedDraw(player, drawCount, signal);
     } else if (this.isRunning && this.effectMessages?.isPlaying) {
       await this.effectMessages.waitForQueuedMessages(signal);
     }
-    if (reason !== 'turn')
-      await this.waitForForcedDraw(player, drawCount, signal);
     const stockBefore = deck.drawPile.cards.length;
     const drawn = await this.drawWithCount(player, onDrawStart =>
       deck.drawCards(
