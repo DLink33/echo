@@ -37,6 +37,7 @@ vi.mock('../src/components/game.js', async importOriginal => {
         };
       }
       effectMessages = { isPlaying: false };
+      isPaused = false;
       run = setup.run;
       stop = setup.stop;
       draw = setup.draw;
@@ -45,6 +46,9 @@ vi.mock('../src/components/game.js', async importOriginal => {
       setPlayerDifficulty = setup.setDifficulty;
       resetDeck(options) {
         this.roundId = options.roundId;
+      }
+      setPaused(paused) {
+        this.isPaused = paused;
       }
       win(
         winnerSeat,
@@ -146,6 +150,8 @@ async function loadMenu(mode = 'quick') {
     'match-hud',
     'match-results',
     'pause-dialog',
+    'pause-actions',
+    'pause-message',
     'show-hands',
     'skip-match',
     'storage-warning',
@@ -216,11 +222,9 @@ async function loadMenu(mode = 'quick') {
     canvas.dispatchEvent(
       Object.assign(new Event('click'), { offsetX, offsetY })
     );
-  const enter = () =>
+  const pressKey = key =>
     document.dispatchEvent(
-      Object.assign(new Event('keydown', { cancelable: true }), {
-        key: 'Enter',
-      })
+      Object.assign(new Event('keydown', { cancelable: true }), { key })
     );
 
   await import('../src/index.js');
@@ -240,7 +244,8 @@ async function loadMenu(mode = 'quick') {
     window,
     frames,
     click,
-    enter,
+    enter: () => pressKey('Enter'),
+    pressKey,
     finishShuffle: () => finishShuffle(true),
     elements,
     storage,
@@ -300,6 +305,53 @@ test.each(['Start', 'Enter'])(
     expect(setup.deal).toHaveBeenCalledOnce();
   }
 );
+
+test('pause and restart inputs wait for the opening animations', async () => {
+  const { button, window, frames, click, pressKey, finishShuffle, elements } =
+    await loadMenu('elimination');
+  const pauseButton = elements['#pause-button'];
+  const pauseDialog = elements['#pause-dialog'];
+  let finishDeal;
+  setup.deal.mockImplementationOnce(
+    () => new Promise(resolve => (finishDeal = resolve))
+  );
+
+  function expectPauseBlocked() {
+    expect(pauseButton.disabled).toBe(true);
+    pauseButton.click();
+    expect(pressKey('Escape')).toBe(true);
+    expect(pressKey('r')).toBe(true);
+    expect(pauseDialog.open).toBeFalsy();
+    expect(window.game.isPaused).toBe(false);
+  }
+
+  button.click();
+  frames.shift()();
+  frames.shift()();
+  await Promise.resolve();
+  expectPauseBlocked();
+
+  finishShuffle();
+  await Promise.resolve();
+  expect(pauseButton.disabled).toBe(false);
+  click(95, 125);
+  expectPauseBlocked();
+
+  finishDeal();
+  await Promise.resolve();
+  expect(pauseButton.disabled).toBe(false);
+  for (const open of [
+    () => pauseButton.click(),
+    () => pressKey('Escape'),
+    () => pressKey('r'),
+  ]) {
+    open();
+    expect(pauseDialog.open).toBe(true);
+    expect(window.game.isPaused).toBe(true);
+    elements['#pause-actions'].children[0].click();
+    expect(window.game.isPaused).toBe(false);
+  }
+});
 
 test('the winner menu starts a fresh configured game or returns to Start', async () => {
   const {

@@ -42,6 +42,7 @@ const carryoverLimit = query('carryover-limit');
 const hud = query('match-hud');
 const results = query('match-results');
 const pause = query('pause-dialog');
+const pauseButton = query('pause-button');
 const showHands = query('show-hands');
 const skipButton = query('skip-match');
 
@@ -410,9 +411,14 @@ try {
     openPause('retry');
   }
 
+  function setRoundBusy(value) {
+    busy = value;
+    pauseButton.disabled = value;
+  }
+
   async function prepareRound(table, { returnedCards = 0 } = {}) {
     const attempt = ++roundAttempt;
-    busy = true;
+    setRoundBusy(true);
     table.readyToDeal = false;
     canvas.style.cursor = '';
     wildColorStatus.textContent = '';
@@ -441,13 +447,13 @@ try {
     } catch (error) {
       handleRoundError(table, attempt, error);
     } finally {
-      if (attempt === roundAttempt) busy = false;
+      if (attempt === roundAttempt) setRoundBusy(false);
     }
   }
 
   async function dealRound(table) {
     const attempt = roundAttempt;
-    busy = true;
+    setRoundBusy(true);
     table.readyToDeal = false;
     canvas.style.cursor = '';
     announce('Dealing…');
@@ -456,7 +462,7 @@ try {
     } catch (error) {
       handleRoundError(table, attempt, error);
     } finally {
-      if (attempt === roundAttempt) busy = false;
+      if (attempt === roundAttempt) setRoundBusy(false);
     }
   }
 
@@ -598,7 +604,7 @@ try {
   }
 
   function openPause(intent) {
-    if (!game) return;
+    if (!game || (busy && intent !== 'retry')) return;
     const table = game;
     table.setPaused(true);
     const actions = query('pause-actions');
@@ -658,7 +664,7 @@ try {
     pause.close();
     resumeGame();
   });
-  query('pause-button').addEventListener('click', () => openPause());
+  pauseButton.addEventListener('click', () => openPause());
   skipButton.addEventListener('click', startSkip);
   showHands.addEventListener('change', () => {
     game.spectatorHands = showHands.checked;
@@ -720,6 +726,7 @@ try {
       startGame();
     } else if (
       game &&
+      !busy &&
       !pause.open &&
       !results.open &&
       match.phase !== 'finished'

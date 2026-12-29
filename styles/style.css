@@ -411,10 +411,15 @@ body .companion-picker {
   cursor: pointer;
 }
 
-.match-actions button:hover,
+.match-actions button:enabled:hover,
 .match-actions button:focus-visible {
   border-color: #c7d9ef;
   background: #304056;
+}
+
+#pause-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
 }
 
 .carryover-cards {
