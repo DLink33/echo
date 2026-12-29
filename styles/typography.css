@@ -13,5 +13,5 @@
 
 :root {
   --display-font: 'Chakra Petch', system-ui, sans-serif;
-  --help-font: 'IBM Plex Mono', ui-monospace, monospace;
+  --mono-font: 'IBM Plex Mono', ui-monospace, monospace;
 }
