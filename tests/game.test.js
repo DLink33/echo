@@ -20,6 +20,29 @@ function setDrawOrder(game, ...cards) {
   game.resetDeck();
 }
 
+test.each([
+  [2, [0, 180]],
+  [3, [0, -90, 90]],
+  [4, [0, -90, 180, 90]],
+])(
+  'a %i-player table arranges hands around the board',
+  (numPlayers, angles) => {
+    vi.stubGlobal('document', {
+      getElementById: () => ({ width: 500, height: 500 }),
+    });
+    const { players } = new Game(false, { numPlayers }).echo;
+    const boardPositions = {
+      0: { x: 250, y: 428, theta: 0 },
+      180: { x: 250, y: 20, theta: 180 },
+      '-90': { x: 480, y: 228, theta: -90 },
+      90: { x: 20, y: 228, theta: 90 },
+    };
+    expect(players.map(player => player.hand.pos)).toEqual(
+      angles.map(angle => boardPositions[angle])
+    );
+  }
+);
+
 test('keeps Echo cards in the draw pile when they would open a round', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('document', {

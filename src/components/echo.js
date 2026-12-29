@@ -57,6 +57,7 @@ export class Echo {
     return null;
   }
   createPlayers(numPlayers) {
+    const boardSeats = { 2: [0, 2], 3: [0, 1, 3] }[numPlayers];
     // Calculate the position of each player's hand
     const calcPlayerPos = playerNum => {
       let canvasWidth = getCanvasDimensions().width;
@@ -99,7 +100,7 @@ export class Echo {
     for (let i = 0; i < this.numPlayers; i++) {
       let currentPlayer = new Player({
         name: `Player ${i + 1}`,
-        pos: this.headless ? undefined : calcPlayerPos(i),
+        pos: this.headless ? undefined : calcPlayerPos(boardSeats?.[i] ?? i),
         headless: this.headless,
       });
       this.players.push(currentPlayer);
