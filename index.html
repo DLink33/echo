@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="styles/typography.css" />
     <link rel="stylesheet" href="styles/style.css" />
     <link rel="stylesheet" href="styles/wild-color-picker.css" />
     <link rel="stylesheet" href="styles/card-help.css" />
@@ -21,49 +22,53 @@
       <section id="game-menu" class="board-menu" aria-label="Game menu">
         <div class="menu-content">
           <h1 id="winner-message" hidden></h1>
-          <button id="start-button" type="button" disabled>Start</button>
+          <button id="start-button" type="button" aria-expanded="false" aria-controls="menu-options" disabled>Start</button>
           <div id="win-actions" class="menu-actions" hidden>
             <button id="new-game" type="button">New Game</button>
             <button id="exit-game" type="button">Exit</button>
           </div>
-          <p id="lifetime-tickets">Lifetime tickets: 0</p>
-          <label class="menu-setting">
-            <span>Game Mode</span>
-            <select id="game-mode">
-              <option value="elimination">Elimination</option>
-              <option value="quick">Quick Game</option>
-            </select>
-          </label>
-          <label class="menu-setting">
-            <span>Opponents</span>
-            <select id="opponent-count">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3" selected>3</option>
-            </select>
-          </label>
-          <div id="opponent-personalities"></div>
-          <div id="elimination-settings">
-            <label class="menu-setting">
-              <span>Starting Points</span>
-              <input id="starting-points" type="number" min="1" max="9007199254740991" value="100" required />
-            </label>
-            <label class="menu-setting">
-              <span>Card Carryover</span>
-              <select id="carryover-mode">
-                <option value="none">None</option>
-                <option value="limited">Limit</option>
-                <option value="all">Entire Hand</option>
-              </select>
-            </label>
-            <label id="carryover-setting" class="menu-setting" hidden>
-              <span>Card Limit</span>
-              <input id="carryover-limit" type="number" min="1" max="178" value="1" />
-            </label>
-          </div>
-          <div class="menu-links">
-            <button id="restore-defaults" type="button">Restore Defaults</button>
-            <button id="help-button" type="button" disabled>Help</button>
+          <div id="menu-options" inert>
+            <div class="menu-option-list">
+              <p id="lifetime-tickets">Lifetime tickets: 0</p>
+              <label class="menu-setting">
+                <span>Game Mode</span>
+                <select id="game-mode">
+                  <option value="elimination">Elimination</option>
+                  <option value="quick">Quick Game</option>
+                </select>
+              </label>
+              <label class="menu-setting">
+                <span>Opponents</span>
+                <select id="opponent-count">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3" selected>3</option>
+                </select>
+              </label>
+              <div id="opponent-personalities"></div>
+              <div id="elimination-settings">
+                <label class="menu-setting">
+                  <span>Starting Points</span>
+                  <input id="starting-points" type="number" min="1" max="9007199254740991" value="100" required />
+                </label>
+                <label class="menu-setting">
+                  <span>Card Carryover</span>
+                  <select id="carryover-mode">
+                    <option value="none">None</option>
+                    <option value="limited">Limit</option>
+                    <option value="all">Entire Hand</option>
+                  </select>
+                </label>
+                <label id="carryover-setting" class="menu-setting" hidden>
+                  <span>Card Limit</span>
+                  <input id="carryover-limit" type="number" min="1" max="178" value="1" />
+                </label>
+              </div>
+              <div class="menu-links">
+                <button id="restore-defaults" type="button">Restore Defaults</button>
+                <button id="help-button" type="button" disabled>Help</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>

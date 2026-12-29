@@ -107,7 +107,8 @@ async function loadMenu(mode = 'quick') {
     clientHeight: 250,
     style: {},
   });
-  const button = element({ disabled: true, focus: vi.fn() });
+  const button = element({ disabled: true, setAttribute: vi.fn() });
+  const options = element({ inert: true });
   const status = {};
   const menu = element();
   const winActions = element({ hidden: true });
@@ -132,6 +133,7 @@ async function loadMenu(mode = 'quick') {
     '#display': canvas,
     '#game-menu': menu,
     '#start-button': button,
+    '#menu-options': options,
     '#new-game': newGame,
     '#exit-game': exit,
     '#win-actions': winActions,
@@ -225,14 +227,23 @@ async function loadMenu(mode = 'quick') {
     canvas.dispatchEvent(
       Object.assign(new Event('click'), { offsetX, offsetY })
     );
-  const pressKey = key =>
-    document.dispatchEvent(
-      Object.assign(new Event('keydown', { cancelable: true }), { key })
-    );
+  const pressKey = (key, { target, repeat = false } = {}) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), {
+      key,
+      repeat,
+    });
+    if (target) Object.defineProperty(event, 'target', { value: target });
+    return document.dispatchEvent(event);
+  };
 
   await import('../src/index.js');
   return {
     button,
+    options,
+    start() {
+      if (options.inert) button.click();
+      button.click();
+    },
     status,
     menu,
     winActions,
@@ -268,7 +279,7 @@ test.each([
 });
 
 test('seat choices persist and Random stays fixed across rounds', async () => {
-  const { button, selectors, storage, elements, window, opponents } =
+  const { start, selectors, storage, elements, window, opponents } =
     await loadMenu('elimination');
   expect(selectors[2].parentElement.hidden).toBe(true);
   opponents.value = '3';
@@ -277,7 +288,7 @@ test('seat choices persist and Random stays fixed across rounds', async () => {
   selectors[0].value = 'random';
   selectors[1].value = 'demolition';
   selectors[2].value = 'bully';
-  button.click();
+  start();
   expect(JSON.parse(storage.get('echo.preferences')).personalities).toEqual([
     'random',
     'demolition',
@@ -300,10 +311,11 @@ test('seat choices persist and Random stays fixed across rounds', async () => {
 });
 
 test.each(['Start', 'Enter'])(
-  '%s uses the menu settings, reveals the stack, and waits for a draw-pile click',
+  '%s opens setup first and then begins the game configured in the menu',
   async input => {
     const {
       button,
+      options,
       menu,
       status,
       window,
@@ -318,8 +330,17 @@ test.each(['Start', 'Enter'])(
     click(95, 125);
     expect(setup.deal).not.toHaveBeenCalled();
 
-    if (input === 'Start') button.click();
-    else enter();
+    const activate = input === 'Start' ? () => button.click() : enter;
+    expect(options.inert).toBe(true);
+    activate();
+    expect(options.inert).toBe(false);
+    expect(button.setAttribute).toHaveBeenLastCalledWith(
+      'aria-expanded',
+      'true'
+    );
+    expect(setup.run).not.toHaveBeenCalled();
+
+    activate();
     expect(menu.hidden).toBe(true);
     expect(window.game.echo.players).toHaveLength(3);
     expect(setup.setDifficulty.mock.calls).toEqual([
@@ -353,8 +374,33 @@ test.each(['Start', 'Enter'])(
   }
 );
 
+test('Escape closes setup, restores Start focus, and preserves edited settings', async () => {
+  const { button, options, pressKey, opponents, dialog, helpButton } =
+    await loadMenu('elimination');
+  button.click();
+  opponents.value = '1';
+
+  expect(pressKey('Enter', { target: button, repeat: true })).toBe(false);
+  expect(setup.run).not.toHaveBeenCalled();
+  helpButton.click();
+  expect(pressKey('Escape')).toBe(true);
+  expect(options.inert).toBe(false);
+  dialog.close();
+
+  expect(pressKey('Escape', { target: opponents })).toBe(false);
+  expect(options.inert).toBe(true);
+  expect(button.setAttribute).toHaveBeenLastCalledWith(
+    'aria-expanded',
+    'false'
+  );
+  expect(button.focus).toHaveBeenCalledTimes(2);
+  button.click();
+  expect(options.inert).toBe(false);
+  expect(opponents.value).toBe('1');
+});
+
 test('pause and restart inputs wait for the opening animations', async () => {
-  const { button, window, frames, click, pressKey, finishShuffle, elements } =
+  const { start, window, frames, click, pressKey, finishShuffle, elements } =
     await loadMenu('elimination');
   const pauseButton = elements['#pause-button'];
   const pauseDialog = elements['#pause-dialog'];
@@ -372,7 +418,7 @@ test('pause and restart inputs wait for the opening animations', async () => {
     expect(window.game.isPaused).toBe(false);
   }
 
-  button.click();
+  start();
   frames.shift()();
   frames.shift()();
   await Promise.resolve();
@@ -403,6 +449,8 @@ test('pause and restart inputs wait for the opening animations', async () => {
 test('the winner menu starts a fresh configured game or returns to Start', async () => {
   const {
     button,
+    options,
+    start,
     menu,
     winActions,
     winner,
@@ -413,7 +461,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
     window,
     frames,
   } = await loadMenu();
-  button.click();
+  start();
   const firstGame = window.game;
   firstGame.effectMessages.isPlaying = true;
   firstGame.win(0);
@@ -442,6 +490,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(winner.hidden).toBe(true);
   expect(winActions.hidden).toBe(true);
   expect(button.hidden).toBe(false);
+  expect(options.inert).toBe(true);
   expect(menu.hidden).toBe(false);
   expect(setup.clearCanvas).toHaveBeenCalledOnce();
   expect(setup.drawBg).toHaveBeenCalledTimes(2);
@@ -449,7 +498,8 @@ test('the winner menu starts a fresh configured game or returns to Start', async
 
 test('Help uses color-neutral rules and cycles each colored card preview while open', async () => {
   vi.useFakeTimers();
-  const { helpButton, dialog, guide } = await loadMenu();
+  const { button, helpButton, dialog, guide } = await loadMenu();
+  button.click();
   helpButton.click();
   expect(dialog.showModal).toHaveBeenCalledOnce();
   const names = guide.children.map(
@@ -515,8 +565,8 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
 });
 
 test('Elimination shows intermission and deposits the round ticket before continuing', async () => {
-  const { button, window, elements, storage } = await loadMenu('elimination');
-  button.click();
+  const { start, window, elements, storage } = await loadMenu('elimination');
+  start();
   const rows = () =>
     elements['#match-standings'].children.map(row =>
       row.children.map(cell => cell.textContent)

@@ -1,3 +1,5 @@
+import { DISPLAY_FONT } from '../display.js';
+
 const DURATION = 1200;
 const FADE_START = 0.35;
 const RISE = 52;
@@ -181,6 +183,7 @@ export class EffectMessages {
 
     const { text, motion, color } = this.queue[0];
     const { width, height } = ctx.canvas;
+    const fontSize = width * (text.length <= 8 ? 0.12 : 0.0924);
     const reduced = this.motionPreference?.matches;
     const fadeStart = !reduced && motion === 'skip' ? 0.58 : FADE_START;
     const opacity = Math.min(1, (1 - progress) / (1 - fadeStart));
@@ -188,7 +191,8 @@ export class EffectMessages {
     ctx.globalAlpha *= opacity;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 38px system-ui, sans-serif';
+    ctx.font = `700 ${fontSize}px ${DISPLAY_FONT}`;
+    ctx.letterSpacing = `${fontSize * 0.05}px`;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 5;
     ctx.strokeStyle = '#131a24';

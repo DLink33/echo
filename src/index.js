@@ -24,6 +24,7 @@ import { turnMessage } from './turn-message.js';
 const canvas = document.querySelector('#display');
 const menu = document.querySelector('#game-menu');
 const startButton = document.querySelector('#start-button');
+const menuOptions = document.querySelector('#menu-options');
 const newGameButton = document.querySelector('#new-game');
 const winActions = document.querySelector('#win-actions');
 const winnerMessage = document.querySelector('#winner-message');
@@ -617,6 +618,23 @@ try {
     prepareRound(table);
   }
 
+  function setSetupOpen(open) {
+    menuOptions.inert = !open;
+    startButton.setAttribute('aria-expanded', String(open));
+    announce(
+      open
+        ? 'Choose your settings. Press Enter or choose Start to begin. Press Escape to close setup.'
+        : 'Press Enter or choose Start to open setup.'
+    );
+    startButton.focus();
+  }
+
+  function activateStart() {
+    if (startButton.disabled) return;
+    if (menuOptions.inert) setSetupOpen(true);
+    else startGame();
+  }
+
   function exitGame() {
     if (!game) return;
     ++roundAttempt;
@@ -634,8 +652,7 @@ try {
     startButton.hidden = false;
     winActions.hidden = true;
     menu.hidden = false;
-    announce('Press Enter or choose Start.');
-    startButton.focus();
+    setSetupOpen(false);
   }
 
   function resumeGame() {
@@ -713,7 +730,7 @@ try {
     game.spectatorHands = showHands.checked;
     profile.save({ ...profile.preferences, showHands: showHands.checked });
   });
-  startButton.addEventListener('click', () => startGame());
+  startButton.addEventListener('click', activateStart);
   newGameButton.addEventListener('click', () => startGame());
   query('exit-game').addEventListener('click', exitGame);
   helpButton.addEventListener('click', () => {
@@ -731,7 +748,7 @@ try {
   });
   startButton.disabled = false;
   helpButton.disabled = false;
-  announce('Press Enter or choose Start.');
+  announce('Press Enter or choose Start to open setup.');
 
   function overDrawPile(event) {
     const { x, y } = boardPoint(event);
@@ -754,9 +771,7 @@ try {
     if (
       helpDialog.open ||
       event.defaultPrevented ||
-      event.repeat ||
-      event.target?.isContentEditable ||
-      event.target?.closest?.('input, select, textarea, dialog') ||
+      event.target?.closest?.('dialog') ||
       event.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
@@ -764,11 +779,30 @@ try {
     )
       return;
 
-    if (!game && event.key === 'Enter' && !event.target?.closest?.('button')) {
+    if (!game && event.key === 'Escape' && !menuOptions.inert) {
       event.preventDefault();
-      startGame();
-    } else if (
+      if (!event.repeat) setSetupOpen(false);
+      return;
+    }
+    if (
+      event.target?.isContentEditable ||
+      event.target?.closest?.('input, select, textarea')
+    )
+      return;
+
+    if (
+      !game &&
+      event.key === 'Enter' &&
+      (event.target === startButton || !event.target?.closest?.('button'))
+    ) {
+      event.preventDefault();
+      if (!event.repeat) activateStart();
+      return;
+    }
+
+    if (
       game &&
+      !event.repeat &&
       !busy &&
       !pause.open &&
       !results.open &&

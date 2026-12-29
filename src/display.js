@@ -7,6 +7,8 @@ const TURN_GLOW_MIN_OPACITY = 0.92;
 const TURN_GLOW_TRAVEL_SPEED = 1.55;
 const FULL_TURN = Math.PI * 2;
 
+export const DISPLAY_FONT = '"Chakra Petch", system-ui, sans-serif';
+
 export const WILD_COLOR_SWATCHES = {
   red: '#ff787c',
   blue: '#8b9aff',
@@ -60,6 +62,7 @@ export async function loadGameArt() {
   await Promise.all([
     loadSpriteBoard(cards.href, CARD_COLORS.length + 1, CARD_SYMBOLS.length),
     loadBoardBg(board.href),
+    document.fonts?.load?.(`700 60px ${DISPLAY_FONT}`).catch(() => {}),
   ]);
 }
 

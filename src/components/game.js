@@ -1,6 +1,7 @@
 import {
   cardContainsPoint,
   clearCanvas,
+  DISPLAY_FONT,
   getCanvasCtx,
   drawBg,
   drawBattleTotals,
@@ -609,7 +610,7 @@ export class Game {
       const { x, y } = deck.discardPile.pos;
       const readyToFuse = this.comboSelection.bombs?.length === COLORS.length;
       ctx.fillStyle = readyToFuse ? '#8ad8bd' : 'white';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(
         readyToFuse
@@ -627,7 +628,7 @@ export class Game {
       const drawCount = this.drawCountFor(players[0]);
       const { x, y } = (deck.drawPile.cards.at(-1) ?? deck.drawPile).pos;
       ctx.fillStyle = 'white';
-      ctx.font = 'bold 14px sans-serif';
+      ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       const label = this.forcedDraw
         ? `Click to draw ${drawCount}`

@@ -18,7 +18,7 @@ After the first install, run `npm start` to launch the server again. If port 800
 
 ### Playing a round
 
-Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** or press **Enter**, then click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
+Select **Start** or press **Enter** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
 
 Elimination starts with 100 points by default. Each ordinary round, the winner keeps their points. Other players lose the full value of their hands. Numbers cost their rank, colored actions cost eight, and wilds cost twelve. Everyone at zero points or below is eliminated. The dealer starts in a random seat and moves clockwise among survivors after each round. The opening discard can change who goes first.
 

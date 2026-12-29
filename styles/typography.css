@@ -1,0 +1,17 @@
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../src/assets/fonts/chakrapetch.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('../src/assets/fonts/ibmplexmono.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --display-font: 'Chakra Petch', system-ui, sans-serif;
+  --help-font: 'IBM Plex Mono', ui-monospace, monospace;
+}
