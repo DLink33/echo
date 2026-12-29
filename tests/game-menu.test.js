@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { normalizePreferences } from '../src/components/echo-preferences.js';
 
 const setup = vi.hoisted(() => ({
   drawBg: vi.fn(),
@@ -78,6 +79,7 @@ function element(properties = {}) {
   const node = Object.assign(new EventTarget(), {
     children: [],
     append(...nodes) {
+      for (const node of nodes) node.parentElement = this;
       this.children.push(...nodes);
     },
     focus: vi.fn(),
@@ -113,7 +115,7 @@ async function loadMenu(mode = 'quick') {
   const newGame = element();
   const exit = element();
   const opponents = element({ value: '2' });
-  const difficulty = element({ value: 'hard' });
+  const controls = element();
   const helpButton = element();
   const dialog = element({
     showModal: vi.fn(function () {
@@ -134,7 +136,7 @@ async function loadMenu(mode = 'quick') {
     '#exit-game': exit,
     '#win-actions': winActions,
     '#winner-message': winner,
-    '#opponent-difficulty': difficulty,
+    '#opponent-personalities': controls,
     '#opponent-count': opponents,
     '#help-button': helpButton,
     '#help-dialog': dialog,
@@ -161,6 +163,7 @@ async function loadMenu(mode = 'quick') {
     'lifetime-tickets',
     'round-label',
     'match-standings',
+    'standings-head',
     'spectator-visibility',
     'results-title',
     'results-body',
@@ -237,7 +240,7 @@ async function loadMenu(mode = 'quick') {
     newGame,
     exit,
     opponents,
-    difficulty,
+    selectors: controls.children.map(label => label.children[1]),
     helpButton,
     dialog,
     guide,
@@ -251,6 +254,50 @@ async function loadMenu(mode = 'quick') {
     storage,
   };
 }
+
+test.each([
+  ['easy', 'ethical'],
+  ['medium', 'ethical'],
+  ['hard', 'strategist'],
+  ['bomb-hunter', 'demolition'],
+  ['unknown', 'ethical'],
+])('migrates saved %s opponents to %s', (difficulty, personality) => {
+  expect(normalizePreferences({ difficulty }).personalities).toEqual(
+    Array(3).fill(personality)
+  );
+});
+
+test('seat choices persist and Random stays fixed across rounds', async () => {
+  const { button, selectors, storage, elements, window, opponents } =
+    await loadMenu('elimination');
+  expect(selectors[2].parentElement.hidden).toBe(true);
+  opponents.value = '3';
+  opponents.dispatchEvent(new Event('change'));
+  expect(selectors[2].parentElement.hidden).toBe(false);
+  selectors[0].value = 'random';
+  selectors[1].value = 'demolition';
+  selectors[2].value = 'bully';
+  button.click();
+  expect(JSON.parse(storage.get('echo.preferences')).personalities).toEqual([
+    'random',
+    'demolition',
+    'bully',
+  ]);
+  const calls = setup.setDifficulty.mock.calls;
+  expect(calls).toEqual([
+    [1, expect.any(String)],
+    [2, 'demolition'],
+    [3, 'bully'],
+  ]);
+  expect(calls[0][1]).not.toBe('random');
+  const names = window.game.echo.players.map(player => player.name);
+  window.game.win(0);
+  elements['#results-actions'].children
+    .find(node => node.textContent === 'Next Round')
+    .click();
+  expect(window.game.echo.players.map(player => player.name)).toEqual(names);
+  expect(setup.setDifficulty).toHaveBeenCalledTimes(3);
+});
 
 test.each(['Start', 'Enter'])(
   '%s uses the menu settings, reveals the stack, and waits for a draw-pile click',
@@ -276,8 +323,8 @@ test.each(['Start', 'Enter'])(
     expect(menu.hidden).toBe(true);
     expect(window.game.echo.players).toHaveLength(3);
     expect(setup.setDifficulty.mock.calls).toEqual([
-      [1, 'hard'],
-      [2, 'hard'],
+      [1, 'strategist'],
+      [2, 'strategist'],
     ]);
     expect(setup.run).toHaveBeenCalledOnce();
     expect(setup.draw).toHaveBeenCalledOnce();
@@ -362,7 +409,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
     newGame,
     exit,
     opponents,
-    difficulty,
+    selectors,
     window,
     frames,
   } = await loadMenu();
@@ -379,17 +426,17 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(button.hidden).toBe(true);
 
   opponents.value = '1';
-  difficulty.value = 'medium';
+  selectors[0].value = 'collector';
   newGame.click();
   const secondGame = window.game;
   expect(secondGame).not.toBe(firstGame);
   expect(secondGame.echo.players).toHaveLength(2);
-  expect(setup.setDifficulty).toHaveBeenLastCalledWith(1, 'medium');
+  expect(setup.setDifficulty).toHaveBeenLastCalledWith(1, 'collector');
   expect(setup.stop).toHaveBeenCalledOnce();
   expect(menu.hidden).toBe(true);
 
   secondGame.win(1);
-  expect(winner.textContent).toBe('PLAYER 2 WINS!');
+  expect(winner.textContent).toBe('P2 · COLLECTOR WINS!');
   exit.click();
   expect(window.game).toBeNull();
   expect(winner.hidden).toBe(true);
@@ -408,19 +455,27 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   const names = guide.children.map(
     row => row.children[1].children[0].textContent
   );
-  expect(names).toHaveLength(19);
-  expect(new Set(names).size).toBe(19);
-  expect(names).toEqual(
-    expect.arrayContaining([
-      'Number cards (0–9)',
-      'Color Sequence',
-      'Echo Sequence',
-      'Shield',
-      'Echo Shield',
-      'Trap',
-      'Echo Bomb',
-    ])
-  );
+  expect(names).toEqual([
+    'Number cards (0–9)',
+    'Reverse',
+    'Skip',
+    'Draw Two',
+    'Bomb',
+    'Color Sequence',
+    'Echo',
+    'Mimic',
+    'Power Surge',
+    'Shield',
+    'Standard Echo',
+    'Echo Draw Four',
+    'Echo Sequence',
+    'Echo Battle',
+    'Hand Refresh',
+    'Draw to Seven',
+    'Trap',
+    'Echo Shield',
+    'Echo Bomb',
+  ]);
   expect(setup.drawCardPreview).toHaveBeenCalledTimes(19);
   expect(
     guide.children.every(row => row.children[1].children[1].textContent)
@@ -469,8 +524,8 @@ test('Elimination shows intermission and deposits the round ticket before contin
   expect(elements['#round-label'].textContent).toBe('Round 1');
   expect(rows()).toEqual([
     ['Player 1', '100', '0'],
-    ['Player 2', '100', '0'],
-    ['Player 3', '100', '0'],
+    ['P2 · Strategist', '100', '0'],
+    ['P3 · Strategist', '100', '0'],
   ]);
   window.game.win(0, 'empty-hand', [
     [],
@@ -479,8 +534,8 @@ test('Elimination shows intermission and deposits the round ticket before contin
   ]);
   expect(rows()).toEqual([
     ['Player 1', '100', '1'],
-    ['Player 2', '95', '0'],
-    ['Player 3', '91', '0'],
+    ['P2 · Strategist', '95', '0'],
+    ['P3 · Strategist', '91', '0'],
   ]);
   expect(elements['#match-results'].open).toBe(true);
   expect(elements['#results-title'].textContent).toBe(

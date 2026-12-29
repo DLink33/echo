@@ -19,7 +19,7 @@ After the first install, run `npm start` to launch the server again. If port 800
 
 ### Playing a round
 
-Choose **Elimination** or **Quick Game**, one to three opponents, and a difficulty. Select **Start** or press **Enter**, then click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
+Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** or press **Enter**, then click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
 
 Elimination starts with 100 points by default. Each ordinary round, the winner keeps their points. Other players lose the full value of their hands. Numbers cost their rank, colored actions cost eight, and wilds cost twelve. Everyone at zero points or below is eliminated. The dealer starts in a random seat and moves clockwise among survivors after each round. The opening discard can change who goes first.
 
@@ -39,14 +39,20 @@ In the debugger, use **Deal hands** or **Deal full deck** to start and **Reset d
 
 ### Computer opponents
 
-In the main game, the menu difficulty applies to each computer opponent. In Elimination, Medium and Hard weigh the risk of hand penalties during play. Computer opponents make their own carryover choices when the setting allows it. In the tester, **Player difficulty** sets each seat independently. Player 1 defaults to Human and can also use any computer level. Turn off automatic play and use **Step opponent action** to inspect one decision at a time, including a computer-controlled Player 1. Tester settings apply to the next decision and carry over when you reset the table.
+Choose a personality for each opponent or select **Random**. Each Random seat gets an independent pick at the start of the match. Restart keeps the lineup. New Game rolls again. The standings show each opponent’s seat and personality.
 
-| Level          | How it plays                                                                                                                                                                                                                  |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dumb           | Tries to lose. It declines Shields and can pass up a win or concede a final Bomb.                                                                                                                                             |
-| Easy (default) | Takes an Echo Bomb win or counters an armed Bomb. Otherwise it prefers Sequences and Bombs, then colored cards, then wilds. It uses an exposed Sequence when its run sheds at least as many cards as its preferred hand play. |
-| Medium         | Compares plays and companions, looks for a finish, preserves useful combinations, and estimates Battle outcomes from its own numbers and public hand sizes.                                                                   |
-| Hard           | Also counts cards, tracks colors opponents pass on, and looks ahead up to two of its own turns. It can draw or pass to keep a better position.                                                                                |
+| Personality | How it plays |
+| --- | --- |
+| Ethical (default) | Favors Bombs and Sequences, then colored cards, then wilds. |
+| Dumb | Avoids wins, refuses Shields, and keeps costly cards. |
+| Strategist | Tracks public discards and passes, estimates opponents’ replies, and plans two turns ahead. It saves Shields and weighs the penalty for cards left in hand. |
+| Demolition Expert | Chases the Echo Bomb, drawing even when it could go out. Keeps distinct Bomb colors between rounds when permitted. |
+| Bully | Prioritizes draw attacks and Skips, using Power Surge to set up a bigger attack. |
+| Collector | Saves numbers and Mimics for longer runs. Plays shorter runs under elimination pressure or when another player has two cards or fewer. |
+
+To break long stalemates after 300 computer actions in one round, Dumb starts playing ordinary moves like Ethical and Demolition Expert can exchange a stalled hand with Hand Refresh.
+
+In the debugger, **Player personalities** lets you automate any seat, including Player 1. Turn off automatic play and use **Step opponent action** to inspect one decision at a time. Settings apply to the next decision and persist when you reset the table.
 
 Computer players use their own cards and public table information. Showing all hands in the tester gives the same decisions as hiding them. Undo and redo restore the color observations along with the table.
 
@@ -60,6 +66,10 @@ Open **Balance Lab** from the game debugger. Pick a seed, number of deals, start
 - **Inspect and share results.** Reports include turn lengths, legal play options, Sequence runs, card use, opening win rates, and recovery after penalties. Download a JSON report or per-round CSV. To inspect an outlier, replay its deal and rotation in the lab and read the turn log. Download or import setup JSON to reuse a configuration.
 
 The page opens idle. Simulations run locally in a browser worker, and the lab records bot play. Use live sessions to study how the game feels to human players.
+
+Run `npm run study:echo-bomb` to measure Echo Bomb availability across full Elimination matches. It compares Demolition Expert and a second Strategist in the same seat alongside Ethical, Collector, and Strategist. Pass `-- <game count> <seed>` to change the sample size per lineup and the shuffle seed.
+
+Run `npm run study:personalities` to compare all 15 four-player lineups over 1,000 matches each. The first argument sets games per lineup and the second sets carryover, e.g. `npm run study:personalities -- 1000 2` or `npm run study:personalities -- 1000 all`. Append four personality IDs to study a specific table. See the [personality study](PERSONALITY_STUDY.md) for results and methodology.
 
 ### Standard deck
 

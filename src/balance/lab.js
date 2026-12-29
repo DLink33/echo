@@ -1,4 +1,4 @@
-import { COMPUTER_LEVELS } from '../components/opponent-strategy.js';
+import { PERSONALITIES } from '../components/personalities.js';
 import {
   countCards,
   deckGroups,
@@ -50,13 +50,8 @@ function labeled(text, control) {
 
 for (let seat = 0; seat < 4; seat++) {
   const select = element('select');
-  for (const difficulty of COMPUTER_LEVELS) {
-    select.add(
-      new Option(
-        difficulty.replace(/^./, c => c.toUpperCase()),
-        difficulty
-      )
-    );
+  for (const [id, label] of Object.entries(PERSONALITIES)) {
+    select.add(new Option(label, id));
   }
   get('profiles').append(labeled(`Seat ${seat + 1}`, select));
   profileInputs.push(select);
@@ -111,7 +106,7 @@ function showConfig(config) {
   setup.elements.rotateSeats.checked = config.rotateSeats;
   setup.elements.opening.value = config.opening.join(', ');
   profileInputs.forEach((select, seat) => {
-    select.value = config.profiles[seat] ?? 'medium';
+    select.value = config.profiles[seat] ?? 'ethical';
   });
   for (const [key, input] of deckInputs) input.value = config.counts[key];
   for (const [key, input] of ruleInputs) input.value = config.rules[key] ?? '';

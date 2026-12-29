@@ -4,6 +4,10 @@ import {
   DEFAULT_MATCH_SETTINGS,
   handCardPoints,
 } from './components/match.js';
+import {
+  PERSONALITIES,
+  resolvePersonality,
+} from './components/personalities.js';
 import { EchoPreferences } from './components/echo-preferences.js';
 import { chooseCarryover } from './components/opponent-strategy.js';
 import { describeCard } from './components/card-help.js';
@@ -23,7 +27,7 @@ const startButton = document.querySelector('#start-button');
 const newGameButton = document.querySelector('#new-game');
 const winActions = document.querySelector('#win-actions');
 const winnerMessage = document.querySelector('#winner-message');
-const difficulty = document.querySelector('#opponent-difficulty');
+const personalityControls = [];
 const opponents = document.querySelector('#opponent-count');
 const helpButton = document.querySelector('#help-button');
 const helpDialog = document.querySelector('#help-dialog');
@@ -83,7 +87,31 @@ try {
   let previewTimer;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
+  for (
+    let index = 0;
+    index < DEFAULT_MATCH_SETTINGS.personalities.length;
+    index++
+  ) {
+    const label = element('label');
+    label.className = 'menu-setting';
+    const select = element('select');
+    for (const [id, name] of Object.entries({
+      ...PERSONALITIES,
+      random: 'Random',
+    })) {
+      const option = element('option', name);
+      option.value = id;
+      select.append(option);
+    }
+    label.append(element('span', 'Player ' + (index + 2)), select);
+    query('opponent-personalities').append(label);
+    personalityControls.push(select);
+  }
+
   function updateSettingsVisibility() {
+    personalityControls.forEach((select, index) => {
+      select.parentElement.hidden = index >= Number(opponents.value);
+    });
     query('elimination-settings').hidden = gameMode.value !== 'elimination';
     query('carryover-setting').hidden = carryoverMode.value !== 'limited';
   }
@@ -92,7 +120,9 @@ try {
     const settings = profile.preferences;
     gameMode.value = settings.mode;
     opponents.value = String(settings.opponents);
-    difficulty.value = settings.difficulty;
+    personalityControls.forEach((select, index) => {
+      select.value = settings.personalities[index];
+    });
     startingPoints.value = String(settings.startingPoints);
     carryoverMode.value =
       settings.carryover === 'all'
@@ -110,7 +140,7 @@ try {
       ...profile.preferences,
       mode: gameMode.value,
       opponents: Number(opponents.value),
-      difficulty: difficulty.value,
+      personalities: personalityControls.map(select => select.value),
       startingPoints: Number(startingPoints.value),
       carryover:
         carryoverMode.value === 'all'
@@ -132,7 +162,7 @@ try {
   for (const control of [
     gameMode,
     opponents,
-    difficulty,
+    ...personalityControls,
     startingPoints,
     carryoverMode,
     carryoverLimit,
@@ -155,18 +185,23 @@ try {
   updateLifetimeTickets();
 
   function updateHud() {
-    hud.hidden = !match?.elimination;
+    hud.hidden = !match;
     if (hud.hidden) return;
-    query('round-label').textContent = 'Round ' + match.round;
+    query('round-label').textContent = match.elimination
+      ? 'Round ' + match.round
+      : 'Players';
+    query('standings-head').hidden = !match.elimination;
     query('match-standings').replaceChildren(
       ...match
         .standings()
         .map(player =>
-          standingsRow([
-            player.name,
-            player.eliminated ? 'Out' : player.points,
-            player.tickets,
-          ])
+          match.elimination
+            ? standingsRow([
+                player.name,
+                player.eliminated ? 'Out' : player.points,
+                player.tickets,
+              ])
+            : standingsRow([player.name])
         )
     );
     query('spectator-visibility').hidden = !spectating || skipping;
@@ -228,7 +263,7 @@ try {
         chooseCarryover(
           hand,
           match.carryoverLimit(seat),
-          match.settings.difficulty,
+          match.settings.personalities[seat - 1],
           match.standings(),
           seat,
           match.rules
@@ -258,6 +293,7 @@ try {
       startButton.hidden = true;
       winActions.hidden = false;
       menu.hidden = false;
+      hud.hidden = true;
       announce(message);
       newGameButton.focus();
       return;
@@ -537,7 +573,10 @@ try {
     game?.stop();
     if (results.open) results.close();
     if (pause.open) pause.close();
-    match = new Match(settings);
+    const personalities = settings.personalities
+      .slice(0, settings.opponents)
+      .map(choice => resolvePersonality(choice));
+    match = new Match({ ...settings, personalities });
     matchId =
       globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random();
     spectating = false;
@@ -550,7 +589,11 @@ try {
     game = table;
     window.game = table;
     for (let seat = 1; seat < table.echo.players.length; seat++) {
-      table.setPlayerDifficulty(seat, settings.difficulty);
+      const id = personalities[seat - 1];
+      table.setPlayerDifficulty(seat, id);
+      const name = 'P' + (seat + 1) + ' · ' + PERSONALITIES[id];
+      table.echo.players[seat].name = name;
+      match.participants[seat].name = name;
     }
     table.echo.players[0].sortByValue = profile.preferences.sortByValue;
     table.onHandSortChange = sortByValue =>

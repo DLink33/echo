@@ -13,7 +13,7 @@ export const DEFAULT_MATCH_SETTINGS = Object.freeze({
   startingPoints: 100,
   carryover: 0,
   opponents: 3,
-  difficulty: 'easy',
+  personalities: Object.freeze(['ethical', 'ethical', 'ethical']),
   showHands: true,
   sortByValue: false,
 });

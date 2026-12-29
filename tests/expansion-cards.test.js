@@ -2756,7 +2756,7 @@ test('a computer keeps off-color cards when using a discarded colored Sequence',
   expect(bot.hand.cards).toEqual([five, six]);
 });
 
-test.each(['easy', 'medium', 'hard', 'dumb'])(
+test.each(['ethical', 'bully', 'collector', 'strategist', 'dumb'])(
   '%s computer uses a discarded Echo Sequence across colors',
   async difficulty => {
     const sequence = action('sequence');
@@ -2840,7 +2840,7 @@ test('a Color Sequence run must start in its color and can finish in another col
   expect(game.canPlayCard(opponent, opponent.hand.cards[0])).toBe(false);
 });
 
-test.each(['easy', 'medium', 'hard'])(
+test.each(['ethical', 'bully', 'collector', 'strategist'])(
   '%s can finish with a descending mixed-color run anchored by a matching Mimic',
   async level => {
     const sequence = action('sequence', 'blue');

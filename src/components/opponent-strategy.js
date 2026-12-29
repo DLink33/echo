@@ -8,8 +8,6 @@ import {
   sequenceAssignments,
 } from './expansion-cards.js';
 
-export const COMPUTER_LEVELS = ['dumb', 'easy', 'medium', 'hard'];
-
 // Values are in roughly the same units as shedding one card. Prefer spending
 // a number and keeping a flexible answer when two plays do similar things.
 const keepValue = {
@@ -119,7 +117,7 @@ export function chooseOpponentColor(game, player) {
     next: game.echo.players[game.echo.nextSeat(seat)],
     memory,
     odds:
-      player.difficulty === 'hard'
+      player.difficulty === 'strategist'
         ? memory.unseen(hand, game.echo.deck.discardPile.cards)
         : null,
   };
@@ -324,11 +322,19 @@ function penalty(cards, rules) {
 export function chooseCarryover(
   hand,
   limit,
-  difficulty,
+  personality,
   standings,
   seat,
   rules
 ) {
+  if (personality === 'demolition')
+    return COLORS.map(color =>
+      hand.find(card => card.type === 'bomb' && card.color === color)
+    )
+      .filter(Boolean)
+      .slice(0, limit)
+      .map(card => card.id);
+
   const kept = [];
   const own = standings[seat].points;
   const strongestOpponent = Math.max(
@@ -337,15 +343,20 @@ export function chooseCarryover(
       .filter(entry => entry.seat !== seat && !entry.eliminated)
       .map(entry => entry.points)
   );
-  const hard = difficulty === 'hard';
-  const skilled = hard || difficulty === 'medium';
+  const strategist = personality === 'strategist';
 
   function rate(card) {
     const candidate = [...kept, card];
     const colors = bombColors(kept);
     const addedColor = card.type === 'bomb' && !colors.has(card.color);
-    if (difficulty === 'dumb') return 1 - value(card);
-    if (!skilled)
+    if (personality === 'dumb') return 1 - value(card);
+    if (
+      personality === 'collector' &&
+      ['sequence', 'mimic'].includes(card.type)
+    )
+      return 3;
+    if (personality === 'bully' && attackPriority.has(card.type)) return 3;
+    if (!strategist)
       return value(card) - (kept.length >= rules.handSize ? 1.1 : 0.15);
     const points = penalty(candidate, rules);
     const optionValue =
@@ -354,15 +365,11 @@ export function chooseCarryover(
       (addedColor ? 0.8 + 0.5 * colors.size : 0);
     const extraHandCost = kept.length >= rules.handSize ? 1.45 : 0.4;
     const drawCost =
-      kept.length < rules.handSize && hard && colors.size >= 2 && !addedColor
+      kept.length < rules.handSize && colors.size >= 2 && !addedColor
         ? 0.95
         : 0;
-    const risk = Math.min(
-      2.5,
-      (hard ? points : handCardPoints(card, rules)) / Math.max(1, own)
-    );
-    const comeback =
-      hard && own * 2 < strongestOpponent && addedColor ? 0.7 : 0;
+    const risk = Math.min(2.5, points / Math.max(1, own));
+    const comeback = own * 2 < strongestOpponent && addedColor ? 0.7 : 0;
     return optionValue - extraHandCost - drawCost - risk + comeback;
   }
 
@@ -377,7 +384,7 @@ export function chooseCarryover(
 }
 
 function strategicMatchMove(game, context, move) {
-  const { match, player, hard } = context;
+  const { match, player, strategist } = context;
   if (!match || !move.rest.length) return 0;
   const { standings, carryover, rules } = match;
   const { players, currentPlayer, nextPlayer } = game.echo;
@@ -396,7 +403,7 @@ function strategicMatchMove(game, context, move) {
   let score = removedPoints * pressure - danger;
   score += progress * (carryover ? 1.5 : 1);
 
-  if (hard) {
+  if (strategist) {
     const opponent = standings[nextPlayer];
     const leader = Math.max(
       ...standings
@@ -469,13 +476,176 @@ function continuation(hand, { color, symbol, card: topCard }, depth, certain) {
   return best;
 }
 
-export function chooseOpponentMove(game, player, difficulty) {
+const attackPriority = new Map([
+  ['draw7', 8],
+  ['wild4', 7],
+  ['draw2', 6],
+  ['skip', 5],
+  ['battle', 4],
+  ['bomb', 3],
+  ['trap', 2],
+  ['powerSurge', 1],
+]);
+
+function responseScore(game, context, move) {
+  if (!move.rest.length) return 0;
+  const { odds, multiplier, memory } = context;
+  const { seat } = game.turnAfterPlay(move.effect, multiplier);
+  const responder = game.echo.players[seat];
+  const size = responder?.hand.cards.length;
+  let score = 0;
+  // A Shield retained through an opponent's turn can avert a full penalty.
+  for (const card of [move.card, ...move.companions]) {
+    if (card === context.top) continue;
+    if (card.type === 'shield' && game.trap !== 1) score -= 4;
+    if (card.type === 'draw7' && context.nextSize > 4) score -= 4;
+    if (card.color === 'all' && context.nextSize > 2) score -= 2;
+  }
+  if (
+    move.effect === 'battle' &&
+    numberTotal(move.rest) < context.nextSize * context.meanPoints
+  )
+    score -= 5;
+  if (move.effect === 'bomb' && !game.pendingBomb)
+    score -= odds.bombChance(context.nextSize) * move.companions.length * 3;
+  if (responder === context.player) {
+    const block = odds.shieldChance(context.nextSize, move.color);
+    score += 1.5 * (1 - block);
+  } else if (size && size <= 3) {
+    // A pass is weak evidence that the responder cannot follow this color.
+    const risk =
+      odds.colorShare(move.color) /
+      (1 + memory.weaknessAt(responder, move.color));
+    score -= (4 - size) * risk;
+  }
+  // Avoid stranding a lone Bomb without fuel or spending the last flexible finish.
+  if (move.rest.length === 1) {
+    const [last] = move.rest;
+    if (last.type === 'bomb') score -= 5;
+    if (last.color === 'all') score += 2;
+  }
+  return score;
+}
+
+const DEADLOCK_ACTIONS = 300;
+
+function chooseBombHuntMove(game, context, moves) {
+  const { hand, player, nextSize, multiplier } = context;
+  const colors = bombColors(hand).size;
+  // Break a deadlock when rival collectors have locked up missing colors.
+  if (game.computerActions >= DEADLOCK_ACTIONS && !game.isBombFinishPending) {
+    const exchange = moves.find(
+      move => move.effect === 'refresh' && move.rest.length
+    );
+    if (exchange) return exchange;
+  }
+  const preserving = moves.filter(
+    move =>
+      move.rest.length &&
+      (move.effect === 'refresh'
+        ? colors === 0
+        : bombColors(move.rest).size === colors)
+  );
+  if (game.isBombFinishPending)
+    return preserving[0] ?? moves.find(move => move.rest.length);
+  if (!game.canDraw(player))
+    return preserving[0] ?? moves.find(move => move.rest.length) ?? moves[0];
+
+  if (nextSize <= 2) {
+    const delayFinish = preserving.find(move =>
+      ['skip', 'draw2', 'wild4', 'draw7'].includes(move.effect)
+    );
+    if (delayFinish) return delayFinish;
+  }
+
+  if (!game.drawnCard && game.echo.deck.drawableCount) {
+    return preserving.find(
+      move =>
+        (move.effect === 'refresh' && move.rest.length >= 3) ||
+        (['reverse', 'skip'].includes(move.effect) &&
+          game.turnAfterPlay(move.effect, multiplier).seat ===
+            game.echo.currentPlayer)
+    );
+  }
+  return preserving[0];
+}
+
+function bullyMove(game, hand, playable) {
+  const targetSize = game.echo.players[game.echo.nextPlayer]?.hand.cards.length;
+  const aggression = card => {
+    const type = card.type === 'echo' ? game.getEchoSource()?.type : card.type;
+    if (type === 'draw7' && targetSize >= game.rules.drawTarget) return 1;
+    if (
+      type === 'powerSurge' &&
+      targetSize > 2 &&
+      hand.some(item => ['draw2', 'wild4', 'skip'].includes(item.type))
+    )
+      return 9;
+    return attackPriority.get(type) ?? 0;
+  };
+  const attack = bestChoice(playable, aggression);
+  if (attack && aggression(attack)) return { card: attack };
+}
+
+function collectorMove(game, player, playable, discardRun) {
+  const hand = player.hand.cards;
+  const run = playable
+    .filter(card => card.type === 'sequence')
+    .map(card => ({ card, companions: bestCompanions(card, hand) }));
+  if (discardRun) run.push(discardRun);
+  const longest = bestChoice(run, option => option.companions.length);
+  const state = game.roundSetup?.publicState;
+  const atRisk =
+    state &&
+    penalty(hand, state.rules) >=
+      state.standings[game.echo.currentPlayer].points;
+  const pressure =
+    atRisk ||
+    game.echo.players.some(
+      other =>
+        other !== player &&
+        other.hand.cards.length > 0 &&
+        other.hand.cards.length <= 2
+    );
+  if (
+    longest?.companions.length >= 2 &&
+    (pressure ||
+      longest.companions.length >= 3 ||
+      longest.companions.length + Number(longest !== discardRun) ===
+        hand.length)
+  )
+    return longest;
+  if (!pressure && hand.some(card => card.type === 'sequence')) {
+    const spare = playable.find(
+      card =>
+        !['sequence', 'mimic', 'refresh', 'bomb', 'number', 'echo'].includes(
+          card.type
+        )
+    );
+    if (spare) return { card: spare };
+    const freeNumber = playable.find(
+      card =>
+        card.type === 'number' &&
+        !hand.some(
+          other =>
+            other.type === 'number' && Math.abs(other.value - card.value) === 1
+        )
+    );
+    if (freeNumber) return { card: freeNumber };
+    if (hand.length < 10 && game.canDraw(player)) return { card: null };
+  }
+}
+
+export function chooseOpponentMove(game, player, personality) {
+  // A table of players avoiding victory must eventually stumble into a finish.
+  if (personality === 'dumb' && game.computerActions >= DEADLOCK_ACTIONS)
+    personality = 'ethical';
   const hand = player.hand.cards;
   const playable = hand.filter(card => game.canPlayCard(player, card));
   const discardRun = game.discardRun(player);
   if (
     (!playable.length && !discardRun) ||
-    (game.isBombFinishPending && difficulty === 'dumb')
+    (game.isBombFinishPending && personality === 'dumb')
   )
     return { card: null };
   const lastCardSelfCounter =
@@ -485,19 +655,30 @@ export function chooseOpponentMove(game, player, difficulty) {
   if (
     hand.length === 1 &&
     playable.length &&
-    !(lastCardSelfCounter && ['hard', 'medium'].includes(difficulty))
+    personality !== 'demolition' &&
+    !(lastCardSelfCounter && personality === 'strategist')
   )
     return {
-      card: difficulty === 'dumb' && game.canDraw(player) ? null : playable[0],
+      card: personality === 'dumb' && game.canDraw(player) ? null : playable[0],
     };
-  // Preserve Easy's ordering as the tie breaker for equally valued plays.
+  // Preserve Ethical's ordering as the tie breaker for equally valued plays.
   const priority = card => {
     if (card.type === 'bomb' && game.canCounterBomb(player)) return 0;
     if (card.type === 'sequence' || card.type === 'bomb') return 1;
     return card.color === 'all' ? 3 : 2;
   };
   playable.sort((a, b) => priority(a) - priority(b));
-  if (difficulty === 'easy') {
+  if (!game.isBombFinishPending) {
+    if (personality === 'bully') {
+      const attack = bullyMove(game, hand, playable);
+      if (attack) return attack;
+    }
+    if (personality === 'collector') {
+      const combo = collectorMove(game, player, playable, discardRun);
+      if (combo) return combo;
+    }
+  }
+  if (['ethical', 'bully', 'collector'].includes(personality)) {
     if (discardRun) {
       const lead = playable[0];
       const handPlaySize =
@@ -512,9 +693,9 @@ export function chooseOpponentMove(game, player, difficulty) {
   const { deck, players, nextPlayer, currentPlayer, direction } = game.echo;
   const next = players[nextPlayer];
   const reverseTarget = players[game.echo.nextSeat(currentPlayer, !direction)];
-  const hard = difficulty === 'hard';
-  const dumb = difficulty === 'dumb';
-  const odds = hard
+  const strategist = personality === 'strategist';
+  const dumb = personality === 'dumb';
+  const odds = strategist
     ? game.opponentMemory.unseen(hand, deck.discardPile.cards)
     : null;
   const context = {
@@ -523,7 +704,7 @@ export function chooseOpponentMove(game, player, difficulty) {
     next,
     nextSize: next?.hand.cards.length ?? 0,
     reverseTargetSize: reverseTarget?.hand.cards.length ?? 0,
-    hard,
+    strategist,
     match: !dumb ? game.roundSetup?.publicState : null,
     dumb,
     odds,
@@ -555,12 +736,19 @@ export function chooseOpponentMove(game, player, difficulty) {
       moves.push(evaluate(game, context, card, companions));
     }
   }
-  for (const move of moves)
+  for (const move of moves) {
     move.score += strategicMatchMove(game, context, move);
+    if (strategist) move.score += responseScore(game, context, move);
+    if (dumb && move.rest.length)
+      move.score -=
+        penalty(move.rest, game.roundSetup?.publicState?.rules) * 0.25;
+  }
   moves.sort((a, b) => (dumb ? a.score - b.score : b.score - a.score));
   let best = moves[0];
+  if (personality === 'demolition')
+    best = chooseBombHuntMove(game, context, moves);
   if (!best) return { card: null };
-  if (hard && best.score < 900) {
+  if (strategist && best.score < 900) {
     const finalists = moves.slice(0, 6);
     for (const move of finalists) {
       const retainedTurn =
@@ -577,7 +765,7 @@ export function chooseOpponentMove(game, player, difficulty) {
     const match = context.match;
     const own = match?.standings[game.echo.currentPlayer].points;
     const chaseBomb =
-      hard &&
+      strategist &&
       !game.drawnCard &&
       match &&
       bombColors(hand).size === 3 &&
@@ -592,9 +780,8 @@ export function chooseOpponentMove(game, player, difficulty) {
       (game.drawnCard ? 0 : -1.5) -
       (triggersTrap ? game.rules.trapPenalty * context.multiplier : 0);
     if (
-      (hard && best.score < drawScore) ||
-      (lastCardSelfCounter && difficulty === 'medium' && !game.drawnCard) ||
-      (dumb && !best.rest.length && best.score > 10) ||
+      (strategist && best.score < drawScore) ||
+      (dumb && !best.rest.length) ||
       (dumb && triggersTrap && drawScore < best.score)
     )
       return { card: null };

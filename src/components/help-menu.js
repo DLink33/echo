@@ -14,6 +14,10 @@ export function populateCardGuide(list) {
   }
 
   const groups = [...examples.values()].map(colors => [...colors.values()]);
+  groups.sort(([a], [b]) => {
+    const wildOrder = Number(a.color === 'all') - Number(b.color === 'all');
+    return wildOrder || a.value - b.value;
+  });
   groups.push([ECHO_BOMB_FACE]);
   const previews = [];
   for (const variants of groups) {

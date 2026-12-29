@@ -1,6 +1,6 @@
 import { Card } from '../components/card.js';
 import { COLORS, Deck } from '../components/deck.js';
-import { COMPUTER_LEVELS } from '../components/opponent-strategy.js';
+import { personalityId } from '../components/personalities.js';
 import { STANDARD_RULES } from '../components/game-rules.js';
 
 const labels = {
@@ -91,7 +91,7 @@ export function defaultConfig() {
     players: 4,
     handSize: 7,
     maxTurns: 500,
-    profiles: ['medium', 'medium', 'medium', 'medium'],
+    profiles: Array(4).fill('ethical'),
     rotateSeats: false,
     counts: { ...defaultCounts },
     rules: { ...STANDARD_RULES },
@@ -136,9 +136,9 @@ export function validateConfig(input) {
   if (
     !Array.isArray(profiles) ||
     profiles.length < players ||
-    profiles.some(profile => !COMPUTER_LEVELS.includes(profile))
+    profiles.some(profile => !personalityId(profile))
   )
-    throw new Error('Choose a computer difficulty for each seat.');
+    throw new Error('Choose a computer personality for each seat.');
   if (typeof rotateSeats !== 'boolean')
     throw new Error('Invalid seat rotation setting.');
   if (
@@ -224,7 +224,7 @@ export function validateConfig(input) {
     )
       throw new Error(`There are too few copies of ${group.name}.`);
   }
-  config.profiles = profiles.slice(0, players);
+  config.profiles = profiles.slice(0, players).map(personalityId);
   config.opening = opening;
   return config;
 }

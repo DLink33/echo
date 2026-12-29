@@ -35,15 +35,6 @@
             </select>
           </label>
           <label class="menu-setting">
-            <span>Difficulty</span>
-            <select id="opponent-difficulty">
-              <option value="dumb">Dumb</option>
-              <option value="easy" selected>Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-            </select>
-          </label>
-          <label class="menu-setting">
             <span>Opponents</span>
             <select id="opponent-count">
               <option value="1">1</option>
@@ -51,6 +42,7 @@
               <option value="3" selected>3</option>
             </select>
           </label>
+          <div id="opponent-personalities"></div>
           <div id="elimination-settings">
             <label class="menu-setting">
               <span>Starting Points</span>
@@ -97,6 +89,16 @@
           <p>On your turn, match the active color or the rank or symbol of a colored top discard. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or choose to draw. When the drawn card is playable, you can play it or click the pile again to pass.</p>
           <p>When an effect requires you to draw, wait for its messages to finish, then click the draw pile to take the required cards. Computer players take their draws automatically.</p>
           <p>Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.</p>
+          <h3>Computer personalities</h3>
+          <p>Choose a personality for each opponent. Random picks one at the start of a match and keeps it across rounds.</p>
+          <ul>
+            <li><strong>Ethical</strong> favors Bombs and Sequences, saving wilds for later.</li>
+            <li><strong>Dumb</strong> avoids winning, turns down Shields and keeps expensive cards.</li>
+            <li><strong>Strategist</strong> tracks passes and discards, weighs counters and plans several plays ahead.</li>
+            <li><strong>Demolition Expert</strong> draws aggressively and saves one Bomb of every color for an Echo Bomb.</li>
+            <li><strong>Bully</strong> spends attacks early to make opponents draw or miss turns.</li>
+            <li><strong>Collector</strong> saves numbers and Mimics for long Sequences until someone threatens to go out.</li>
+          </ul>
           <h3>Card guide</h3>
           <ul id="help-cards"></ul>
         </div>
@@ -106,10 +108,10 @@
         <span id="wild-color-status" class="visually-hidden"></span>
       </p>
       </div>
-      <aside id="match-hud" class="match-hud" aria-label="Match standings" hidden>
+      <aside id="match-hud" class="match-hud" aria-label="Players and standings" hidden>
         <h2 id="round-label"></h2>
         <table class="match-standings" aria-labelledby="round-label">
-          <thead>
+          <thead id="standings-head">
             <tr>
               <th scope="col">Player</th>
               <th scope="col">Points</th>

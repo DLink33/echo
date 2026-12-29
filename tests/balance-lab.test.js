@@ -126,8 +126,8 @@ test('a tiny fixture report records seat rotation and replays an identical round
   expect(
     report.rounds.map(({ profiles, winner }) => [profiles, winner])
   ).toEqual([
-    [['easy', 'hard'], 1],
-    [['hard', 'easy'], 1],
+    [['ethical', 'strategist'], 1],
+    [['strategist', 'ethical'], 1],
   ]);
   expect(report.summary.won).toBe(2);
   expect(report.totals.cards['0']).toMatchObject({

@@ -50,20 +50,17 @@ function table(
   return game;
 }
 
-test.each(['medium', 'hard'])(
-  '%s finds a finish that Easy’s first Sequence misses',
-  async level => {
-    const sequence = action('sequence', 'red');
-    const bomb = action('bomb', 'red');
-    const game = table([sequence, bomb, num('red', 1), num('red', 2)]);
-    const bot = game.activePlayer;
-    expect(chooseOpponentMove(game, bot, 'easy').card).toBe(sequence);
-    game.setPlayerDifficulty(0, level);
-    expect(await game.playOpponentTurn()).toBe(true);
-    expect(game.echo.deck.discardPile.cards.at(-1)).toBe(bomb);
-    expect(game.echo.winner).toBe(bot);
-  }
-);
+test('Strategist finds a finish that Ethical’s first Sequence misses', async () => {
+  const sequence = action('sequence', 'red');
+  const bomb = action('bomb', 'red');
+  const game = table([sequence, bomb, num('red', 1), num('red', 2)]);
+  const bot = game.activePlayer;
+  expect(chooseOpponentMove(game, bot, 'ethical').card).toBe(sequence);
+  game.setPlayerDifficulty(0, 'strategist');
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.deck.discardPile.cards.at(-1)).toBe(bomb);
+  expect(game.echo.winner).toBe(bot);
+});
 
 test('Dumb avoids winning and declines to counter a final Bomb', async () => {
   const card = num('red', 2);
@@ -99,43 +96,45 @@ test('Dumb takes a surging Trap penalty when it could play a Shield', async () =
   expect(game.trap).toBe(0);
 });
 
-test('Medium keeps a Draw Two in reserve and uses it against a one-card opponent', () => {
+test('Strategist keeps a Draw Two in reserve and uses it against a one-card opponent', () => {
   const drawTwo = action('draw2', 'red');
   const ordinary = num('red', 3);
   const hand = [drawTwo, ordinary, num('blue', 8)];
   const safe = table(hand);
-  expect(chooseOpponentMove(safe, safe.activePlayer, 'medium').card).toBe(
+  expect(chooseOpponentMove(safe, safe.activePlayer, 'strategist').card).toBe(
     ordinary
   );
   const urgent = table(hand, [[num('green', 2)], stock(5)]);
-  expect(chooseOpponentMove(urgent, urgent.activePlayer, 'medium').card).toBe(
-    drawTwo
-  );
+  expect(
+    chooseOpponentMove(urgent, urgent.activePlayer, 'strategist').card
+  ).toBe(drawTwo);
 });
 
-test('Medium saves the consecutive numbers for its colored Sequence', () => {
+test('Collector saves the consecutive numbers for its colored Sequence', () => {
   const safe = num('blue', 9);
   const hand = [num('red', 4), safe, num('red', 5), action('sequence', 'red')];
   const game = table(hand, undefined, num('blue', 4));
-  expect(chooseOpponentMove(game, game.activePlayer, 'medium').card).toBe(safe);
+  expect(chooseOpponentMove(game, game.activePlayer, 'collector').card).toBe(
+    safe
+  );
 });
 
-test('Medium estimates Battle from its own numbers and the opponent’s hand size', () => {
+test('Strategist estimates Battle from its own numbers and the opponent’s hand size', () => {
   const battle = action('battle');
   const low = table([battle, num('red', 0), num('blue', 0)]);
   const high = table(
     [battle, num('red', 9), num('blue', 9)],
     [[num('blue', 9)], stock(4)]
   );
-  expect(chooseOpponentMove(low, low.activePlayer, 'medium').card).not.toBe(
+  expect(chooseOpponentMove(low, low.activePlayer, 'strategist').card).not.toBe(
     battle
   );
-  expect(chooseOpponentMove(high, high.activePlayer, 'medium').card).toBe(
+  expect(chooseOpponentMove(high, high.activePlayer, 'strategist').card).toBe(
     battle
   );
 });
 
-test('Hard intentionally draws and then passes to avoid a likely Battle loss', async () => {
+test('Strategist intentionally draws and then passes to avoid a likely Battle loss', async () => {
   const battle = action('battle');
   const drawn = action('battle');
   const game = table(
@@ -145,7 +144,7 @@ test('Hard intentionally draws and then passes to avoid a likely Battle loss', a
     [drawn, ...stock(12)]
   );
   const bot = game.activePlayer;
-  game.setPlayerDifficulty(0, 'hard');
+  game.setPlayerDifficulty(0, 'strategist');
   game.powerSurge = { owner: bot, multiplier: 2, turnsRemaining: null };
   expect(game.canPlayCard(bot, battle)).toBe(true);
   expect(await game.playOpponentTurn()).toBe(true);
@@ -156,7 +155,44 @@ test('Hard intentionally draws and then passes to avoid a likely Battle loss', a
   expect(game.powerSurge).not.toBeNull();
 });
 
-test('Hard infers a color weakness from a pass, restores it on redo and forgets it on reset', async () => {
+test('Demolition Expert draws the missing color even with a legal ordinary play', async () => {
+  const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+  const fourth = action('bomb', 'yellow');
+  const ordinary = num('red', 2);
+  const game = table([...bombs, ordinary], undefined, num('red', 1), [fourth]);
+  const bot = game.activePlayer;
+  const onRoundEnd = vi.fn();
+  game.onRoundEnd = onRoundEnd;
+  expect(game.setPlayerDifficulty(0, 'demolition')).toBe(true);
+  expect(game.canPlayCard(bot, ordinary)).toBe(true);
+  expect(game.canPlayEchoBomb(bot)).toBe(false);
+
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.drawnCard).toBe(fourth);
+  expect(game.canPlayEchoBomb(bot)).toBe(true);
+
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(onRoundEnd).toHaveBeenCalledWith(
+    expect.objectContaining({ winnerSeat: 0, reason: 'echo-bomb' })
+  );
+});
+
+test('Demolition Expert holds distinct Bomb colors when playing after a draw', async () => {
+  const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+  const ordinary = num('red', 2);
+  const game = table(bombs, undefined, num('red', 1), [ordinary]);
+  const bot = game.activePlayer;
+  game.setPlayerDifficulty(0, 'demolition');
+
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.drawnCard).toBe(ordinary);
+  expect(game.canPlayCard(bot, bombs[0])).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.deck.discardPile.cards.at(-1)).toBe(ordinary);
+  expect(bot.hand.cards).toEqual(bombs);
+});
+
+test('Strategist infers a color weakness from a pass, restores it on redo and forgets it on reset', async () => {
   const wild = action('wild');
   const hand = [wild, num('red', 8), num('blue', 2)];
   const game = table(hand, [[num('green', 1)], stock(3)], num('blue', 7), [
@@ -171,8 +207,7 @@ test('Hard infers a color weakness from a pass, restores it on redo and forgets 
   expect(game.redoLastAction()).toBe(true);
   game.advanceTurn(game.roundController.signal, 0);
   game.echo.deck.discardPile.cards.push(num('yellow', 4));
-  expect(chooseOpponentMove(game, bot, 'medium').color).toBe('red');
-  expect(chooseOpponentMove(game, bot, 'hard').color).toBe('blue');
+  expect(chooseOpponentMove(game, bot, 'strategist').color).toBe('blue');
   game.resetDeck();
   expect(game.opponentMemory.weaknessAt(target, 'blue')).toBe(0);
 });
@@ -186,7 +221,7 @@ test('unseen Bomb odds use visible cards and account for a discard refill', () =
   expect(memory.unseen([cards[1]], []).bombChance(2)).toBeCloseTo(1 / 2);
 });
 
-test('Hard decides from public information even when opponents and stock are face down', () => {
+test('Each personality decides from public information even when opponents and stock are face down', () => {
   const game = table([
     action('bomb', 'red'),
     num('red', 1),
@@ -203,7 +238,18 @@ test('Hard decides from public information even when opponents and stock are fac
   game.echo.deck.drawPile.cards = hide(game.echo.deck.drawPile.cards);
   for (const other of game.echo.players.slice(1))
     other.hand.cards = hide(other.hand.cards);
-  expect(chooseOpponentMove(game, game.activePlayer, 'hard').card).toBeTruthy();
+  for (const personality of [
+    'dumb',
+    'ethical',
+    'strategist',
+    'bully',
+    'collector',
+    'demolition',
+  ]) {
+    expect(
+      chooseOpponentMove(game, game.activePlayer, personality)
+    ).toHaveProperty('card');
+  }
 });
 
 test('unseen Shield odds count an Echo Shield for every attack color', () => {
@@ -218,19 +264,19 @@ test('unseen Shield odds count an Echo Shield for every attack color', () => {
 test('seat settings survive a reset and only computer-controlled seats can be stepped', async () => {
   const game = table([num('red', 1), num('blue', 2)]);
   expect(game.getPlayerDifficulty(0)).toBe('human');
-  expect(game.getPlayerDifficulty(1)).toBe('easy');
+  expect(game.getPlayerDifficulty(1)).toBe('ethical');
   expect(await game.playOpponentTurn()).toBe(false);
-  game.setPlayerDifficulty(0, 'medium');
-  game.setPlayerDifficulty(1, 'hard');
+  game.setPlayerDifficulty(0, 'bully');
+  game.setPlayerDifficulty(1, 'strategist');
   expect(await game.playOpponentTurn()).toBe(true);
   game.resetDeck();
-  expect(game.getPlayerDifficulty(0)).toBe('medium');
-  expect(game.getPlayerDifficulty(1)).toBe('hard');
+  expect(game.getPlayerDifficulty(0)).toBe('bully');
+  expect(game.getPlayerDifficulty(1)).toBe('strategist');
   expect(game.setPlayerDifficulty(0, 'human')).toBe(true);
   expect(game.setPlayerDifficulty(1, 'human')).toBe(false);
 });
 
-test('Hard keeps a Wild Sequence as a finish available on any color next turn', () => {
+test('Strategist keeps a Wild Sequence as a finish available on any color next turn', () => {
   const sequence = action('sequence');
   const single = num('red', 9);
   const game = table(
@@ -239,11 +285,11 @@ test('Hard keeps a Wild Sequence as a finish available on any color next turn', 
     num('red', 2)
   );
   const bot = game.activePlayer;
-  expect(chooseOpponentMove(game, bot, 'medium').card).toBe(sequence);
-  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(single);
+  expect(chooseOpponentMove(game, bot, 'ethical').card).toBe(sequence);
+  expect(chooseOpponentMove(game, bot, 'strategist').card).toBe(single);
 });
 
-test('Hard plays a Bomb more readily when all potential counters have been discarded', () => {
+test('Strategist plays a Bomb more readily when all potential counters have been discarded', () => {
   const bombs = new Deck().drawPile.cards.filter(card => card.type === 'bomb');
   const bomb = bombs.find(card => card.color === 'red');
   const nine = num('red', 9);
@@ -253,27 +299,27 @@ test('Hard plays a Bomb more readily when all potential counters have been disca
     num('red', 2)
   );
   const bot = game.activePlayer;
-  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(nine);
+  expect(chooseOpponentMove(game, bot, 'strategist').card).toBe(nine);
   game.echo.deck.discardPile.cards.unshift(
     ...bombs.filter(card => card !== bomb)
   );
-  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(bomb);
+  expect(chooseOpponentMove(game, bot, 'strategist').card).toBe(bomb);
 });
 
-test('Hard wins a duel by playing Draw Two before its last matching number', async () => {
+test('Strategist wins a duel by playing Draw Two before its last matching number', async () => {
   const last = num('green', 9);
   const drawTwo = action('draw2', 'green');
   const game = table([last, drawTwo], [stock(6)], num('green', 8));
   const bot = game.activePlayer;
-  game.setPlayerDifficulty(0, 'hard');
-  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(drawTwo);
+  game.setPlayerDifficulty(0, 'strategist');
+  expect(chooseOpponentMove(game, bot, 'strategist').card).toBe(drawTwo);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.activePlayer).toBe(bot);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.echo.winner).toBe(bot);
 });
 
-test('Hard accounts for Shields against both Reverse and Skip in a duel', () => {
+test('Strategist accounts for Shields against both Reverse and Skip in a duel', () => {
   const skip = action('skip', 'yellow');
   const reverse = action('reverse', 'yellow');
   const game = table(
@@ -281,36 +327,35 @@ test('Hard accounts for Shields against both Reverse and Skip in a duel', () => 
     [[action('shield', 'yellow'), ...stock(4)]],
     num('yellow', 8)
   );
-  expect(chooseOpponentMove(game, game.activePlayer, 'hard').card).toBe(skip);
+  expect(chooseOpponentMove(game, game.activePlayer, 'strategist').card).toBe(
+    skip
+  );
 });
 
-test('Hard calls a color that sets up a finish after Wild Draw Four', () => {
+test('Strategist calls a color that sets up a finish after Wild Draw Four', () => {
   const drawFour = action('wild4');
   const game = table([drawFour, num('blue', 6)], [stock(5)]);
   const [bot, opponent] = game.echo.players;
   game.opponentMemory.observePass(opponent, 'red');
   game.opponentMemory.observePass(opponent, 'red');
-  expect(chooseOpponentMove(game, bot, 'hard')).toMatchObject({
+  expect(chooseOpponentMove(game, bot, 'strategist')).toMatchObject({
     card: drawFour,
     color: 'blue',
   });
 });
 
-test.each(['medium', 'hard'])(
-  '%s sheds a high rank to avoid elimination',
-  difficulty => {
-    const high = num('red', 9);
-    const low = num('red', 2);
-    const game = table([low, high, num('blue', 5)], [[num('green', 3)]]);
-    const match = new Match({ opponents: 1, startingPoints: 10 });
-    game.roundSetup = match.roundSetup;
-    expect(chooseOpponentMove(game, game.activePlayer, difficulty).card).toBe(
-      high
-    );
-  }
-);
+test('Strategist sheds a high rank to avoid elimination', () => {
+  const high = num('red', 9);
+  const low = num('red', 2);
+  const game = table([low, high, num('blue', 5)], [[num('green', 3)]]);
+  const match = new Match({ opponents: 1, startingPoints: 10 });
+  game.roundSetup = match.roundSetup;
+  expect(chooseOpponentMove(game, game.activePlayer, 'strategist').card).toBe(
+    high
+  );
+});
 
-test('carryover depends on difficulty and can favor a fourth Bomb color over a duplicate', () => {
+test('carryover depends on personality and can favor a fourth Bomb color over a duplicate', () => {
   const match = new Match({ opponents: 1, startingPoints: 85, carryover: 3 });
   const hand = [
     action('bomb', 'red'),
@@ -324,21 +369,76 @@ test('carryover depends on difficulty and can favor a fourth Bomb color over a d
   const select = difficulty =>
     chooseCarryover(hand, 3, difficulty, match.standings(), 1, match.rules);
   expect(select('dumb')).toContain(5);
-  expect(new Set(select('hard').map(id => hand[id].color)).size).toBe(3);
-  expect(select('hard')).not.toContain(5);
+  expect(new Set(select('strategist').map(id => hand[id].color)).size).toBe(3);
+  expect(select('strategist')).not.toContain(5);
 });
 
-test('Hard uses a surged Reverse to go out at a three-player table', async () => {
+test('Strategist uses a surged Reverse to go out at a three-player table', async () => {
   const last = num('red', 8);
   const reverse = action('reverse', 'red');
   const game = table([last, reverse], [stock(4), stock(4)], num('red', 5));
   const bot = game.activePlayer;
-  game.setPlayerDifficulty(0, 'hard');
+  game.setPlayerDifficulty(0, 'strategist');
   game.powerSurge = { owner: bot, multiplier: 2, turnsRemaining: null };
 
-  expect(chooseOpponentMove(game, bot, 'hard').card).toBe(reverse);
+  expect(chooseOpponentMove(game, bot, 'strategist').card).toBe(reverse);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.activePlayer).toBe(bot);
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.echo.winner).toBe(bot);
+});
+
+test('Bully spends a draw attack where Ethical plays a matching number', () => {
+  const first = num('red', 3);
+  const attack = action('wild4');
+  const game = table([first, attack, num('green', 1)]);
+  expect(chooseOpponentMove(game, game.activePlayer, 'ethical').card).toBe(
+    first
+  );
+  expect(chooseOpponentMove(game, game.activePlayer, 'bully').card).toBe(
+    attack
+  );
+});
+
+test('Collector cashes in a short run when another player is about to go out', () => {
+  const sequence = action('sequence', 'red');
+  const pair = [num('red', 2), num('blue', 3)];
+  const game = table([sequence, ...pair, action('skip', 'red')]);
+  const move = () => chooseOpponentMove(game, game.activePlayer, 'collector');
+  expect(move().card.type).toBe('skip');
+  game.echo.players[1].hand.cards.length = 1;
+  expect(move()).toEqual({ card: sequence, companions: pair });
+});
+
+test('Demolition Expert draws past a regular win and carries distinct colors', async () => {
+  const game = table([num('red', 1)]);
+  game.setPlayerDifficulty(0, 'demolition');
+  const bot = game.activePlayer;
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(bot.hand.cards).toHaveLength(2);
+  const match = new Match();
+  const cards = ['red', 'red', 'green'].map((color, id) => ({
+    ...action('bomb', color),
+    id,
+  }));
+  expect(
+    chooseCarryover(cards, 3, 'demolition', match.standings(), 0, match.rules)
+  ).toEqual([0, 2]);
+});
+
+test('Dumb eventually takes a legal finish when everyone has been stalling', () => {
+  const last = num('red', 1);
+  const game = table([last]);
+  expect(chooseOpponentMove(game, game.activePlayer, 'dumb').card).toBeNull();
+  game.computerActions = 300;
+  expect(chooseOpponentMove(game, game.activePlayer, 'dumb').card).toBe(last);
+});
+
+test('Strategist keeps a defensive Shield when it can play a matching number', () => {
+  const shield = action('shield', 'red');
+  const number = num('red', 8);
+  const game = table([shield, number, num('green', 1)]);
+  expect(chooseOpponentMove(game, game.activePlayer, 'strategist').card).toBe(
+    number
+  );
 });

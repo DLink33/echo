@@ -33,13 +33,14 @@ body {
 }
 
 .board-menu {
-  position: absolute;
-  inset: 8px;
+  grid-area: 1 / 1;
+  position: relative;
+  min-width: 0;
+  margin: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  overflow: auto;
   color: #fff;
   text-shadow:
     0 2px 4px #05070b,
@@ -49,7 +50,7 @@ body {
 .menu-content {
   display: grid;
   justify-items: start;
-  gap: clamp(3px, 1.4vmin, 11px);
+  gap: clamp(3px, 0.85vmin, 7px);
   width: max-content;
   max-width: 100%;
   text-align: left;
@@ -61,7 +62,7 @@ body {
 }
 
 .board-menu:has(#win-actions:not([hidden])) {
-  inset: 4px;
+  margin: 4px;
   padding: 4px;
   background: rgb(7 11 17 / 72%);
 }
@@ -279,6 +280,7 @@ body .companion-picker {
 
 .match-standings tbody th {
   font-weight: 550;
+  overflow-wrap: anywhere;
 }
 
 .spectator-switch {
@@ -338,6 +340,7 @@ body .companion-picker {
   margin: 0;
 }
 
+#opponent-personalities,
 #elimination-settings {
   display: grid;
   gap: 0.35rem;
@@ -486,6 +489,7 @@ button.carryover-card {
 .board-menu .menu-setting select {
   appearance: auto;
   min-width: 5em;
+  max-width: 100%;
   padding-left: 0.15rem;
   border-bottom: 1px solid #65768d;
 }
@@ -498,4 +502,38 @@ button.carryover-card {
   display: flex;
   flex-wrap: wrap;
   gap: 0.85rem;
+}
+
+/* Let tall setups scroll with the page while keeping the canvas square. */
+.game-board:has(.board-menu:not([hidden])) {
+  display: grid;
+  background: #18202c;
+  outline: 4px solid #eef2f7;
+  outline-offset: -4px;
+}
+
+.game-board:has(.board-menu:not([hidden])) #display {
+  grid-area: 1 / 1;
+  align-self: start;
+  border-color: transparent;
+}
+
+@media (max-width: 420px) {
+  .board-menu:not(:has(#win-actions:not([hidden]))) {
+    padding-inline: 0.4rem;
+  }
+
+  .menu-content {
+    gap: 0.45rem;
+  }
+
+  .board-menu .menu-setting,
+  #elimination-settings .menu-setting {
+    grid-template-columns: 8em minmax(0, 1fr);
+    font-size: 0.8125rem;
+  }
+
+  #opponent-personalities {
+    max-width: 100%;
+  }
 }

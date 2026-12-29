@@ -173,9 +173,9 @@ test('continuing a running match without presentation preserves its results', as
   async function run(skipAfter) {
     const random = seededRandom(932975);
     const game = new Game(false, { headless: true, random });
-    const match = new Match({ carryover: 3, difficulty: 'medium' }, { random });
+    const match = new Match({ carryover: 3 }, { random });
     for (const { seat } of match.participants)
-      game.setPlayerDifficulty(seat, 'medium');
+      game.setPlayerDifficulty(seat, 'strategist');
     game.onRoundEnd = result => match.settle(result);
     let actions = 0;
     do {
@@ -193,7 +193,7 @@ test('continuing a running match without presentation preserves its results', as
         const ids = chooseCarryover(
           match.lastResult.hands[seat],
           match.carryoverLimit(seat),
-          'medium',
+          'strategist',
           match.standings(),
           seat,
           match.rules

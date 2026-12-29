@@ -1,4 +1,4 @@
-import { COMPUTER_LEVELS } from './opponent-strategy.js';
+import { personalityId } from './personalities.js';
 import { DEFAULT_MATCH_SETTINGS } from './match.js';
 
 const PREFERENCES_KEY = 'echo.preferences';
@@ -25,9 +25,10 @@ export function normalizePreferences(saved = {}) {
     opponents: [1, 2, 3].includes(saved.opponents)
       ? saved.opponents
       : defaults.opponents,
-    difficulty: COMPUTER_LEVELS.includes(saved.difficulty)
-      ? saved.difficulty
-      : defaults.difficulty,
+    personalities: defaults.personalities.map((fallback, index) => {
+      const choice = saved.personalities?.[index] ?? saved.difficulty;
+      return choice === 'random' ? choice : (personalityId(choice) ?? fallback);
+    }),
     showHands:
       typeof saved.showHands === 'boolean'
         ? saved.showHands

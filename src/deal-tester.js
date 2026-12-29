@@ -1,4 +1,4 @@
-import { COMPUTER_LEVELS } from './components/opponent-strategy.js';
+import { PERSONALITIES, personalityIds } from './components/personalities.js';
 import { Game } from './components/game.js';
 import { echoBombDemoDeck, ECHO_BOMB_DEMO_HAND_SIZE } from './components/echo-bomb-demo.js';
 import { shieldDemoDeck, SHIELD_DEMO_HAND_SIZE } from './components/shield-demo.js';
@@ -25,22 +25,22 @@ const status = document.querySelector('#deal-status');
 const dealButtons = form.querySelectorAll('button[type="submit"]');
 const shuffleButton = document.querySelector('#shuffle-deck');
 const resetButton = document.querySelector('#reset-deck');
-const profiles = ['human', 'easy', 'easy', 'easy'];
-const difficultyControls = document.querySelector('#player-difficulties');
+const profiles = ['human', 'ethical', 'ethical', 'ethical'];
+const personalityControls = document.querySelector('#player-difficulties');
 let game;
 let pendingShuffle;
 let showingDemo = false;
 let startingDirection = turnDirection.value === 'cw';
 
 function showSeatControls() {
-  difficultyControls.replaceChildren();
+  personalityControls.replaceChildren();
   for (let seat = 0; seat < Number(playerCount.value); seat++) {
     const label = document.createElement('label');
     label.textContent = `Player ${seat + 1}`;
     const select = document.createElement('select');
-    const levels = seat === 0 ? ['human', ...COMPUTER_LEVELS] : COMPUTER_LEVELS;
+    const levels = seat === 0 ? ['human', ...personalityIds] : personalityIds;
     for (const level of levels) {
-      select.add(new Option(level[0].toUpperCase() + level.slice(1), level));
+      select.add(new Option(PERSONALITIES[level] ?? 'Human', level));
     }
     select.value = profiles[seat];
     select.addEventListener('change', () => {
@@ -49,7 +49,7 @@ function showSeatControls() {
       if (game) refreshDebugState();
     });
     label.append(select);
-    difficultyControls.append(label);
+    personalityControls.append(label);
   }
 }
 playerCount.addEventListener('change', showSeatControls);
@@ -235,7 +235,7 @@ function refreshDebugState() {
   const { players, nextPlayer, deck, direction } = game.echo;
   if (!showingDemo) turnDirection.value = direction ? 'cw' : 'ccw';
   const active = game.activePlayer;
-  for (const [seat, select] of Array.from(difficultyControls.querySelectorAll('select')).entries()) {
+  for (const [seat, select] of Array.from(personalityControls.querySelectorAll('select')).entries()) {
     select.disabled = !showingDemo && Boolean(game.echoBombEffect) && players[seat] === active;
   }
   const topDiscard = deck.discardPile.cards.at(-1);

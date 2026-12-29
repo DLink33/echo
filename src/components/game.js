@@ -21,8 +21,8 @@ import { OpponentMemory } from './opponent-memory.js';
 import {
   chooseOpponentColor,
   chooseOpponentMove,
-  COMPUTER_LEVELS,
 } from './opponent-strategy.js';
+import { personalityId } from './personalities.js';
 import { chooseCardOption } from './card-choice.js';
 import { showShieldResponse } from './shield-response.js';
 import {
@@ -159,15 +159,14 @@ export class Game {
     return player?.isUser ? 'human' : player?.difficulty;
   }
 
-  setPlayerDifficulty(seat, difficulty) {
+  setPlayerDifficulty(seat, choice) {
+    const difficulty = choice === 'human' ? choice : personalityId(choice);
     const player = this.echo.players[seat];
     if (
       !player ||
       (this.echoBombEffect && player === this.activePlayer) ||
-      !(
-        COMPUTER_LEVELS.includes(difficulty) ||
-        (seat === 0 && difficulty === 'human')
-      )
+      !difficulty ||
+      (seat !== 0 && difficulty === 'human')
     )
       return false;
     if (difficulty === this.getPlayerDifficulty(seat)) return true;
@@ -803,7 +802,7 @@ export class Game {
   prepareDeck(deckSize, startingCards) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
-      player.difficulty = player.isUser ? 'human' : 'easy';
+      player.difficulty = player.isUser ? 'human' : 'ethical';
       player.game = this;
       if (!this.headless)
         player.onHandLayout = cards => this.reorderCardActors(cards);
@@ -823,6 +822,7 @@ export class Game {
   resetDeck(setup = null) {
     this.cancelRound();
     this.matchRoundId = setup?.roundId;
+    this.computerActions = 0;
     this.roundSetup = setup;
     this.opponentMemory.weakness.clear();
     this.debugHistory?.clear();
@@ -1810,18 +1810,15 @@ export class Game {
     if (!defender.isUser) {
       if (defender.difficulty === 'dumb') return false;
       if (
-        ['medium', 'hard'].includes(defender.difficulty) &&
+        defender.difficulty === 'strategist' &&
         attack === 'Wild Battle' &&
         defender.hand.cards.length > 1
       ) {
         const attackerSize = this.activePlayer?.hand.cards.length ?? 0;
-        const average =
-          defender.difficulty === 'hard'
-            ? this.opponentMemory.unseen(
-                defender.hand.cards,
-                this.echo.deck.discardPile.cards
-              ).meanPoints
-            : this.opponentMemory.averagePoints;
+        const average = this.opponentMemory.unseen(
+          defender.hand.cards,
+          this.echo.deck.discardPile.cards
+        ).meanPoints;
         // Keep the Shield when accepting Battle is likely to hurt the challenger.
         if (numberTotal(defender.hand.cards) > attackerSize * average + 3)
           return false;
@@ -2635,9 +2632,11 @@ export class Game {
     }
     if (echoBomb) return this.playEchoBomb(player);
     const { card, color, companions, mimicRank } = move;
-    return card
-      ? this.playCard(player, card, color, companions, mimicRank)
-      : this.drawCards(player);
+    const completed = card
+      ? await this.playCard(player, card, color, companions, mimicRank)
+      : await this.drawCards(player);
+    if (completed) this.computerActions++;
+    return completed;
   }
   bringActorToFront(card) {
     const index = this.actors.indexOf(card);

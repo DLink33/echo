@@ -1,3 +1,4 @@
+import { PERSONALITIES } from '../components/personalities.js';
 import { deckGroups } from './config.js';
 
 function element(tag, text) {
@@ -196,8 +197,10 @@ export function reportDetails(report) {
       totals.seats.map((row, index) => winRow('Seat ' + (index + 1), row))
     ),
     winTable(
-      'Win rate by difficulty',
-      Object.entries(totals.profiles).map(([name, row]) => winRow(name, row))
+      'Win rate by personality',
+      Object.entries(totals.profiles).map(([name, row]) =>
+        winRow(PERSONALITIES[name], row)
+      )
     ),
     winTable(
       'Win rate after a large hand',
@@ -217,7 +220,7 @@ export function reportDetails(report) {
       ),
       true
     ),
-    section('Seats, difficulty, and large hands', seats),
+    section('Seats, personality, and large hands', seats),
     section(
       'Card utilization and opening hands',
       table(

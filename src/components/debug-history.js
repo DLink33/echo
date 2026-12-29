@@ -38,6 +38,7 @@ export class DebugHistory {
       weakness: new Map(game.opponentMemory.weakness),
       game: {
         echoBombWon: game.echoBombWon,
+        computerActions: game.computerActions,
         wildColor,
         pendingDraw,
         armedBomb,
