@@ -15,7 +15,6 @@ After the first install, run `npm start` to launch the server again. If port 800
 - [Game debugger](http://127.0.0.1:8000/deal-tester.html) lets you configure the table, inspect the piles and turn state, and step through opponent actions with automatic play turned off.
 - [Echo Bomb demo](http://127.0.0.1:8000/deal-tester.html?demo=echo-bomb) starts with one Bomb of each color in your hand.
 - [Shield demo](http://127.0.0.1:8000/deal-tester.html?demo=shield) opens with a Skip you can block.
-- [Balance Lab](http://127.0.0.1:8000/balance-lab.html) runs reproducible bot simulations with adjustable decks and rules.
 
 ### Playing a round
 
@@ -56,16 +55,7 @@ In the debugger, **Player personalities** lets you automate any seat, including 
 
 Computer players use their own cards and public table information. Showing all hands in the tester gives the same decisions as hiding them. Undo and redo restore the color observations along with the table.
 
-### Balance Lab
-
-Open **Balance Lab** from the game debugger. Pick a seed, number of deals, starting hand size, and two to four computer players. Edit copies per color, wild copies, or rule values, then select **Run simulation**. The draw cap covers the original draw plus any Trap cards it triggers. Hand Refresh exchanges are exempt. A round that reaches the turn limit or cannot proceed is recorded without a winner.
-
-- **Compare decks or rules.** Run the first configuration and select **Pin as baseline**. Keep the seed and deal count, change the settings you want to test, and run again. Shared cards retain their relative shuffle order. Changing counts can still change which cards land in each hand.
-- **Compare players and seats.** Turn on seat rotation to replay each deal once per seat assignment. The same bot profiles rotate through the table and the opening shuffle stays fixed. The number of rounds equals deals times seats.
-- **Test opening combinations.** Reserve cards for Seat 1 under **Fixed opening hand** using the keys in the deck table. For example, enter `echo-sequence, mimic:red`. Keep the same seed when comparing with a different opening. Remaining cards fill the table in shuffle order, so changing reserved cards can shift other hands.
-- **Inspect and share results.** Reports include turn lengths, legal play options, Sequence runs, card use, opening win rates, and recovery after penalties. Download a JSON report or per-round CSV. To inspect an outlier, replay its deal and rotation in the lab and read the turn log. Download or import setup JSON to reuse a configuration.
-
-The page opens idle. Simulations run locally in a browser worker, and the lab records bot play. Use live sessions to study how the game feels to human players.
+### Command-line studies
 
 Run `npm run study:echo-bomb` to measure Echo Bomb availability across full Elimination matches. It compares Demolition Expert and a second Strategist in the same seat alongside Ethical, Collector, and Strategist. Pass `-- <game count> <seed>` to change the sample size per lineup and the shuffle seed.
 

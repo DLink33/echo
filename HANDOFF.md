@@ -6,7 +6,7 @@ The user approved implementation of the 27-decision plan in `/Users/vulpski/Docu
 
 - Reviewed the approved brief and verified the repository and installed dependencies.
 - Next, update the last-card Bomb path and report explicit round outcomes. Then add the match controller, carryover and rotation, live UI and storage, bot strategy, spectating and final verification.
-- Verify with npm test, npm run lint, npm run format:check, browser checks and seeded full-match simulations. Keep the debugger and Balance Lab usable. Future Shield combinations, saving unfinished matches and external ticket spending are deferred.
+- Verify with npm test, npm run lint, npm run format:check, browser checks and seeded full-match simulations. Keep the debugger usable. Future Shield combinations, saving unfinished matches and external ticket spending are deferred.
 
 ## Checkpoint 1 — Round mechanics and match state
 
@@ -33,7 +33,7 @@ The user approved implementation of the 27-decision plan in `/Users/vulpski/Docu
 
 - `npm test` passed all 311 tests. `npm run lint` passed. Prettier passed on every JavaScript file changed for Elimination.
 - The repository-wide format check reported six existing files from the starting revision. They are actor.js, card.js, player.js, testDeck.js, deal-tester.js and utils.js. The feature diff passed the whitespace check. The separate DEV_LOG edit has its own whitespace notices.
-- Brave also rendered a 10-deal Balance Lab report and opened the debugger's Echo Bomb demo. The feature is ready for human playtesting with the approved defaults.
+- Brave also opened the debugger's Echo Bomb demo. The feature is ready for human playtesting with the approved defaults.
 
 ## Follow-up — Shield counters and forced draw banners
 
