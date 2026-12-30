@@ -1,4 +1,6 @@
-// Coordinates here are in the 500-unit board, except pointer deltas and target sizes.
+import { CARD_WIDTH, userHandSpacing } from './player.js';
+
+// Hand layout uses board units so its overlap is independent of screen size.
 export const HAND_TOP = 320;
 export const HAND_SCALE = 1.16;
 const STEP = 86;
@@ -8,10 +10,9 @@ export class TouchHand {
   offset = 0;
   limit = 0;
 
-  layout(count, width) {
-    const spacing = Math.min(71, Math.floor(432 / (count + 1)));
+  layout(count) {
     this.limit =
-      count > 1 && (spacing * width) / 500 < 40
+      userHandSpacing(count) < CARD_WIDTH / 2
         ? Math.max(0, (count - 1) * STEP + 2 * EDGE - 500)
         : 0;
     this.offset = Math.min(this.offset, this.limit);
@@ -56,7 +57,7 @@ export function bindTouch(game) {
     const user = player();
     if (!game.touchHand || !user.isUser) return;
     const previous = hand.limit;
-    hand.layout(user.hand.cards.length, canvas.clientWidth);
+    hand.layout(user.hand.cards.length);
     if (Boolean(previous) !== Boolean(hand.limit)) {
       const positions = user.calculateCardPositions();
       user.hand.cards.forEach((card, i) => {

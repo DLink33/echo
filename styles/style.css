@@ -71,6 +71,10 @@ body {
   visibility: hidden;
 }
 
+#menu-options:not([inert]) {
+  margin-block-start: 8px;
+}
+
 .menu-option-list {
   display: grid;
   justify-items: start;
@@ -203,12 +207,6 @@ body {
 
 .help-header h2 {
   font-size: clamp(1rem, 4.8cqi, 1.75rem);
-}
-
-.help-header button {
-  font: inherit;
-  color: #79e3c9;
-  cursor: pointer;
 }
 
 .help-content {
@@ -465,7 +463,7 @@ body .companion-picker {
   margin-top: 0.65rem;
 }
 
-.match-actions button {
+:is(.match-actions, .help-header) button {
   border: 1px solid #65768d;
   border-radius: 4px;
   padding: 0.35rem 0.6rem;
@@ -475,8 +473,8 @@ body .companion-picker {
   cursor: pointer;
 }
 
-.match-actions button:enabled:hover,
-.match-actions button:focus-visible {
+:is(.match-actions, .help-header) button:enabled:hover,
+:is(.match-actions, .help-header) button:focus-visible {
   border-color: #c7d9ef;
   background: #304056;
 }
@@ -495,7 +493,7 @@ body .companion-picker {
   --action-hover: #3f4f9f;
 }
 
-.match-actions button.action-danger,
+:is(.match-actions, .help-header) button.action-danger,
 .match-actions button.action-danger-filled {
   --action-color: #ff787c;
   --action-hover: #a43b4a;
@@ -513,7 +511,7 @@ body .companion-picker {
   color: #fff;
 }
 
-.match-actions button:focus-visible {
+:is(.match-actions, .help-header) button:focus-visible {
   outline: 2px solid #eef2f7;
   outline-offset: 2px;
 }
@@ -578,7 +576,7 @@ button.carryover-card {
 .board-menu:not(:has(#win-actions:not([hidden]))) {
   align-items: flex-start;
   justify-content: safe flex-start;
-  margin: calc(34% + 8px) 4px 8px;
+  margin: calc(34% + 14px) 4px 8px;
   /* The logo begins at x=129 in the 500px artwork, inside the canvas border. */
   padding-inline: calc((100% - 8px) * 0.258) 0.75rem;
   min-height: 0;
@@ -715,7 +713,7 @@ button.carryover-card {
 
 @container (max-width: 420px) {
   .board-menu:not(:has(#win-actions:not([hidden]))) {
-    margin-block-start: calc(34% + 2px);
+    margin-block-start: calc(34% + 8px);
     padding-inline-end: 0.4rem;
   }
 

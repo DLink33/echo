@@ -1,6 +1,12 @@
 import { Actor } from './actor.js';
 import { arraySort } from '../utils.js';
 
+export const CARD_WIDTH = 71;
+
+export function userHandSpacing(count) {
+  return Math.floor(432 / (count + 1));
+}
+
 const COLOR_ORDER = ['red', 'blue', 'yellow', 'green', 'all'];
 
 function compareColors(a, b) {
@@ -40,23 +46,22 @@ export class Player extends Actor {
     let numCards = this.hand.cards.length;
     let cards = this.hand.cards;
     let cardPositions = [];
-    let cardWidth = 71;
     let spacing;
     let handWidth;
     let currCardPos;
     const touch = this.isUser && this.game?.touchHand;
     if (touch) {
-      touch.layout(numCards, this.game.canvas.clientWidth);
+      touch.layout(numCards);
       if (touch.limit)
         return cards.map((_, index) => ({ ...handPos, x: touch.x(index) }));
     }
     if (handPos.theta === 0) {
-      spacing = Math.floor(432 / (numCards + 1));
-      handWidth = (numCards - 1) * spacing + cardWidth;
+      spacing = userHandSpacing(numCards);
+      handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
         currCardPos = cards[i].getPosition();
         currCardPos.x =
-          handPos.x - Math.floor(0.5 * (handWidth - cardWidth)) + spacing * i;
+          handPos.x - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);
       }
     } else if (handPos.theta === 180) {
@@ -64,11 +69,11 @@ export class Player extends Actor {
       if (spacing > 22) {
         spacing = 15;
       }
-      handWidth = (numCards - 1) * spacing + cardWidth;
+      handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
         currCardPos = cards[i].getPosition();
         currCardPos.x =
-          handPos.x - Math.floor(0.5 * (handWidth - cardWidth)) + spacing * i;
+          handPos.x - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);
       }
     } else {
@@ -76,11 +81,11 @@ export class Player extends Actor {
       if (spacing > 22) {
         spacing = 15;
       }
-      handWidth = (numCards - 1) * spacing + cardWidth;
+      handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
         currCardPos = cards[i].getPosition();
         currCardPos.y =
-          handPos.y - Math.floor(0.5 * (handWidth - cardWidth)) + spacing * i;
+          handPos.y - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);
       }
     }

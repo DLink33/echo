@@ -1048,7 +1048,7 @@ export class Game {
   cancelRound() {
     this.cancelOpponentTurn();
     this.touchCard = null;
-    this.touchHand?.layout(0, 0);
+    this.touchHand?.layout(0);
     this.readyToDeal = false;
     this.dismissShieldResponse();
     this.roundController?.abort();

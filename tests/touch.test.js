@@ -6,7 +6,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test.each([7, 15, 30, 52])(
+test.each([12, 15, 30, 52])(
   'scrolls a crowded %i-card hand without changing order',
   count => {
     const hand = new TouchHand();
@@ -16,7 +16,7 @@ test.each([7, 15, 30, 52])(
       transform: {},
     }));
     const order = cards.slice();
-    hand.layout(count, 344);
+    hand.layout(count);
     expect(hand.limit).toBeGreaterThan(0);
     hand.reveal(cards.at(-1), cards);
     expect(hand.offset).toBe(hand.limit);
@@ -24,10 +24,16 @@ test.each([7, 15, 30, 52])(
     hand.scrollTo(-500, cards);
     expect(hand.offset).toBe(0);
     expect(cards).toEqual(order);
-    hand.layout(7, 374);
+    hand.layout(11);
     expect(hand.limit).toBe(0);
   }
 );
+
+test.each([0, 1, 7, 11])('keeps the normal layout for %i cards', count => {
+  const hand = new TouchHand();
+  hand.layout(count);
+  expect(hand.limit).toBe(0);
+});
 
 test('only a short, uninterrupted tap reaches the board once', () => {
   vi.useFakeTimers();
