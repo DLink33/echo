@@ -14,6 +14,7 @@ import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
 import { EchoBombEffect, ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
+import { bindTouch, HAND_SCALE } from './touch.js';
 import { CardHelp } from './card-help.js';
 import { EffectMessages } from './effect-messages.js';
 import { STANDARD_RULES, canOpenRound } from './game-rules.js';
@@ -182,6 +183,7 @@ export class Game {
     if (difficulty === this.getPlayerDifficulty(seat)) return true;
     const human = difficulty === 'human';
     if (player.isUser !== human) {
+      this.touchCard = null;
       this.comboSelection = null;
       this.setHoveredCard(null);
       for (const card of player.hand.cards) card.faceUp = human;
@@ -281,6 +283,7 @@ export class Game {
     this.canvas.addEventListener('click', this.handleBoardClick);
     document.addEventListener('keydown', this.handleKeyDown);
     this.cardHelp = new CardHelp(this.canvas);
+    this.unbindTouch = bindTouch(this);
     this.loop();
   }
   stop() {
@@ -289,6 +292,7 @@ export class Game {
     this.canvas?.removeEventListener('mouseleave', this.handleMouseLeave);
     this.canvas?.removeEventListener('click', this.handleBoardClick);
     document.removeEventListener('keydown', this.handleKeyDown);
+    this.unbindTouch?.();
     this.cardHelp?.destroy();
     this.cardHelp = null;
     clearInterval(this.intervalId);
@@ -297,10 +301,14 @@ export class Game {
   handleMouseMove(event) {
     this.setHoveredCard(this.userCardAt(event, true));
   }
-  handleBoardClick(event) {
+  handleBoardClick(event, touch = false) {
     if (this.isPaused) return;
     const player = this.echo.players[0];
     if (!player.isUser) return;
+    if (touch && this.readyToDeal) {
+      this.onDealTap?.(event);
+      return;
+    }
     if (this.forcedDraw) {
       const { drawPile } = this.echo.deck;
       const { x, y } = boardPoint(event);
@@ -316,16 +324,40 @@ export class Game {
     if (this.isRunning && this.effectMessages?.isPlaying) return;
     const card = this.userCardAt(event);
     const { discardPile, drawPile } = this.echo.deck;
+    const point = card ? null : boardPoint(event);
+    const top = discardPile.cards.at(-1);
+
+    if (
+      touch &&
+      !card &&
+      (this.touchCard || this.comboSelection) &&
+      !this.playInProgress
+    ) {
+      const { x, y } = point;
+      if (
+        !cardContainsPoint(discardPile, x, y) &&
+        !(top && cardContainsPoint(top, x, y))
+      ) {
+        this.clearSelection();
+        return;
+      }
+      if (this.touchCard) {
+        player.playCard(this.touchCard).catch(console.error);
+        return;
+      }
+    }
     if (this.comboSelection) {
       if (!player.hasTurn || this.playInProgress) return;
       if (card) {
+        const size = this.comboSelection.lifts.size;
         this.selectComboCompanion(card);
+        if (touch && this.comboSelection?.lifts.size === size)
+          this.onTouchHint?.('That card cannot join this combination.');
       } else if (this.comboReady) {
-        const { x, y } = boardPoint(event);
         const target = this.comboSelection.fromDiscard
           ? this.comboSelection.card
           : discardPile;
-        if (cardContainsPoint(target, x, y)) {
+        if (touch || cardContainsPoint(target, point.x, point.y)) {
           const { bombs, card, companions } = this.comboSelection;
           if (bombs?.length === COLORS.length) {
             this.playEchoBomb(player).catch(console.error);
@@ -339,7 +371,14 @@ export class Game {
       return;
     }
     if (card) {
-      if (this.isEligibleEchoBomb(card) && this.canPlayEchoBomb(player)) {
+      const echoBomb =
+        this.isEligibleEchoBomb(card) && this.canPlayEchoBomb(player);
+      if (touch && !echoBomb && !this.canPlayCard(player, card)) {
+        this.onTouchHint?.('That card cannot be played now.');
+        return;
+      }
+      this.touchCard = null;
+      if (echoBomb) {
         this.comboSelection = { bombs: [card], lifts: new Map() };
         this.startComboLift(card);
         this.onTurnChange?.();
@@ -358,12 +397,14 @@ export class Game {
         this.onTurnChange?.();
         return;
       }
-      player.playCard(card).catch(console.error);
+      if (touch) {
+        this.touchCard = card;
+        this.onTurnChange?.();
+      } else player.playCard(card).catch(console.error);
       return;
     }
 
-    const { x, y } = boardPoint(event);
-    const top = discardPile.cards.at(-1);
+    const { x, y } = point;
     if (top?.type === 'sequence' && cardContainsPoint(top, x, y)) {
       const run = this.discardRun(player);
       if (run) {
@@ -381,6 +422,11 @@ export class Game {
     if (cardContainsPoint(drawPile.cards.at(-1) ?? drawPile, x, y)) {
       this.drawCards(player).catch(console.error);
     }
+  }
+  clearSelection() {
+    this.touchCard = null;
+    this.comboSelection = null;
+    this.onTurnChange?.();
   }
   usesCompanions(player, card) {
     return (
@@ -474,9 +520,12 @@ export class Game {
   }
   async handleKeyDown(event) {
     if (this.isPaused) return;
-    if (event.key === 'Escape' && this.comboSelection && !this.playInProgress) {
-      this.comboSelection = null;
-      this.onTurnChange?.();
+    if (
+      event.key === 'Escape' &&
+      (this.comboSelection || this.touchCard) &&
+      !this.playInProgress
+    ) {
+      this.clearSelection();
       return;
     }
     if (
@@ -493,6 +542,10 @@ export class Game {
       return;
     }
 
+    return this.sortHand();
+  }
+  async sortHand() {
+    if (this.isPaused) return;
     const deal = this.dealFinished;
     try {
       await deal;
@@ -588,11 +641,39 @@ export class Game {
         mimic = { rank: this.mimicFaces.get(currentActor), progress: 1 };
       }
       const cardLift = this.cardLiftFor(currentActor, lift);
+      const enlarged =
+        this.touchHand?.limit && userCards.includes(currentActor);
+      const selected =
+        this.touchHand &&
+        (this.touchCard === currentActor ||
+          this.comboSelection?.lifts.has(currentActor));
+      if (enlarged || selected) {
+        const { x, y } = currentActor.pos;
+        ctx.save();
+        if (enlarged) {
+          ctx.translate(x, y - cardLift);
+          ctx.scale(HAND_SCALE, HAND_SCALE);
+          ctx.translate(-x, cardLift - y);
+        }
+        if (selected) {
+          ctx.strokeStyle = '#ffe16a';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x - 36, y - cardLift - 51, 72, 102);
+        }
+      }
       currentActor.draw(faceUp, cardLift, tilt, mimic);
+      if (enlarged || selected) ctx.restore();
       if (helpPoint) {
         const { x, y } = helpPoint;
         if (
-          cardContainsPoint(currentActor, x, y, cardLift, tilt) ||
+          cardContainsPoint(
+            currentActor,
+            x,
+            y,
+            cardLift,
+            tilt,
+            enlarged ? HAND_SCALE : 1
+          ) ||
           (currentActor === this.hoveredCard &&
             cardContainsPoint(currentActor, x, y))
         ) {
@@ -615,19 +696,34 @@ export class Game {
       ctx.restore();
     }
     if (this.battleReveal) drawBattleTotals(ctx, this.battleReveal);
-    this.shieldResponse?.controls.position(this.shieldLift(now));
+    if (this.shieldResponse) {
+      const { controls } = this.shieldResponse;
+      this.touchHand?.reveal(controls.card, userCards);
+      controls.position(this.shieldLift(now));
+    }
     this.drawCardCounts(ctx, now);
-    if (this.comboSelection && !this.playInProgress) {
+    if (this.touchHand?.limit && userCards.length) {
+      const { offset, limit } = this.touchHand;
+      ctx.fillStyle = '#ffe16a';
+      ctx.fillRect(
+        4 + (492 * offset) / (500 + limit),
+        492,
+        (492 * 500) / (500 + limit),
+        4
+      );
+    }
+    const verb = this.touchHand ? 'Tap' : 'Click';
+    if ((this.comboSelection || this.touchCard) && !this.playInProgress) {
       const { x, y } = deck.discardPile.pos;
-      const readyToFuse = this.comboSelection.bombs?.length === COLORS.length;
+      const readyToFuse = this.comboSelection?.bombs?.length === COLORS.length;
       ctx.fillStyle = readyToFuse ? '#8ad8bd' : 'white';
       ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(
         readyToFuse
-          ? 'Click to fuse'
-          : this.comboReady
-            ? 'Click to play'
+          ? verb + ' to fuse'
+          : this.touchCard || this.comboReady
+            ? verb + ' to play'
             : this.comboSelection.bombs
               ? `Bombs ${this.comboSelection.bombs.length}/4`
               : 'Select cards in hand',
@@ -635,14 +731,14 @@ export class Game {
         y + 68
       );
     }
-    if (players[0].isUser && this.canDraw(players[0])) {
+    if (!this.touchCard && players[0].isUser && this.canDraw(players[0])) {
       const drawCount = this.drawCountFor(players[0]);
       const { x, y } = (deck.drawPile.cards.at(-1) ?? deck.drawPile).pos;
       ctx.fillStyle = 'white';
       ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       const label = this.forcedDraw
-        ? `Click to draw ${drawCount}`
+        ? `${verb} to draw ${drawCount}`
         : this.isBombFinishPending
           ? 'Let Bomb win'
           : this.drawnCard || !deck.drawableCount
@@ -723,7 +819,14 @@ export class Game {
         // Keep the resting slot active as the card lifts away from the pointer.
         const offset = this.cardLiftFor(actor, lift);
         return (
-          cardContainsPoint(actor, x, y, offset) ||
+          cardContainsPoint(
+            actor,
+            x,
+            y,
+            offset,
+            0,
+            this.touchHand?.limit ? HAND_SCALE : 1
+          ) ||
           (keepRestingSlot && offset > 0 && cardContainsPoint(actor, x, y))
         );
       }) ?? null
@@ -746,6 +849,7 @@ export class Game {
   }
   cardLiftFor(card, hoverLift) {
     if (card === this.shieldResponse?.controls.card) return this.shieldLift();
+    if (card === this.touchCard) return COMBO_LIFT;
     const selected = this.comboSelection?.lifts.get(card);
     if (selected) {
       const progress = Math.min(
@@ -919,6 +1023,8 @@ export class Game {
 
   cancelRound() {
     this.cancelOpponentTurn();
+    this.touchCard = null;
+    this.touchHand?.layout(0, 0);
     this.readyToDeal = false;
     this.dismissShieldResponse();
     this.roundController?.abort();
@@ -1469,6 +1575,7 @@ export class Game {
 
       this.dismissShieldResponse({ acceptAttack: true });
       const leadLift = this.cardLiftFor(card, this.getHoverLift());
+      this.touchCard = null;
       this.setHoveredCard(null);
       this.drawnCard = null;
       this.drawPlayOptions = null;
@@ -2337,6 +2444,7 @@ export class Game {
     signal.throwIfAborted();
     this.opponentMemory.observeDraw(player, drawn);
     const cards = player.hand.cards.filter(card => !before.has(card));
+    if (player.isUser) this.touchHand?.reveal(cards.at(-1), player.hand.cards);
     if (drawn)
       this.onEvent?.({
         type: 'draw',
@@ -2558,6 +2666,7 @@ export class Game {
     return true;
   }
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
+    this.touchCard = null;
     this.drawnCard = null;
     this.drawPlayOptions = null;
     this.comboSelection = null;

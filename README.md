@@ -24,6 +24,12 @@ Only a manual run publishes to [Echo on GitHub Pages](https://dlink33.github.io/
 
 To preview the production build locally, run `npm run build`, then `npx vite preview --base=/echo/` and open the printed URL under `/echo/`.
 
+### Touch controls
+
+On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap another card to change your choice, or tap empty table space to cancel. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Pause lets you restart.
+
+For a Bomb or Sequence, tap the lead and then its fuel or run in order. Tap a selected card to undo it. Tap the discard pile to confirm. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+
 ### Playing a round
 
 Select **Start** or press **Enter** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.

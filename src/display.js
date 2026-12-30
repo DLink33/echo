@@ -282,7 +282,7 @@ export class TurnGlow {
   }
 }
 
-export function cardContainsPoint(card, x, y, lift = 0, tilt = 0) {
+export function cardContainsPoint(card, x, y, lift = 0, tilt = 0, scale = 1) {
   const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
   const dx = x - card.pos.x;
   const dy = y - (card.pos.y - lift);
@@ -292,7 +292,8 @@ export function cardContainsPoint(card, x, y, lift = 0, tilt = 0) {
   const localX = dx * cos + dy * sin;
   const localY = dy * cos - dx * sin;
   return (
-    Math.abs(localX) <= spriteWidth / 2 && Math.abs(localY) <= spriteHeight / 2
+    Math.abs(localX) <= (scale * spriteWidth) / 2 &&
+    Math.abs(localY) <= (scale * spriteHeight) / 2
   );
 }
 

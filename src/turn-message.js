@@ -37,6 +37,9 @@ function currentTurnMessage(game) {
     return `${player.name} is releasing the Echo Bomb.`;
   }
 
+  if (game.touchCard)
+    return 'Tap the discard pile to play or empty space to cancel.';
+
   if (player.isUser && game.comboSelection?.bombs) {
     const { bombs } = game.comboSelection;
     if (bombs.length === 4)

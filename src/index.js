@@ -37,6 +37,11 @@ const wildColorStatus = document.querySelector('#wild-color-status');
 
 function announce(text) {
   statusText.textContent = text;
+  query('touch-hint').textContent = text
+    .replaceAll('Click', 'Tap')
+    .replaceAll('click', 'tap')
+    .replace('Tap the lead card again or press Esc to cancel.', '')
+    .replace('Press Esc to cancel.', 'Tap empty space to cancel.');
 }
 
 const query = id => document.querySelector('#' + id);
@@ -206,6 +211,7 @@ try {
         )
     );
     query('spectator-visibility').hidden = !spectating || skipping;
+    query('sort-button').hidden = spectating || skipping;
     skipButton.hidden = !spectating || skipping;
   }
 
@@ -460,6 +466,7 @@ try {
   function setRoundBusy(value) {
     busy = value;
     pauseButton.disabled = value;
+    query('sort-button').disabled = value;
   }
 
   async function prepareRound(table, { returnedCards = 0 } = {}) {
@@ -609,6 +616,10 @@ try {
     table.onHandSortChange = sortByValue =>
       profile.save({ ...profile.preferences, sortByValue });
     table.onRoundEnd = outcome => settleRound(table, outcome);
+    table.onDealTap = handleDeal;
+    table.onTouchHint = message => {
+      query('touch-hint').textContent = message;
+    };
     table.onTurnChange = () => {
       if (game !== table) return;
       if (!table.echo.winner && !skipping) announce(turnMessage(table));
@@ -733,6 +744,7 @@ try {
     pause.close();
     resumeGame();
   });
+  query('sort-button').addEventListener('click', () => game?.sortHand());
   pauseButton.addEventListener('click', () => openPause());
   skipButton.addEventListener('click', startSkip);
   showHands.addEventListener('change', () => {
@@ -771,10 +783,11 @@ try {
         ? 'pointer'
         : '';
   });
-  canvas.addEventListener('click', event => {
+  function handleDeal(event) {
     if (!game?.readyToDeal || game.isPaused || !overDrawPile(event)) return;
     dealRound(game);
-  });
+  }
+  canvas.addEventListener('click', handleDeal);
 
   document.addEventListener('keydown', event => {
     if (

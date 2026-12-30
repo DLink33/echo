@@ -2,13 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/x-icon" sizes="100x100" href="./favicon.ico" />
     <link rel="stylesheet" href="styles/typography.css" />
     <link rel="stylesheet" href="styles/style.css" />
     <link rel="stylesheet" href="styles/wild-color-picker.css" />
     <link rel="stylesheet" href="styles/card-help.css" />
     <link rel="stylesheet" href="styles/shield-response.css" />
+    <link rel="stylesheet" href="styles/mobile.css" />
     <title>Echo Game</title>
   </head>
   <body>
@@ -89,6 +90,10 @@
           <form method="dialog"><button type="submit">Close</button></form>
         </header>
         <div class="help-content">
+          <h3>Touch controls</h3>
+          <p>On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap another card to change your choice, or tap empty table space to cancel. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Pause lets you restart.</p>
+          <p>For a Bomb or Sequence, tap the lead and then its fuel or run in order. Tap a selected card to undo it. Tap the discard pile to confirm. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.</p>
+          <h3>Playing a round</h3>
           <p>Click the draw pile after shuffling to deal. In Quick Game, go out to win. In Elimination, survive across rounds or play an Echo Bomb to win the match.</p>
           <p>Elimination starts at 100 points by default. After an ordinary round, the winner keeps their points. Other players lose the value of their full hand. Numbers cost face value, colored actions cost 8, and wilds cost 12. Players at zero or below are out.</p>
           <p>If carryover is enabled, survivors can keep cards after scoring. The dealer tops up hands below seven. Each round win earns one ticket, and the Elimination champion earns five more.</p>
@@ -115,6 +120,7 @@
       </p>
       </div>
       <aside id="match-hud" class="match-hud" aria-label="Players and standings" hidden>
+        <p id="touch-hint" aria-hidden="true"></p>
         <h2 id="round-label"></h2>
         <table class="match-standings" aria-labelledby="round-label">
           <thead id="standings-head">
@@ -133,6 +139,7 @@
         </label>
         <div class="match-actions">
           <button id="pause-button" type="button">Pause</button>
+          <button id="sort-button" type="button">Sort</button>
           <button id="skip-match" type="button" hidden>Skip to Results</button>
         </div>
       </aside>

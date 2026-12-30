@@ -44,6 +44,12 @@ export class Player extends Actor {
     let spacing;
     let handWidth;
     let currCardPos;
+    const touch = this.isUser && this.game?.touchHand;
+    if (touch) {
+      touch.layout(numCards, this.game.canvas.clientWidth);
+      if (touch.limit)
+        return cards.map((_, index) => ({ ...handPos, x: touch.x(index) }));
+    }
     if (handPos.theta === 0) {
       spacing = Math.floor(432 / (numCards + 1));
       handWidth = (numCards - 1) * spacing + cardWidth;

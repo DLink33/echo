@@ -172,6 +172,8 @@ async function loadMenu(mode = 'quick') {
     'results-body',
     'results-actions',
     'pause-button',
+    'sort-button',
+    'touch-hint',
   ]) {
     elements['#' + id] = element({
       showModal() {

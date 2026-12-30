@@ -1,0 +1,183 @@
+#display {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#touch-hint,
+#sort-button {
+  display: none;
+}
+
+.card-preview button {
+  float: right;
+  position: sticky;
+  top: 0;
+  min-height: 44px;
+  font: inherit;
+}
+
+.card-preview canvas {
+  display: block;
+  margin: auto;
+}
+
+.card-preview p {
+  white-space: pre-line;
+  font: 0.9rem/1.5 var(--mono-font);
+}
+
+@media (any-pointer: coarse), (max-width: 600px), (max-height: 500px) {
+  body {
+    --safe-x: max(4px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --safe-top: max(4px, env(safe-area-inset-top));
+    --safe-bottom: max(4px, env(safe-area-inset-bottom));
+    --available: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    --board-size: min(508px, 100vw - 2 * var(--safe-x), var(--available));
+    padding: var(--safe-top) var(--safe-x) var(--safe-bottom);
+  }
+
+  .game-shell {
+    gap: 6px;
+  }
+
+  @media (orientation: portrait) {
+    .game-shell:has(.match-hud:not([hidden])) {
+      align-self: start;
+      margin-top: max(0px, (var(--available) - var(--board-size) - 290px) / 2);
+    }
+
+    .game-board:has(#start-button[aria-expanded='true']):has(
+        .board-menu:not([hidden])
+      ) {
+      grid-template-rows: min(var(--available), max(32rem, var(--board-size)));
+    }
+  }
+
+  .match-hud:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    font-size: 0.8rem;
+  }
+
+  .match-hud .match-actions {
+    order: -2;
+    margin: 0;
+  }
+
+  .match-hud button {
+    flex: 1;
+  }
+
+  #sort-button:not([hidden]),
+  #touch-hint {
+    display: block;
+  }
+
+  #touch-hint {
+    order: -1;
+    margin: 6px 0;
+    color: #8ad8bd;
+    overflow-wrap: anywhere;
+  }
+
+  #round-label {
+    margin: 0;
+  }
+
+  .match-standings :is(th, td) {
+    padding: 2px 3px;
+  }
+
+  .game-shell :is(button, input, select, .spectator-switch),
+  .companion-picker button,
+  .shield-response button,
+  .shield-response .shield-alternate {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .shield-response {
+    grid-template-columns: 44px 44px;
+    transform: translate(-50%, calc(-100% - 12px));
+  }
+
+  .shield-response .shield-alternate {
+    grid-column: 3;
+  }
+
+  .board-menu:has(#start-button[aria-expanded='true']) {
+    margin: 5px;
+    padding: 8px 12px;
+    background: rgb(7 11 17 / 86%);
+    align-items: center;
+    overflow: auto;
+  }
+
+  .board-menu:has(#start-button[aria-expanded='true']) .menu-content {
+    width: min(100%, 20rem);
+  }
+
+  #menu-options,
+  .menu-option-list,
+  #elimination-settings,
+  #opponent-personalities {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .menu-content {
+    flex: none;
+  }
+
+  .board-menu .menu-setting,
+  #elimination-settings .menu-setting {
+    font-size: 1rem;
+    grid-template-columns: min(8em, 46%) minmax(0, 1fr);
+    width: 100%;
+    align-items: center;
+  }
+
+  .menu-links,
+  #start-button {
+    font-size: 1rem;
+  }
+
+  #help-dialog,
+  .match-dialog,
+  body .companion-picker {
+    max-height: calc(var(--available) - 12px);
+    width: min(34rem, 100vw - 2 * var(--safe-x) - 12px);
+    max-width: none;
+    overflow: auto;
+  }
+
+  .wild-color-picker {
+    top: clamp(72px, var(--canvas-center-y), 100dvh - 72px);
+    left: clamp(
+      min(11rem, 50vw),
+      var(--canvas-center-x),
+      100vw - min(11rem, 50vw)
+    );
+    width: min(22rem, 100vw - 2 * var(--safe-x) - 12px);
+  }
+
+  @media (orientation: landscape) and (min-width: 550px) {
+    .game-shell:has(.match-hud:not([hidden])) {
+      --board-size: min(
+        508px,
+        100vw - 2 * var(--safe-x) - 218px,
+        var(--available)
+      );
+      grid-template-columns: var(--board-size) minmax(212px, 16rem);
+    }
+
+    .match-hud {
+      box-sizing: border-box;
+      max-height: var(--available);
+      overflow: auto;
+    }
+  }
+}

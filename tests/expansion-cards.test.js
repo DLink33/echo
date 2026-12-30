@@ -45,7 +45,7 @@ function setupRound(
   return { game, deck, players };
 }
 
-function boardClicks(game) {
+function boardClicks(game, touch = false) {
   for (const [index, card] of game.echo.players[0].hand.cards.entries()) {
     card.setPosition({ x: 75 + index * 75, y: 428, theta: 0 });
   }
@@ -60,12 +60,70 @@ function boardClicks(game) {
     clientHeight: 500,
   };
   return card =>
-    game.handleBoardClick({
-      currentTarget: canvas,
-      offsetX: card.pos.x,
-      offsetY: card.pos.y - game.cardLiftFor(card, 0),
-    });
+    game.handleBoardClick(
+      {
+        currentTarget: canvas,
+        offsetX: card.pos.x,
+        offsetY: card.pos.y - game.cardLiftFor(card, 0),
+      },
+      touch
+    );
 }
+
+test('touch selects, changes, rejects and cancels before playing or drawing', async () => {
+  const first = number('red', 1);
+  const second = number('red', 2);
+  const illegal = number('blue', 4);
+  const { game, deck, players } = setupRound(
+    [[first, second, illegal], [number('blue', 5)]],
+    [number('yellow', 3)]
+  );
+  const tap = boardClicks(game, true);
+  deck.discardPile.cards.at(-1).setPosition(deck.discardPile.pos);
+  const play = vi.spyOn(players[0], 'playCard').mockResolvedValue(true);
+  const draw = vi.spyOn(game, 'drawCards').mockResolvedValue(true);
+  game.onTouchHint = vi.fn();
+  tap(first);
+  expect(game.cardLiftFor(first, 0)).toBeGreaterThan(0);
+  tap(second);
+  tap(illegal);
+  expect(game.onTouchHint).toHaveBeenCalled();
+  expect(game.touchCard).toBe(second);
+  expect(play).not.toHaveBeenCalled();
+  tap(deck.discardPile);
+  expect(play).toHaveBeenCalledExactlyOnceWith(second);
+  tap(deck.drawPile);
+  expect(game.touchCard).toBeNull();
+  expect(draw).not.toHaveBeenCalled();
+  tap(deck.drawPile);
+  expect(draw).toHaveBeenCalledExactlyOnceWith(players[0]);
+});
+
+test('touch keeps incomplete combinations and removes fuel or cancels on the table', () => {
+  const bomb = action('bomb', 'red');
+  const fuel = number('red', 2);
+  const { game, deck, players } = setupRound([
+    [bomb, fuel],
+    [number('blue', 5)],
+  ]);
+  const tap = boardClicks(game, true);
+  deck.discardPile.cards.at(-1).setPosition(deck.discardPile.pos);
+  const play = vi.spyOn(players[0], 'playCard').mockResolvedValue(true);
+  tap(bomb);
+  tap(deck.discardPile);
+  expect(game.comboSelection.card).toBe(bomb);
+  expect(play).not.toHaveBeenCalled();
+  tap(fuel);
+  expect(game.comboReady).toBe(true);
+  tap(fuel);
+  expect(game.comboReady).toBe(false);
+  tap({ pos: { x: 30, y: 120 } });
+  expect(game.comboSelection).toBeNull();
+  tap(bomb);
+  tap(fuel);
+  tap(deck.discardPile);
+  expect(play).toHaveBeenCalledExactlyOnceWith(bomb, undefined, [fuel]);
+});
 
 function drawEffectFrames(game) {
   const ctx = {
