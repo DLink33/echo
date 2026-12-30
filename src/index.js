@@ -443,7 +443,7 @@ try {
       table.effectMessages?.show((winner + ' wins!').toUpperCase(), {
         motion: 'victory',
         color: '#f8d47f',
-        duration: 3500,
+        duration: 2750,
       });
       announce(winner + ' wins the round!');
     }

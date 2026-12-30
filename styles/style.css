@@ -575,6 +575,13 @@ button.carryover-card {
   translate: -50% 0;
 }
 
+#start-button[aria-expanded='true']:enabled {
+  color: #ffe5a3;
+  text-shadow:
+    0 2px 4px #05070b,
+    0 0 8px rgb(248 212 127 / 45%);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   #start-button {
     transition:
@@ -584,6 +591,10 @@ button.carryover-card {
 
   #start-button[aria-expanded='false']:enabled {
     animation: start-pulse 2.8s ease-in-out infinite;
+  }
+
+  #start-button[aria-expanded='true']:enabled {
+    animation: start-glow 1.8s ease-in-out infinite;
   }
 
   #menu-options {
@@ -630,6 +641,16 @@ button.carryover-card {
   @keyframes start-pulse {
     50% {
       scale: 1.06;
+    }
+  }
+
+  @keyframes start-glow {
+    50% {
+      color: #fff5d6;
+      text-shadow:
+        0 2px 4px #05070b,
+        0 0 12px rgb(255 217 129 / 90%),
+        0 0 20px rgb(248 212 127 / 55%);
     }
   }
 }

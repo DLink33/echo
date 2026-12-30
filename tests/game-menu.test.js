@@ -273,7 +273,7 @@ async function loadMenu(mode = 'quick') {
     drawEffectFrame,
     finishReveal() {
       drawEffectFrame(0);
-      drawEffectFrame(3500);
+      drawEffectFrame(2750);
     },
     finishShuffle: () => finishShuffle(true),
     elements,
@@ -492,10 +492,11 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   drawEffectFrame(0);
   drawEffectFrame(1200);
   expect(menu.hidden).toBe(true);
-  drawEffectFrame(1216);
-  drawEffectFrame(4715);
+  const revealStart = 1216;
+  drawEffectFrame(revealStart);
+  drawEffectFrame(revealStart + 2749);
   expect(menu.hidden).toBe(true);
-  drawEffectFrame(4716);
+  drawEffectFrame(revealStart + 2750);
   expect(winner.textContent).toBe('PLAYER 1 WINS!');
   expect(menu.hidden).toBe(false);
   expect(winActions.hidden).toBe(false);
@@ -628,9 +629,9 @@ test('Elimination shows intermission and deposits the round ticket before contin
   expect(status.textContent).toBe('Player 1 wins the round!');
   expect(window.game.effectMessages.has('PLAYER 1 WINS!')).toBe(true);
   drawEffectFrame(0);
-  drawEffectFrame(3499);
+  drawEffectFrame(2749);
   expect(elements['#match-results'].open).toBeFalsy();
-  drawEffectFrame(3500);
+  drawEffectFrame(2750);
   expect(elements['#match-results'].open).toBe(true);
   expect(elements['#results-title'].textContent).toBe(
     'Round 1 · Player 1 wins'
