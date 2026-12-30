@@ -62,9 +62,14 @@ function inputNumber(min, max, value) {
   return input;
 }
 
+let fieldId = 0;
+
 function field(label, control) {
   const node = element('label', undefined, 'online-field');
-  node.append(element('span', label), control);
+  const caption = element('span', label);
+  caption.id = 'online-field-' + ++fieldId;
+  control.setAttribute('aria-labelledby', caption.id);
+  node.append(caption, control);
   return node;
 }
 
@@ -140,7 +145,12 @@ export function setupMultiplayer(root, exit) {
       settings = state.room.settings;
       preference('settings', settings);
     }
-    if (phaseChanged && modal.open) modal.close();
+    if (
+      modal.open &&
+      (phaseChanged ||
+        (form?.decision && form.decision !== state.room?.table?.pending?.id))
+    )
+      modal.close();
     render();
   }
 
@@ -178,7 +188,7 @@ export function setupMultiplayer(root, exit) {
     exit();
   }
 
-  function open(title, fields, submitLabel, submit, detail) {
+  function open(title, fields, submitLabel, submit, detail, decision) {
     const heading = element('h2', title);
     modal.setAttribute('aria-label', title);
     const body = element('form');
@@ -203,7 +213,7 @@ export function setupMultiplayer(root, exit) {
         save.disabled = true;
       }
     });
-    form = { error, submit: save, action: null };
+    form = { error, submit: save, action: null, decision };
     modal.replaceChildren(heading, body);
     if (!modal.open) modal.showModal();
     fields[0]?.querySelector('input, select')?.focus();

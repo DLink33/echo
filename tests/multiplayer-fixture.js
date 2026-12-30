@@ -1,4 +1,7 @@
 import { createLobbyService } from '../server/lobbies.mjs';
+import { DEFAULT_SETTINGS } from '../src/multiplayer/settings.js';
+import { chooseOpponentMove } from '../src/components/opponent-strategy.js';
+import { seededRandom } from '../scripts/seeded-random.mjs';
 
 export function fakeClock() {
   let now = 0;
@@ -70,4 +73,81 @@ export function fixture(options = {}) {
     };
   }
   return { clock, service, player };
+}
+
+const quick = { ...DEFAULT_SETTINGS, mode: 'quick' };
+export const scope = table => ({
+  match: table.match,
+  decision: table.pending?.id,
+});
+
+export function begin({
+  cpus = [],
+  guests = ['Lark'],
+  settings = quick,
+  seed = 43,
+  pacing = false,
+} = {}) {
+  const test = fixture({ pacing, random: seededRandom(seed) });
+  const host = test.player('Rook');
+  host.create(settings);
+  const room = host.session.room;
+  const humans = [host, ...guests.map(test.player)];
+  for (const [index, cpu] of cpus.entries())
+    host.send('cpu', { seat: 3 - index, cpu });
+  for (const guest of humans.slice(1)) guest.join(room.id);
+  host.send('start');
+  return { ...test, room, host, humans, table: room.table };
+}
+
+export async function playAutomatically({ clock, room, table }, max = 800) {
+  for (let step = 0; step < max && room.phase === 'playing'; step++) {
+    await clock.advance(0);
+    if (room.phase !== 'playing') break;
+    const { pending, game } = table;
+    if (!pending || pending.kind === 'cpu') continue;
+    const seat = pending.seat;
+    const player = game.echo.players[seat];
+    const entry = table.roster[seat];
+    const token = card => table.token(seat, card);
+    let command;
+    if (pending.kind === 'shield') command = { type: 'respond', data: {} };
+    else if (pending.kind === 'forced-draw' || pending.kind === 'detonate')
+      command = { type: 'respond', data: {} };
+    else if (pending.kind === 'color')
+      command = { type: 'respond', data: { color: pending.fallback } };
+    else {
+      const {
+        card,
+        color,
+        companions = [],
+        mimicRank,
+      } = chooseOpponentMove(game, player, 'ethical');
+      const plan = game.planPlay(player, card, companions);
+      if (plan) {
+        const discard = !player.hand.cards.includes(card);
+        command = {
+          type: 'play',
+          data: {
+            card: discard ? undefined : token(card),
+            discard,
+            companions: companions.map(token),
+            color:
+              plan?.isWild && !plan.chooseAfterRefresh
+                ? (color ?? 'red')
+                : undefined,
+            rank: plan.mimicRanks.includes(mimicRank)
+              ? mimicRank
+              : plan.mimicRanks[0],
+          },
+        };
+      } else command = { type: 'draw' };
+    }
+    table.command(entry.session, {
+      match: table.version,
+      decision: pending.id,
+      ...command,
+    });
+  }
+  await clock.advance(0);
 }

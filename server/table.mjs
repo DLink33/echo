@@ -9,6 +9,21 @@ import {
 import { RECOVERY_MS } from '../src/multiplayer/protocol.js';
 import { RequestError } from './transport.mjs';
 
+const FIXED_MS = 15_000;
+const FORCED_DRAW_MS = 7000;
+const REGULAR = ['turn', 'follow-up'];
+const COMMITTED = ['shield', 'color', 'forced-draw', 'detonate'];
+
+function mostHeldColor(player) {
+  const counts = new Map(COLORS.map(color => [color, 0]));
+  for (const card of player.hand.cards)
+    if (counts.has(card.color))
+      counts.set(card.color, counts.get(card.color) + 1);
+  return COLORS.reduce((best, color) =>
+    counts.get(color) > counts.get(best) ? color : best
+  );
+}
+
 const face = card =>
   card
     ? {
@@ -20,11 +35,12 @@ const face = card =>
     : null;
 
 export class Table {
-  constructor(room, { clock, random, publish, close, pacing = true }) {
+  constructor(room, { clock, random, publish, close, notify, pacing = true }) {
     this.room = room;
     this.clock = clock;
     this.publish = () => publish(room);
     this.closeRoom = close;
+    this.notify = notify;
     this.pacing = pacing;
     this.version = ++room.matchVersion;
     this.sequence = 0;
@@ -61,6 +77,7 @@ export class Table {
       slowPlay: room.settings.slowPlay,
       random,
       onEvent: event => this.event(event),
+      onDecision: request => this.request(request),
       ...(pacing
         ? {
             onPresentation: (type, ms, signal, card) =>
@@ -94,7 +111,7 @@ export class Table {
     const seat = this.game.echo.players.indexOf(player);
     const publicEvent = { id: ++this.eventId, type };
     if (seat !== -1) publicEvent.row = this.roster[seat].row;
-    if (['opening', 'play', 'shield'].includes(type))
+    if (['opening', 'play', 'shield', 'discard', 'echo-reveal'].includes(type))
       publicEvent.card = face(card);
     if (type === 'draw') publicEvent.count = event.drawn;
     if (type === 'play')
@@ -109,14 +126,7 @@ export class Table {
   async present(type, ms, signal, card) {
     if (this.fast) return;
     this.presentation = type;
-    if (card)
-      this.event({
-        type: 'play',
-        card,
-        player: this.game.activePlayer,
-        companions: [],
-        fromDiscard: false,
-      });
+    if (card) this.event({ type, card, player: this.game.activePlayer });
     this.publish();
     await new Promise(resolve => {
       const finish = () => {
@@ -176,29 +186,90 @@ export class Table {
       const result = this.match.settle(this.outcome);
       if (result) return this.finish(result.winnerSeat, result.reason);
     }
+    if (this.reviewSeat !== undefined) {
+      const seat = this.reviewSeat;
+      this.reviewSeat = undefined;
+      const host = this.roster[0];
+      if (!this.roster[seat].departed) {
+        if (seat === 0 || host.departed || !host.session.socket)
+          return this.removeIdle(seat);
+        this.openDecision('review', 0, FIXED_MS, { target: seat });
+        return;
+      }
+    }
     if (this.active === null) return;
     const entry = this.roster[this.active];
     if (entry.departed) {
       this.game.passTurn(this.game.activePlayer);
       return this.advance();
     }
-    const kind = entry.session
-      ? this.game.drawnCard
-        ? 'follow-up'
-        : 'turn'
-      : 'cpu';
+    const bomb = this.game.isBombFinishPending;
+    const kind = !entry.session
+      ? 'cpu'
+      : bomb
+        ? 'bomb'
+        : this.game.drawnCard
+          ? 'follow-up'
+          : 'turn';
     const base = this.room.settings.timer * 1000;
-    this.openDecision(
-      kind,
-      this.active,
+    const duration =
       kind === 'cpu'
         ? this.fast
           ? 0
           : this.room.settings.slowPlay
             ? 1600
             : 650
-        : base || null
+        : kind === 'bomb'
+          ? FIXED_MS
+          : !base
+            ? null
+            : kind === 'follow-up'
+              ? Math.max(this.remainingTurn ?? base, FIXED_MS)
+              : base;
+    this.remainingTurn = null;
+    this.openDecision(kind, this.active, duration);
+  }
+
+  request({ signal, player, kind, cards, count, attack }) {
+    const seat = this.game.echo.players.indexOf(player);
+    const fallback = kind === 'color' ? mostHeldColor(player) : undefined;
+    if (
+      signal.aborted ||
+      this.roster[seat].departed ||
+      this.match.activeSeats.length <= 1
+    )
+      return Promise.resolve(fallback);
+    return new Promise(resolve => {
+      const settle = value => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      };
+      const abort = () => settle(fallback);
+      signal.addEventListener('abort', abort, { once: true });
+      this.openDecision(
+        kind,
+        seat,
+        kind === 'forced-draw' ? FORCED_DRAW_MS : FIXED_MS,
+        { settle, fallback, cards, count, attack }
+      );
+    });
+  }
+
+  settlePrompt(value) {
+    const decision = this.clearDecision();
+    decision.settle(value);
+    this.publish();
+  }
+
+  removeIdle(seat) {
+    const entry = this.roster[seat];
+    this.notify(
+      entry.session,
+      'You were removed after ' + entry.misses + ' missed turns.'
     );
+    this.depart(entry.session);
+    if (this.room.phase === 'playing' && !this.busy && !this.pending)
+      this.advance();
   }
 
   openDecision(kind, seat, duration, extra = {}) {
@@ -238,20 +309,38 @@ export class Table {
   }
 
   expire(decision) {
+    if (COMMITTED.includes(decision.kind))
+      return this.settlePrompt(decision.fallback);
     this.clearDecision();
     const player = this.game.echo.players[decision.seat];
-    if (decision.kind === 'cpu')
-      return this.run(() => this.game.playOpponentTurn());
-    if (decision.kind === 'follow-up')
+    if (decision.kind === 'review') return this.removeIdle(decision.target);
+    if (decision.kind === 'cpu') {
+      return this.run(async () => {
+        if (
+          !(await this.game.playOpponentTurn()) &&
+          !(await this.game.drawCards(player))
+        )
+          this.game.passTurn(player);
+      });
+    }
+    if (decision.kind === 'follow-up' || decision.kind === 'bomb')
       return this.run(() => this.game.drawCards(player));
+    const entry = this.roster[decision.seat];
+    entry.misses++;
+    if (entry.misses >= this.room.settings.misses)
+      this.reviewSeat = decision.seat;
     this.run(() => this.game.passTurn(player));
   }
 
   freeze(seat) {
     const decision = this.pending;
+    if (decision?.seat === seat && decision.kind === 'review') {
+      this.clearDecision();
+      return this.removeIdle(decision.target);
+    }
     if (
       decision?.seat !== seat ||
-      decision.kind !== 'turn' ||
+      !REGULAR.includes(decision.kind) ||
       decision.deadline === null ||
       decision.paused ||
       decision.frozen >= RECOVERY_MS
@@ -326,9 +415,36 @@ export class Table {
       (pending.deadline !== null && this.clock.now() >= pending.deadline)
     )
       throw new RequestError('That decision is no longer available.');
+    if (pending.kind === 'review') {
+      if (!['keep-player', 'remove-player'].includes(type))
+        throw new RequestError('Choose whether to keep or remove the player.');
+      this.clearDecision();
+      if (type === 'remove-player') return this.removeIdle(pending.target);
+      this.roster[pending.target].misses = 0;
+      return this.advance();
+    }
+    if (COMMITTED.includes(pending.kind)) {
+      if (type !== 'respond')
+        throw new RequestError('Respond to the current prompt first.');
+      if (pending.kind === 'color') {
+        if (!COLORS.includes(data.color))
+          throw new RequestError('Choose a legal color.');
+        return this.settlePrompt(data.color);
+      }
+      if (pending.kind === 'shield' && data.card !== undefined) {
+        const chosen = pending.cards.find(
+          card => this.token(seat, card) === data.card
+        );
+        if (!chosen) throw new RequestError('Choose a legal Shield.');
+        return this.settlePrompt(chosen);
+      }
+      return this.settlePrompt(pending.fallback);
+    }
     const player = this.game.echo.players[seat];
     let execute;
     if (type === 'draw' && this.game.canDraw(player)) {
+      if (pending.kind === 'turn' && pending.deadline !== null)
+        this.remainingTurn = pending.deadline - this.clock.now();
       execute = () => this.game.drawCards(player);
     } else if (type === 'play') {
       if (!Array.isArray(data.companions) || data.companions.length > 10)
@@ -344,7 +460,11 @@ export class Table {
       const needsColor = plan.isWild && !plan.chooseAfterRefresh;
       if (needsColor ? !COLORS.includes(data.color) : data.color !== undefined)
         throw new RequestError('Choose a legal color for this play.');
-      if (data.rank !== undefined && !plan.mimicRanks.includes(data.rank))
+      if (
+        data.rank === undefined
+          ? plan.mimicRanks.length > 1
+          : !plan.mimicRanks.includes(data.rank)
+      )
         throw new RequestError('Choose a legal Mimic rank.');
       execute = () =>
         this.game.playCard(player, card, data.color, companions, data.rank);
@@ -379,11 +499,38 @@ export class Table {
     if (!this.roster.some(entry => entry.session && !entry.departed))
       return this.closeRoom();
     if (this.room.phase === 'results') return this.checkReturn();
+    const pending = this.pending;
+    if (pending?.kind === 'review') {
+      if (pending.target === seat || pending.seat === seat) {
+        this.bury(player);
+        this.clearDecision();
+        if (pending.target !== seat) return this.removeIdle(pending.target);
+        return this.advance();
+      }
+    } else if (
+      pending &&
+      COMMITTED.includes(pending.kind) &&
+      (pending.seat === seat || this.match.activeSeats.length <= 1)
+    ) {
+      return this.settlePrompt(pending.fallback);
+    }
 
     // During an effect, defer moving the hand until the engine has settled.
     if (!this.busy) {
       this.bury(player);
       if (this.pending?.seat === seat || this.match.activeSeats.length <= 1) {
+        this.clearDecision();
+        if (
+          this.game.isBombFinishPending &&
+          this.active === seat &&
+          this.match.activeSeats.length > 1
+        ) {
+          const winner = this.game.echo.players.indexOf(this.game.pendingBomb);
+          return this.finish(winner, 'empty-hand');
+        }
+        return this.advance();
+      }
+      if (pending?.kind === 'bomb' && !this.game.isBombFinishPending) {
         this.clearDecision();
         return this.advance();
       }
@@ -470,12 +617,25 @@ export class Table {
       armed: Boolean(this.game.pendingBomb),
       events: this.events,
       presentation: this.presentation,
+      reviewing: pending?.kind === 'review',
       effect: this.game.turnEffect,
       hand: this.handView(seat, hand),
       pending: privatePending
         ? {
             id: pending.id,
             kind: pending.kind,
+            cards:
+              pending.kind === 'shield'
+                ? pending.cards.map(card => this.token(seat, card))
+                : undefined,
+            attack: pending.attack,
+            count: pending.count,
+            ...(pending.kind === 'review'
+              ? {
+                  name: this.roster[pending.target].name,
+                  misses: this.roster[pending.target].misses,
+                }
+              : {}),
             playable: turn
               ? hand
                   .filter(card => this.game.canPlayCard(player, card))

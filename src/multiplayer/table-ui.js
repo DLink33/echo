@@ -1,6 +1,7 @@
 import { drawCardPreview, WILD_COLOR_SWATCHES } from '../display.js';
 import { describeCard } from '../components/card-help.js';
 import { COLORS } from '../components/deck.js';
+import { ECHO_BOMB_FACE } from '../components/echo-bomb-effect.js';
 import { PERSONALITIES } from '../components/personalities.js';
 import {
   canAddCompanion,
@@ -117,14 +118,15 @@ export function createTableUI({
 
   function choose(heading, choices, run) {
     const list = element('div', undefined, 'online-actions');
+    const decision = room.table.pending?.id;
     for (const value of choices)
       list.append(
         button(capitalize(String(value)), () => {
           list.closest('dialog').close();
-          run(value);
+          if (decision === room.table.pending?.id) run(value);
         })
       );
-    open(heading, [list], '', null);
+    open(heading, [list], '', null, undefined, decision);
   }
 
   function play(selection) {
@@ -262,11 +264,31 @@ export function createTableUI({
 
   function tableStatus(table) {
     if (!connected) return 'Waiting to reconnect…';
+    if (table.pending?.kind === 'shield')
+      return 'Respond to ' + table.pending.attack + '.';
+    if (table.pending?.kind === 'forced-draw')
+      return 'Draw ' + table.pending.count + ' cards.';
+    if (table.pending?.kind === 'color') return 'Choose the active color.';
+    if (table.pending?.kind === 'detonate')
+      return 'Tap the Echo Bomb to detonate.';
+    if (table.pending?.kind === 'review')
+      return table.pending.name + ' missed ' + table.pending.misses + ' turns.';
+    if (table.reviewing) return 'Waiting for the host to review missed turns.';
     if (table.pending?.kind === 'follow-up') return 'Play a card or pass.';
     if (table.pending?.kind === 'bomb') return 'Counter the Bomb or concede.';
     if (table.pending?.kind === 'turn') return 'Your turn';
     if (table.presentation === 'dealing') return 'Dealing cards…';
-    if (table.presentation) return 'Resolving play…';
+    const banners = {
+      'draw-banner': 'Forced draw',
+      fusion: 'Echo Bomb fusion',
+      reversed: 'Reversed',
+      skipped: 'Skipped',
+      'echo-reveal': 'Echo replay',
+      battle: 'Battle',
+      shield: 'Blocked',
+    };
+    if (table.presentation)
+      return banners[table.presentation] ?? 'Resolving play…';
     const active = table.seats.find(seat => seat.row === table.active);
     return active ? active.name + '’s turn' : 'Preparing the round…';
   }
@@ -348,10 +370,13 @@ export function createTableUI({
       board.append(badge);
     }
     const piles = element('div', undefined, 'online-piles');
+    const force = table.pending?.kind === 'forced-draw';
+    const detonate = table.pending?.kind === 'detonate';
     const draw = cardButton(
       { type: 'back2', color: 'all' },
       () => {
-        if (connected && table.pending?.draw && !selected) command('draw');
+        if (connected && force) command('respond');
+        else if (connected && table.pending?.draw && !selected) command('draw');
       },
       {
         label:
@@ -360,13 +385,14 @@ export function createTableUI({
             : table.pending?.kind === 'bomb'
               ? 'Concede'
               : 'Draw',
-        unavailable: !table.pending?.draw,
+        unavailable: !table.pending?.draw && !force,
       }
     );
     const discard = cardButton(
-      table.top,
+      detonate ? ECHO_BOMB_FACE : table.top,
       () => {
-        if (connected && canCommit()) play(selected);
+        if (connected && detonate) command('respond');
+        else if (connected && canCommit()) play(selected);
         else if (connected && table.pending?.discardRun && !selected) {
           selected = { card: table.top, companions: [], discard: true };
           repaint();
@@ -374,7 +400,11 @@ export function createTableUI({
       },
       {
         rank: table.rank,
-        label: canCommit() ? 'Play selected cards' : 'Discard pile',
+        label: detonate
+          ? 'Detonate Echo Bomb'
+          : canCommit()
+            ? 'Play selected cards'
+            : 'Discard pile',
       }
     );
     const drawPile = element('div');
@@ -434,17 +464,25 @@ export function createTableUI({
     );
     for (const card of cards) {
       let pointerType;
+      const shield =
+        table.pending?.kind === 'shield' &&
+        table.pending.cards.includes(card.id);
       const node = cardButton(
         card,
-        event => selectCard(card, { detail: event.detail, pointerType }),
+        event => {
+          if (connected && shield) command('respond', { card: card.id });
+          else selectCard(card, { detail: event.detail, pointerType });
+        },
         {
-          selected: picked.some(item => item?.id === card.id),
-          unavailable: Boolean(
-            table.pending &&
-            !table.pending.playable.includes(card.id) &&
-            !selected &&
-            !table.pending.echoBomb
-          ),
+          selected: shield || picked.some(item => item?.id === card.id),
+          unavailable:
+            !shield &&
+            Boolean(
+              table.pending &&
+              !table.pending.playable.includes(card.id) &&
+              !selected &&
+              !table.pending.echoBomb
+            ),
         }
       );
       node.addEventListener('pointerdown', event => {
@@ -470,6 +508,25 @@ export function createTableUI({
         })
       );
     }
+    if (table.pending?.kind === 'shield')
+      selection.append(
+        button('Take Effect', () => command('respond'), !connected)
+      );
+    if (table.pending?.kind === 'color')
+      for (const color of COLORS) {
+        const choice = button(
+          capitalize(color),
+          () => command('respond', { color }),
+          !connected
+        );
+        choice.style.color = WILD_COLOR_SWATCHES[color];
+        selection.append(choice);
+      }
+    if (table.pending?.kind === 'review')
+      selection.append(
+        button('Keep Player', () => command('keep-player'), !connected),
+        button('Remove Player', () => command('remove-player'), !connected)
+      );
     if (hint) selection.append(element('span', hint));
     eventId = table.events.at(-1)?.id ?? eventId;
     return [header, board, current, effects, hand, selection];
@@ -515,8 +572,31 @@ export function createTableUI({
         decisionKey = key;
       }
       const priorScroll = tableRoot?.querySelector('.online-hand')?.scrollLeft;
+      const oldFocus =
+        tableRoot?.contains(document.activeElement) &&
+        document.activeElement.dataset.focusKey;
       tableRoot = element('div', undefined, 'online-table');
+      tableRoot.addEventListener('keydown', event => {
+        if (
+          !event.target.closest('.online-hand') ||
+          !['ArrowLeft', 'ArrowRight'].includes(event.key)
+        )
+          return;
+        event.preventDefault();
+        const sibling =
+          event.key === 'ArrowLeft'
+            ? event.target.previousElementSibling
+            : event.target.nextElementSibling;
+        sibling?.focus();
+      });
       tableRoot.append(...board());
+      if (oldFocus)
+        requestAnimationFrame(() =>
+          [...tableRoot.querySelectorAll('[data-focus-key]')]
+            .find(node => node.dataset.focusKey === oldFocus)
+            ?.focus()
+        );
+
       if (priorScroll)
         requestAnimationFrame(() => {
           const hand = tableRoot.querySelector('.online-hand');

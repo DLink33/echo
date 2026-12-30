@@ -290,6 +290,8 @@ export function createLobbyService({
             pacing,
             publish,
             close: message => closeRoom(room, message),
+            notify: (session, message) =>
+              send(session.socket, { type: 'notice', message }),
           });
           return room.table.start();
         } else if (type === 'settings') {

@@ -127,6 +127,7 @@ export class Game {
       rules = STANDARD_RULES,
       onEvent = null,
       onPresentation = null,
+      onDecision = null,
     } = {}
   ) {
     this.isRunning = false;
@@ -141,6 +142,7 @@ export class Game {
     this.rules = { ...STANDARD_RULES, ...rules };
     this.onEvent = onEvent;
     this.onPresentation = onPresentation;
+    this.onDecision = onDecision;
     this.onTurnChange = null;
     this.onRoundEnd = null;
     this.onHandSortChange = null;
@@ -1434,6 +1436,10 @@ export class Game {
         bombs.map(card => deck.discardCard(player.hand, card, 0, signal))
       );
       signal.throwIfAborted();
+      if (this.onPresentation) await this.onPresentation('fusion', 850, signal);
+      if (this.onDecision && this.isHuman(player))
+        await this.onDecision({ kind: 'detonate', player, signal });
+      signal.throwIfAborted();
       if (effect) {
         const ready = effect.awaitRelease(manual, signal);
         this.onTurnChange?.();
@@ -1857,12 +1863,16 @@ export class Game {
   }
   async setCommittedWildColor(player, color, signal, waitForBanner = false) {
     const needsPicker = color == null && player.isUser && this.isRunning;
-    const selected = needsPicker
+    let selected = color;
+    if (selected == null && this.onDecision && this.isHuman(player))
+      selected = await this.onDecision({ kind: 'color', player, signal });
+    selected ??= needsPicker
       ? await this.pickWildColor(signal, { required: true })
-      : (color ?? chooseOpponentColor(this, player));
+      : chooseOpponentColor(this, player);
     signal.throwIfAborted();
     if (!COLORS.includes(selected)) return;
     this.wildColor = selected;
+    if (this.onPresentation) await this.onPresentation('color', 1200, signal);
     await this.announceWildColor(
       selected,
       needsPicker || waitForBanner ? signal : undefined
@@ -1988,6 +1998,7 @@ export class Game {
     attacker = null,
     candidates = defender.hand.cards
   ) {
+    if (defender.departed) return false;
     const color = this.activeColor;
     const shields = candidates.filter(card => card.type === 'shield');
     const coloredShield = shields.find(card => card.color === color);
@@ -2025,7 +2036,17 @@ export class Game {
       }
     }
 
-    if (defender.isUser && this.isRunning) {
+    if (this.onDecision && this.isHuman(defender)) {
+      shield = await this.onDecision({
+        kind: 'shield',
+        player: defender,
+        cards,
+        attack,
+        signal,
+      });
+      signal.throwIfAborted();
+      if (!shield || defender.departed) return false;
+    } else if (defender.isUser && this.isRunning) {
       const offer = {
         defender,
         attacker,
@@ -2072,6 +2093,8 @@ export class Game {
     if (wild) await this.setCommittedWildColor(defender, undefined, signal);
     this.opponentMemory.observePlay(defender, [card], this.wildColor);
     this.onEvent?.({ type: 'shield', player: defender, card, attack });
+    if (this.onPresentation)
+      await this.onPresentation('shield', PLAY_DURATION, signal);
     const name = wild ? ECHO_SHIELD_NAME : `${shield.color} Shield`;
     const method = echoSource
       ? `by replaying ${name} with Echo`
@@ -2107,7 +2130,7 @@ export class Game {
     }
     await this.drawShieldRetaliation(recipient, signal, drawCount);
     const winner = [blocker, recipient].find(
-      player => !player.hand.cards.length
+      player => !player.departed && !player.hand.cards.length
     );
     return { recipient, winner };
   }
@@ -2167,6 +2190,8 @@ export class Game {
       }
       if (!this.shieldResponse)
         this.effectMessages?.show('REVERSED', { motion: 'reverse' });
+      if (this.onPresentation)
+        await this.onPresentation('reversed', 1200, signal);
     } else if (type === 'skip') {
       let seat = next;
       for (let skipped = 0; skipped < multiplier; skipped++) {
@@ -2178,12 +2203,21 @@ export class Game {
       }
       if (!this.shieldResponse && next !== this.echo.currentPlayer)
         this.effectMessages?.show('SKIPPED', { motion: 'skip' });
+      if (this.onPresentation)
+        await this.onPresentation('skipped', 1200, signal);
     }
     return null;
   }
   async replayEcho(source, signal) {
     const { deck } = this.echo;
     const pile = deck.discardPile;
+    if (this.onPresentation)
+      await this.onPresentation(
+        'echo-reveal',
+        ECHO_REVEAL_DURATION + ECHO_HOLD_DURATION,
+        signal,
+        source
+      );
     if (this.isRunning) {
       signal.throwIfAborted();
       this.moveActorInDrawOrder(source);
@@ -2284,6 +2318,8 @@ export class Game {
       case 'battle': {
         if (!opponent || opponent === player) break;
         const banner = { motion: 'battle' };
+        if (this.onPresentation)
+          await this.onPresentation('battle', 1200, signal);
         if (this.isRunning)
           await this.effectMessages?.showAndWait('BATTLE', banner, signal);
         const own = numberTotal(player.hand.cards);
@@ -2459,6 +2495,11 @@ export class Game {
   }
   async waitForForcedDraw(player, count, signal) {
     signal.throwIfAborted();
+    if (this.onDecision && this.isHuman(player)) {
+      await this.onDecision({ kind: 'forced-draw', player, count, signal });
+      signal.throwIfAborted();
+      return;
+    }
     if (!this.isRunning || !player.isUser) return;
 
     let confirm;
@@ -2496,6 +2537,8 @@ export class Game {
       if (this.isRunning)
         await this.effectMessages?.showAndWait(message, undefined, signal);
       else this.effectMessages?.show(message);
+      if (this.onPresentation)
+        await this.onPresentation('draw-banner', 1200, signal);
       await this.waitForForcedDraw(player, drawCount, signal);
     } else if (this.isRunning && this.effectMessages?.isPlaying) {
       await this.effectMessages.waitForQueuedMessages(signal);
@@ -2746,6 +2789,14 @@ export class Game {
     if (this.armedBomb?.player === player) this.armedBomb = null;
   }
 
+  crossesSeat(from, to, seat) {
+    if (from == null || to == null || from === to) return false;
+    const count = this.echo.players.length;
+    const step = this.echo.direction ? -1 : 1;
+    const distance = index => ((index - from) * step + count) % count;
+    return distance(seat) > 0 && distance(seat) <= distance(to);
+  }
+
   passTurn(player) {
     if (
       player !== this.activePlayer ||
@@ -2783,7 +2834,15 @@ export class Game {
           ...surge,
           turnsRemaining: surge.turnsRemaining - 1,
         };
-      } else if (nextPlayer === surge.owner) {
+      } else if (
+        nextPlayer === surge.owner ||
+        (surge.owner.departed &&
+          this.crossesSeat(
+            this.echo.currentPlayer,
+            nextSeat,
+            this.echo.players.indexOf(surge.owner)
+          ))
+      ) {
         this.powerSurge = {
           ...surge,
           turnsRemaining: this.rules.surgeExtraTurns,
