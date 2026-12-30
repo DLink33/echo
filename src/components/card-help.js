@@ -128,6 +128,10 @@ export function describeCard(card, { genericColor = false } = {}) {
     ]);
   }
   if (type === 'number') {
+    if (genericColor)
+      return help('Number cards (0–9)', [
+        'Match the active color or the same rank. Number cards score their face value in Battle and can join a Sequence or fuel a Bomb of their color.',
+      ]);
     return help(name, [
       `Match ${color} or a number or Mimic showing ${symbol}. This card scores ${symbol} in Echo Battle and can join a Sequence or fuel a ${color} Bomb.`,
     ]);

@@ -35,15 +35,9 @@ export function populateCardGuide(list) {
 
     const text = document.createElement('div');
     const heading = document.createElement('h4');
-    heading.textContent = card.type === 'number' ? 'Number cards (0–9)' : name;
+    heading.textContent = name;
     text.append(heading);
-    const paragraphs =
-      card.type === 'number'
-        ? [
-            'Match the active color or the same rank. Number cards score their face value in Battle and can join a Sequence or fuel a Bomb of their color.',
-          ]
-        : description.split('\n\n');
-    for (const paragraph of paragraphs) {
+    for (const paragraph of description.split('\n\n')) {
       const rules = document.createElement('p');
       rules.textContent = paragraph;
       text.append(rules);
