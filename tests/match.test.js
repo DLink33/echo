@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { Game } from '../src/components/game.js';
+import { canOpenRound } from '../src/components/game-rules.js';
 import { Match, handCardPoints } from '../src/components/match.js';
 
 const number = (value, id = value) => ({
@@ -136,7 +137,11 @@ test('the round engine emits a settled result only once', () => {
 });
 
 test('extreme carryover leaves room to deal and reserves a legal opener', async () => {
-  const game = new Game(false, { headless: true, numPlayers: 2 });
+  const game = new Game(false, {
+    headless: true,
+    numPlayers: 2,
+    random: seededRandom(52),
+  });
   const match = new Match(
     { opponents: 1, carryover: 'all', startingPoints: 5000 },
     { random: () => 0 }
@@ -152,11 +157,15 @@ test('extreme carryover leaves room to deal and reserves a legal opener', async 
   match.nextRound(game.startingCards);
   game.resetDeck(match.roundSetup);
   await game.shuffleDeck();
+  // An opening Skip can spend a Shield before deal() returns.
+  let dealtSizes;
+  game.onEvent = event => {
+    if (event.type === 'deal')
+      dealtSizes = event.players.map(player => player.hand.cards.length);
+  };
   await game.deal();
-  expect(game.echo.players.map(player => player.hand.cards.length)).toEqual([
-    7, 170,
-  ]);
-  expect(game.echo.deck.discardPile.cards).toHaveLength(1);
+  expect(dealtSizes).toEqual([7, 170]);
+  expect(canOpenRound(game.echo.deck.discardPile.cards[0])).toBe(true);
 });
 
 function seededRandom(initial) {
