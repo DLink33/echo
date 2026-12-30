@@ -118,7 +118,10 @@ export function chooseOpponentColor(game, player) {
     memory,
     odds:
       player.difficulty === 'strategist'
-        ? memory.unseen(hand, game.echo.deck.discardPile.cards)
+        ? memory.unseen(
+            hand,
+            game.echo.deck.publicDiscards ?? game.echo.deck.discardPile.cards
+          )
         : null,
   };
   return bestChoice(
@@ -696,7 +699,10 @@ export function chooseOpponentMove(game, player, personality) {
   const strategist = personality === 'strategist';
   const dumb = personality === 'dumb';
   const odds = strategist
-    ? game.opponentMemory.unseen(hand, deck.discardPile.cards)
+    ? game.opponentMemory.unseen(
+        hand,
+        deck.publicDiscards ?? deck.discardPile.cards
+      )
     : null;
   const context = {
     player,

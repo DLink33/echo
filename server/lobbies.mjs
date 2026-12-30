@@ -6,6 +6,7 @@ import {
   REMOVAL_MS,
 } from '../src/multiplayer/protocol.js';
 import { RequestError } from './transport.mjs';
+import { Table } from './table.mjs';
 import {
   checkName,
   CPUs,
@@ -33,6 +34,7 @@ export function createLobbyService({
   sessions,
   send,
   random = Math.random,
+  pacing = true,
 }) {
   const rooms = new Map();
   let directoryRevision = 0;
@@ -80,6 +82,7 @@ export function createLobbyService({
 
   function closeRoom(room, message) {
     room.phase = 'closed';
+    room.table?.stop();
     room.clearTimers();
     rooms.delete(room.id);
     for (const entry of room.seats) {
@@ -95,6 +98,7 @@ export function createLobbyService({
       this.id = randomUUID();
       this.phase = 'waiting';
       this.revision = 0;
+      this.matchVersion = 0;
       this.host = session;
       this.settings = settings;
       this.seats = [{ session }, null, null, null];
@@ -152,6 +156,7 @@ export function createLobbyService({
         you: this.seatOf(session),
         settings: this.settings,
         expires: this.expires,
+        table: this.table?.view(session),
         seats: this.seats.map((entry, seat) => {
           if (!entry) return null;
           if (!entry.session) return { cpu: entry.cpu };
@@ -165,6 +170,7 @@ export function createLobbyService({
     }
 
     remove(session) {
+      if (this.table) return this.table.depart(session);
       if (this.host === session)
         return closeRoom(this, 'The host closed the lobby.');
       const seat = this.seatOf(session);
@@ -187,6 +193,7 @@ export function createLobbyService({
       room.clear(entry.recovery);
       entry.recovery = null;
       entry.reconnectBy = null;
+      if (room.table) room.table.thaw(room.table.seatOf(session));
       publish(room);
     },
     disconnect(session) {
@@ -195,6 +202,7 @@ export function createLobbyService({
       const entry = room.seats[room.seatOf(session)];
       entry.reconnectBy = clock.now() + RECOVERY_MS;
       entry.recovery = room.later(() => room.remove(session), RECOVERY_MS);
+      if (room.table) room.table.freeze(room.table.seatOf(session));
       publish(room);
     },
     command(session, command) {
@@ -250,6 +258,7 @@ export function createLobbyService({
       }
       if (!room || room.id !== id)
         throw new RequestError('That lobby is no longer available.');
+      if (room.table) return room.table.command(session, command);
       if (room.phase !== 'waiting')
         throw new RequestError('The game has already started.');
       if (type === 'leave') {
@@ -270,7 +279,20 @@ export function createLobbyService({
           throw new RequestError('Only the host can do that.');
         const { seat, cpu } = data;
         const target = room.seats[seat];
-        if (type === 'settings') {
+        if (type === 'start') {
+          if (room.seats.filter(Boolean).length < 2)
+            throw new RequestError('At least two seats are required.');
+          room.clear(room.warning);
+          room.clear(room.expiration);
+          room.table = new Table(room, {
+            clock,
+            random,
+            pacing,
+            publish,
+            close: message => closeRoom(room, message),
+          });
+          return room.table.start();
+        } else if (type === 'settings') {
           const settings = validSettings(data.settings);
           if (!settings) throw new RequestError('Check the lobby settings.');
           if (JSON.stringify(room.settings) === JSON.stringify(settings))

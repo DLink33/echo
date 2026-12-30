@@ -23,6 +23,7 @@ export class Deck extends Actor {
     this.random = random;
     this.drawPile = { cards: [], pos: pos, parent: this };
     this.discardPile = { cards: [], pos: pos, parent: this };
+    this.buried = new Set();
     this.onCardTransferred = null;
     this.animateRefill = null;
     this.createDeck();
@@ -165,6 +166,7 @@ export class Deck extends Actor {
   }
   resetDeck(cards) {
     this.discardPile.cards.length = 0;
+    this.buried.clear();
     this.drawPile.cards = cards ? [...cards] : [];
     if (!cards) this.createDeck();
   }
@@ -212,6 +214,17 @@ export class Deck extends Actor {
     card.transform.resetMove();
     await source.parent.adjustCardPositions();
     return true;
+  }
+  get publicDiscards() {
+    return this.discardPile.cards.filter(card => !this.buried.has(card));
+  }
+  buryHand(hand) {
+    const cards = hand.cards.splice(0);
+    for (const card of cards) {
+      card.faceUp = false;
+      this.buried.add(card);
+    }
+    this.discardPile.cards.unshift(...cards);
   }
   get drawableCount() {
     return (
@@ -276,7 +289,9 @@ export class Deck extends Actor {
   async refillDrawPile(signal) {
     const discards = this.discardPile.cards;
     const { cards } = this.drawPile;
-    cards.push(...discards.splice(0, Math.max(0, discards.length - 1)));
+    const recycled = discards.splice(0, Math.max(0, discards.length - 1));
+    cards.push(...recycled);
+    for (const card of recycled) this.buried.delete(card);
     this.shuffleCards(cards);
     for (const card of cards) {
       card.faceUp = false;

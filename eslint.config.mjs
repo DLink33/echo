@@ -19,7 +19,7 @@ export default defineConfig([
   },
 
   {
-    files: ['tests/**/*.js'],
+    files: ['server/**/*.mjs', 'tests/**/*.js'],
     languageOptions: {
       sourceType: 'module',
       globals: globals.nodeBuiltin,

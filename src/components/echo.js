@@ -51,7 +51,8 @@ export class Echo {
     const step = direction ? -1 : 1;
     for (let offset = 1; offset <= players.length; offset++) {
       const seat = (from + step * offset + players.length) % players.length;
-      if (players[seat].hand.cards.length > 0) return seat;
+      if (!players[seat].departed && players[seat].hand.cards.length > 0)
+        return seat;
     }
 
     return null;

@@ -219,7 +219,7 @@ export class Game {
   }
 
   getEchoSource(excludedCard) {
-    return this.echo.deck.discardPile.cards.findLast(
+    return this.echo.deck.publicDiscards.findLast(
       next => next !== excludedCard && ECHO_ACTION_TYPES.has(next.type)
     );
   }
@@ -1372,12 +1372,13 @@ export class Game {
         : card.color === topCard.color || card.symbol === this.matchSymbol)
     );
   }
-  async playEchoBomb(player) {
+  async playEchoBomb(player, selection) {
     const available = this.echoBombCards(player);
     if (!available) return false;
     const animate = this.isRunning && !this.headless;
     const manual = animate && player.isUser;
-    const bombs = manual ? this.comboSelection?.bombs?.slice() : available;
+    const bombs =
+      selection ?? (manual ? this.comboSelection?.bombs?.slice() : available);
     if (
       bombs?.length !== COLORS.length ||
       new Set(bombs.map(card => card.color)).size !== COLORS.length ||
@@ -1468,36 +1469,114 @@ export class Game {
     effect(this, player);
   }
 
-  async playCard(player, card, color, companions, chosenMimicRank) {
+  planPlay(player, card, companions) {
     const fromDiscard =
       card?.type === 'sequence' &&
       card === this.echo.deck.discardPile.cards.at(-1);
     if (fromDiscard) {
       const run = this.discardRun(player);
-      if (!run) return false;
+      if (!run) return null;
       if (companions === undefined) companions = run.companions;
-    } else if (!this.canPlayCard(player, card)) return false;
+    } else if (!this.canPlayCard(player, card)) return null;
 
-    const before = this.debugHistory?.capture(this);
-    const { signal } = this.roundController;
-    const { deck } = this.echo;
-    const previousBomb = this.armedBomb;
-    const isCombo = this.usesCompanions(player, card);
+    if (this.usesCompanions(player, card)) {
+      companions ??= bestCompanions(card, player.hand.cards);
+      if (
+        !Array.isArray(companions) ||
+        !hasEnoughCompanions(card, companions, fromDiscard) ||
+        !companions.every(
+          (next, index) =>
+            player.hand.cards.includes(next) &&
+            (!fromDiscard ||
+              !this.drawPlayOptions ||
+              this.drawPlayOptions.has(next)) &&
+            canAddCompanion(card, companions.slice(0, index), next, fromDiscard)
+        )
+      )
+        return null;
+    } else {
+      if (companions?.length) return null;
+      companions = [];
+    }
+    companions = [...companions];
+
     const singleCardWin = !fromDiscard && player.hand.cards.length === 1;
     const echoSource =
       !singleCardWin && card.type === 'echo' ? this.getEchoSource() : null;
-    const bombCounter = card.type === 'bomb' && previousBomb;
+    const bombCounter = card.type === 'bomb' && this.armedBomb;
     const effectCard =
       singleCardWin && !bombCounter ? null : (echoSource ?? card);
     const effectType = effectCard?.type;
     const chooseAfterRefresh = effectType === 'refresh';
     const replaysWild = echoSource?.color === 'all';
+    const isWild =
+      !singleCardWin &&
+      card.color === 'all' &&
+      (card.type !== 'sequence' || !companions.length);
+    const assignments =
+      card.type === 'sequence' && companions.some(next => next.type === 'mimic')
+        ? [...sequenceAssignments(companions)]
+        : [];
+    let mimicRanks = [];
+    if (effectType === 'mimic') {
+      mimicRanks = this.mimicChoices(
+        card,
+        this.echo.deck.discardPile.cards.at(-1)
+      );
+    } else if (
+      card.type === 'sequence' &&
+      companions.at(-1)?.type === 'mimic'
+    ) {
+      mimicRanks = [...new Set(assignments.map(ranks => ranks.at(-1)))];
+    }
+    return {
+      fromDiscard,
+      companions,
+      singleCardWin,
+      echoSource,
+      effectCard,
+      effectType,
+      chooseAfterRefresh,
+      replaysWild,
+      isWild,
+      assignments,
+      mimicRanks,
+    };
+  }
+
+  async playCard(player, card, color, companions, chosenMimicRank) {
+    const plan = this.planPlay(player, card, companions);
+    if (!plan) return false;
+    const {
+      fromDiscard,
+      singleCardWin,
+      echoSource,
+      effectCard,
+      effectType,
+      chooseAfterRefresh,
+      replaysWild,
+      isWild,
+      assignments,
+      mimicRanks,
+    } = plan;
+    companions = plan.companions;
     if (
       (replaysWild || chooseAfterRefresh) &&
       color !== undefined &&
       !COLORS.includes(color)
     )
       return false;
+    if (
+      !singleCardWin &&
+      chosenMimicRank !== undefined &&
+      !mimicRanks.includes(chosenMimicRank)
+    )
+      return false;
+
+    const before = this.debugHistory?.capture(this);
+    const { signal } = this.roundController;
+    const { deck } = this.echo;
+    const previousBomb = this.armedBomb;
     let multiplier = 1;
     this.cancelOpponentTurn();
     this.playInProgress = true;
@@ -1509,60 +1588,6 @@ export class Game {
     let playedWildColor;
     let resolvedDrawPenalty;
     try {
-      if (isCombo) {
-        if (companions === undefined) {
-          companions = bestCompanions(card, player.hand.cards);
-        }
-        if (
-          signal.aborted ||
-          !Array.isArray(companions) ||
-          !hasEnoughCompanions(card, companions, fromDiscard)
-        ) {
-          return false;
-        }
-        companions = [...companions];
-        if (
-          !companions.every(
-            (next, index) =>
-              player.hand.cards.includes(next) &&
-              (!fromDiscard ||
-                !this.drawPlayOptions ||
-                this.drawPlayOptions.has(next)) &&
-              canAddCompanion(
-                card,
-                companions.slice(0, index),
-                next,
-                fromDiscard
-              )
-          )
-        ) {
-          return false;
-        }
-      } else {
-        if (companions?.length) return false;
-        companions = [];
-      }
-
-      const assignments =
-        card.type === 'sequence' &&
-        companions.some(next => next.type === 'mimic')
-          ? [...sequenceAssignments(companions)]
-          : [];
-      let mimicRanks = [];
-      if (effectType === 'mimic') {
-        mimicRanks = this.mimicChoices(card, deck.discardPile.cards.at(-1));
-      } else if (
-        card.type === 'sequence' &&
-        companions.at(-1)?.type === 'mimic'
-      ) {
-        mimicRanks = [...new Set(assignments.map(ranks => ranks.at(-1)))];
-      }
-      if (
-        !singleCardWin &&
-        chosenMimicRank !== undefined &&
-        !mimicRanks.includes(chosenMimicRank)
-      )
-        return false;
       let mimicRank = singleCardWin
         ? null
         : (chosenMimicRank ?? mimicRanks[0] ?? null);
@@ -1587,10 +1612,6 @@ export class Game {
         });
       }
 
-      const isWild =
-        !singleCardWin &&
-        card.color === 'all' &&
-        (card.type !== 'sequence' || !companions.length);
       let usedColorPicker = false;
       if (isWild && !chooseAfterRefresh) {
         if (color === undefined) {
@@ -1984,7 +2005,7 @@ export class Game {
         const attackerSize = this.activePlayer?.hand.cards.length ?? 0;
         const average = this.opponentMemory.unseen(
           defender.hand.cards,
-          this.echo.deck.discardPile.cards
+          this.echo.deck.publicDiscards
         ).meanPoints;
         // Keep the Shield when accepting Battle is likely to hurt the challenger.
         if (numberTotal(defender.hand.cards) > attackerSize * average + 3)
@@ -2534,6 +2555,10 @@ export class Game {
   }
   finishRound(winner, reason = 'empty-hand') {
     if (this.echo.gameOver) return;
+    if (winner.departed) {
+      this.advanceTurn(this.roundController.signal);
+      return;
+    }
     this.dismissShieldResponse();
     this.armedBomb = null;
     this.echo.winner = winner;
@@ -2555,7 +2580,7 @@ export class Game {
     const reverse = type === 'reverse';
     const nextDirection = reverse ? !direction : direction;
     const occupied = players.filter(
-      player => player.hand.cards.length > 0
+      player => !player.departed && player.hand.cards.length > 0
     ).length;
     if (reverse && (multiplier > 1 || occupied === 2))
       return { direction: nextDirection, seat: currentPlayer };
@@ -2702,6 +2727,22 @@ export class Game {
     }
     return true;
   }
+  buryHand(player) {
+    this.echo.deck.buryHand(player.hand);
+    if (this.armedBomb?.player === player) this.armedBomb = null;
+  }
+
+  passTurn(player) {
+    if (
+      player !== this.activePlayer ||
+      this.playInProgress ||
+      this.echo.gameOver
+    )
+      return false;
+    this.advanceTurn(this.roundController.signal);
+    return true;
+  }
+
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
     this.touchCard = null;
     this.drawnCard = null;

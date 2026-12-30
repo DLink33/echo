@@ -608,7 +608,7 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
     row => row.children[1].children[0].textContent
   );
   expect(names).toEqual([
-    '0',
+    'Number cards (0–9)',
     'Reverse',
     'Skip',
     'Draw Two',
