@@ -58,6 +58,7 @@ const ECHO_BOMB_EFFECT = (game, player) =>
   game.finishRound(player, 'echo-bomb');
 const BOMB_DETONATION = 'Bomb detonation';
 const SHIELD_COUNTER = 'Shield';
+const TRAP_ATTACK = 'Trap';
 const BATTLE_REVEAL_DURATION = 1500;
 const TRAP_COLORS = ['#e94152', '#e6ae13', '#23985d', '#4974ed', '#fff'];
 const STANDARD_ACTION_NAMES = {
@@ -1115,13 +1116,13 @@ export class Game {
               return;
             }
           } else {
-            const drawn =
+            const drawnCards =
               openingCard.type === 'draw2'
                 ? await this.drawToHand(firstPlayer, this.rules.draw2, signal, {
                     reason: 'draw2',
                   })
-                : 0;
-            if (!drawn && !this.shieldResponse) {
+                : [];
+            if (!drawnCards.length && !this.shieldResponse) {
               signal.throwIfAborted();
               this.effectMessages?.show('SKIPPED', { motion: 'skip' });
             }
@@ -1556,8 +1557,8 @@ export class Game {
           waitForColorBanner
         );
       playedWildColor = this.wildColor;
-      if (effectCard)
-        shieldBlock = await this.resolveExpansionEffect(
+      if (effectCard) {
+        const expansion = await this.resolveExpansionEffect(
           player,
           effectCard,
           previousBomb,
@@ -1565,6 +1566,9 @@ export class Game {
           signal,
           multiplier
         );
+        if (expansion?.blockedBy) shieldBlock = expansion;
+        shieldWinner = expansion?.winner;
+      }
       signal.throwIfAborted();
       if (effectType === 'draw7') {
         turnShield = shieldBlock?.blockedBy;
@@ -1590,7 +1594,7 @@ export class Game {
         if (recipient !== player) turnShield = null;
         shieldWinner = winner;
       }
-      if (chooseAfterRefresh) {
+      if (chooseAfterRefresh && deck.discardPile.cards.at(-1) === effectCard) {
         await this.setCommittedWildColor(player, color, signal);
         playedWildColor = this.wildColor;
       }
@@ -1789,12 +1793,18 @@ export class Game {
     }
     return true;
   }
-  async tryShield(defender, attack, signal, attacker = null) {
+  async tryShield(
+    defender,
+    attack,
+    signal,
+    attacker = null,
+    candidates = defender.hand.cards
+  ) {
     const color = this.activeColor;
-    const shields = defender.hand.cards.filter(card => card.type === 'shield');
+    const shields = candidates.filter(card => card.type === 'shield');
     const coloredShield = shields.find(card => card.color === color);
     const echoShield = shields.find(card => card.color === 'all');
-    const matchingEcho = defender.hand.cards.find(
+    const matchingEcho = candidates.find(
       card => card.type === 'echo' && card.color === color
     );
     // The incoming attack is already resolving when the defender plays Echo.
@@ -1839,6 +1849,8 @@ export class Game {
         this.offerShieldResponse(offer, signal);
         return false;
       }
+      if (attack === TRAP_ATTACK)
+        await this.effectMessages?.waitForQueuedMessages(signal);
       const response = this.openShieldResponse(offer, signal);
       shield = await response.controls.choice;
       signal.throwIfAborted();
@@ -1877,8 +1889,9 @@ export class Game {
       ? `by replaying ${name} with Echo`
       : `with ${wild ? 'an' : 'a'} ${name}`;
     const colorChoice = wild ? ` and chose ${this.wildColor}` : '';
-    const response =
-      attack === SHIELD_COUNTER ? 'countered the Shield' : `blocked ${attack}`;
+    let response = `blocked ${attack}`;
+    if (attack === SHIELD_COUNTER) response = 'countered the Shield';
+    if (attack === TRAP_ATTACK) response = 'defused the Trap';
     this.turnEffect = [
       this.turnEffect,
       `${defender.name} ${response} ${method}${colorChoice}.`,
@@ -1888,7 +1901,7 @@ export class Game {
     const banner =
       attack === SHIELD_COUNTER
         ? 'COUNTERED'
-        : attack === BOMB_DETONATION
+        : attack === BOMB_DETONATION || attack === TRAP_ATTACK
           ? 'DEFUSED'
           : 'BLOCKED';
     if (this.isRunning)
@@ -1916,12 +1929,13 @@ export class Game {
       : 1;
   }
   async drawShieldRetaliation(attacker, signal, drawCount = 1) {
-    const count = await this.drawToHand(attacker, drawCount, signal, {
+    const drawnCards = await this.drawToHand(attacker, drawCount, signal, {
       reason: 'shield',
     });
+    const count = drawnCards.length;
     if (count > 0)
       this.turnEffect += ` ${attacker.name} drew ${count === 1 ? 'one' : count}.`;
-    await this.resolveTrapDraw(attacker, count, signal);
+    await this.resolveTrapDraw(attacker, drawnCards, signal);
     signal.throwIfAborted();
   }
   async resolveTurnShield(player, type, multiplier, signal) {
@@ -1936,9 +1950,10 @@ export class Game {
       const blocked = await this.tryShield(target, name, signal);
       if (blocked) return { blockedBy: target, drawCount };
       this.pendingDraw = drawCount;
-      const count = await this.drawToHand(target, penalty, signal, {
+      const drawnCards = await this.drawToHand(target, penalty, signal, {
         reason: type,
       });
+      const count = drawnCards.length;
       if (!count) this.effectMessages?.show('SKIPPED', { motion: 'skip' });
       this.turnEffect = [
         this.turnEffect,
@@ -1948,7 +1963,7 @@ export class Game {
       ]
         .filter(Boolean)
         .join(' ');
-      await this.resolveTrapDraw(target, count, signal);
+      await this.resolveTrapDraw(target, drawnCards, signal);
       return { drawPenalty: { player: target, count } };
     } else if (type === 'reverse') {
       const { currentPlayer } = this.echo;
@@ -2005,6 +2020,32 @@ export class Game {
     signal.throwIfAborted();
     return landed;
   }
+  async resolveFullSequence(player, signal) {
+    this.effectMessages?.show('FULL SEQUENCE', {
+      motion: 'impact',
+      color: '#f8d47f',
+    });
+    this.turnEffect = `${player.name} played a Full Sequence.`;
+    const { currentPlayer, direction, players } = this.echo;
+    const opponents = clockwiseDealOrder(currentPlayer, players.length).slice(
+      0,
+      -1
+    );
+    if (!direction) opponents.reverse();
+    for (const seat of opponents) {
+      const target = players[seat];
+      if (!target.hand.cards.length) continue;
+      const drawnCards = await this.drawToHand(
+        target,
+        this.rules.fullSequencePenalty,
+        signal,
+        { reason: 'sequence' }
+      );
+      if (drawnCards.length)
+        this.turnEffect += ` ${target.name} drew ${drawnCards.length}.`;
+      await this.resolveTrapDraw(target, drawnCards, signal);
+    }
+  }
   async resolveExpansionEffect(
     player,
     card,
@@ -2020,7 +2061,9 @@ export class Game {
 
     switch (card.type) {
       case 'sequence':
-        if (companionCount)
+        if (companionCount === NUMBER_RANKS.length)
+          await this.resolveFullSequence(player, signal);
+        else if (companionCount)
           this.effectMessages?.show('SEQUENCE', { motion: 'sequence' });
         break;
       case 'bomb': {
@@ -2035,10 +2078,12 @@ export class Game {
           this.consumePowerSurge();
           if (blocked) return { blockedBy: bomber, drawCount };
           this.effectMessages?.show('DETONATED', { motion: 'impact' });
-          const count = await draw(bomber, boostedPenalty);
+          const drawnCards = await draw(bomber, boostedPenalty);
           signal.throwIfAborted();
-          this.turnEffect = `${prefix} ${bomber.name} drew ${count}.`;
-          await this.resolveTrapDraw(bomber, count, signal);
+          this.turnEffect = `${prefix} ${bomber.name} drew ${drawnCards.length}.`;
+          if (await this.resolveTrapDraw(bomber, drawnCards, signal)) {
+            return { winner: bomber.hand.cards.length ? null : bomber };
+          }
         } else {
           this.effectMessages?.show('BOMB ARMED', { motion: 'pulse' });
         }
@@ -2084,13 +2129,13 @@ export class Game {
           this.turnEffect = `${score} Tie.`;
           break;
         }
-        const count = await draw(
+        const drawnCards = await draw(
           loser,
           this.rules.battlePenalty * this.consumePowerSurge()
         );
         signal.throwIfAborted();
-        this.turnEffect = `${score} ${loser.name} drew ${count}.`;
-        await this.resolveTrapDraw(loser, count, signal);
+        this.turnEffect = `${score} ${loser.name} drew ${drawnCards.length}.`;
+        await this.resolveTrapDraw(loser, drawnCards, signal);
         break;
       }
       case 'refresh': {
@@ -2121,7 +2166,7 @@ export class Game {
           });
         this.opponentMemory.weakness.delete(player);
         this.turnEffect = `${player.name} refreshed ${count} cards.`;
-        await this.resolveTrapDraw(player, count, signal, true);
+        await this.resolveTrapDraw(player, player.hand.cards, signal, true);
         break;
       }
       case 'draw7': {
@@ -2134,8 +2179,9 @@ export class Game {
         const drawCount = this.shieldDrawCount(penalty);
         if (await this.tryShield(opponent, 'Draw to Seven', signal))
           return { blockedBy: opponent, drawCount };
-        const count = await draw(opponent, penalty);
+        const drawnCards = await draw(opponent, penalty);
         signal.throwIfAborted();
+        const count = drawnCards.length;
         this.turnEffect = [
           this.turnEffect,
           count
@@ -2144,7 +2190,7 @@ export class Game {
         ]
           .filter(Boolean)
           .join(' ');
-        await this.resolveTrapDraw(opponent, count, signal);
+        await this.resolveTrapDraw(opponent, drawnCards, signal);
         break;
       }
       case 'trap':
@@ -2251,7 +2297,7 @@ export class Game {
     return true;
   }
   async drawToHand(player, count, signal, { alreadyDrawn = 0, reason } = {}) {
-    const before = this.onEvent ? new Set(player.hand.cards) : null;
+    const before = new Set(player.hand.cards);
     const { deck } = this.echo;
     const drawCount = Math.min(
       this.limitDraw(count, alreadyDrawn),
@@ -2279,44 +2325,56 @@ export class Game {
     );
     signal.throwIfAborted();
     this.opponentMemory.observeDraw(player, drawn);
-    if (before && drawn)
-      this.onEvent({
+    const cards = player.hand.cards.filter(card => !before.has(card));
+    if (drawn)
+      this.onEvent?.({
         type: 'draw',
         player,
         reason,
         before: before.size,
         drawn,
-        cards: player.hand.cards.filter(card => !before.has(card)),
+        cards,
         refill: drawn > stockBefore,
         combined: alreadyDrawn,
       });
-    return drawn;
+    return cards;
   }
-  async resolveTrapDraw(player, drawnCount, signal, exchanged = false) {
-    if (drawnCount > 0 && this.trap > 0 && --this.trap === 0) {
-      const multiplier = this.consumePowerSurge();
-      this.effectMessages?.show('TRIPPED', {
-        motion: 'impact',
-        color: '#ffd184',
-      });
-      const count = await this.drawToHand(
-        player,
-        this.rules.trapPenalty * multiplier,
-        signal,
-        {
-          alreadyDrawn: exchanged ? 0 : drawnCount,
-          reason: 'trap',
-        }
-      );
-      this.onEvent?.({ type: 'trap', outcome: 'tripped' });
-      const boost = multiplier > 1 ? ` with Power Surge ×${multiplier}` : '';
-      this.turnEffect = [
-        this.turnEffect,
-        `${player.name} tripped the Trap and had to draw ${count}${boost}.`,
-      ]
-        .filter(Boolean)
-        .join(' ');
+  async resolveTrapDraw(player, drawnCards, signal, exchanged = false) {
+    if (!drawnCards.length || this.trap <= 0 || --this.trap !== 0) return false;
+
+    const multiplier = this.consumePowerSurge();
+    this.effectMessages?.show('TRIPPED', {
+      motion: 'impact',
+      color: '#ffd184',
+    });
+    const shields = drawnCards.filter(card => card.type === 'shield');
+    if (
+      shields.length &&
+      (await this.tryShield(player, TRAP_ATTACK, signal, null, shields))
+    ) {
+      this.armedBomb = null;
+      this.onEvent?.({ type: 'trap', outcome: 'defused' });
+      return true;
     }
+
+    const penalty = await this.drawToHand(
+      player,
+      this.rules.trapPenalty * multiplier,
+      signal,
+      {
+        alreadyDrawn: exchanged ? 0 : drawnCards.length,
+        reason: 'trap',
+      }
+    );
+    this.onEvent?.({ type: 'trap', outcome: 'tripped' });
+    const boost = multiplier > 1 ? ` with Power Surge ×${multiplier}` : '';
+    this.turnEffect = [
+      this.turnEffect,
+      `${player.name} tripped the Trap and had to draw ${penalty.length}${boost}.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return false;
   }
   finishRound(winner, reason = 'empty-hand') {
     if (this.echo.gameOver) return;
@@ -2423,13 +2481,14 @@ export class Game {
 
     let count;
     let drawnCard = null;
+    let blockedTrap;
     try {
-      count = await this.drawToHand(player, 1, signal, {
+      const drawnCards = await this.drawToHand(player, 1, signal, {
         reason: 'turn',
       });
-      // Identify the playable draw before Trap can add more cards.
-      drawnCard = player.hand.cards.find(card => !originalHand.has(card));
-      await this.resolveTrapDraw(player, count, signal);
+      count = drawnCards.length;
+      [drawnCard] = drawnCards;
+      blockedTrap = await this.resolveTrapDraw(player, drawnCards, signal);
       signal.throwIfAborted();
     } catch (error) {
       if (signal.aborted) return false;
@@ -2448,6 +2507,11 @@ export class Game {
         .join(' '),
     });
     this.pendingDraw = 0;
+    if (blockedTrap) {
+      if (!player.hand.cards.length) this.finishRound(player);
+      else this.advanceTurn(signal);
+      return true;
+    }
     this.drawnCard = drawnCard ?? null;
     if (drawnCard) {
       originalHand.add(drawnCard);

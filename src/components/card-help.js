@@ -79,6 +79,7 @@ const EFFECTS = {
   ],
   trap: [
     'Start or reset the countdown to five. Each draw counts once, regardless of size, including Hand Refresh and a Shield penalty. On the fifth draw, that player draws three extra cards.',
+    'Block the extra draw with a matching Shield or an Echo Shield you just drew. On a voluntary draw, blocking ends your turn.',
     'An unspent Power Surge multiplies the three extra cards. At one, either Shield played on its owner’s turn defuses the Trap.',
   ],
   powerSurge: [
@@ -116,6 +117,7 @@ export function describeCard(card, { genericColor = false } = {}) {
         ? 'Play on any color. Play alone to choose the active color, or start a run in any mix of colors.'
         : `Play on ${playColor} or on any exposed Sequence. From your hand, only the first card of your run must ${anchor}. Played alone, this sets the active color to ${playColor}.`,
       'For a run, select at least two consecutive ranks going up or down. Mimics fill one rank each. Runs stop at 0 or 9. The final card sets the color and rank to match.',
+      'A Full Sequence covers all ten ranks. Every other player in the round draws four cards before play continues or the round ends.',
       wild
         ? 'On the discard pile, click this Sequence, select a run in any colors, then click it again to play.'
         : `On the discard pile, click this Sequence, select a run entirely in ${playColor} (including Mimics), then click it again to play.`,

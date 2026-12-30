@@ -967,6 +967,121 @@ test('Trap counts forced and voluntary draws once and keeps its count on discard
   expect(game.trap).toBe(5);
 });
 
+test.each([
+  ['red', true],
+  ['all', true],
+  ['red', false],
+])(
+  'a newly drawn %s Shield can block the Trap (accepted: %s)',
+  async (color, block) => {
+    vi.useFakeTimers();
+    const shield = action('shield', color);
+    const held = number('green', 8);
+    const extras = [number('blue', 2), number('green', 3), number('yellow', 4)];
+    const {
+      game,
+      deck,
+      players: [user, next],
+    } = setupRound([[held], [number('yellow', 9)]], [shield, ...extras]);
+    game.isRunning = true;
+    game.canvas = {};
+    game.trap = 1;
+    let respond;
+    const choice = new Promise(resolve => {
+      respond = resolve;
+    });
+    const prompt = vi
+      .spyOn(shieldResponse, 'showShieldResponse')
+      .mockReturnValue({ card: shield, choice, dismiss: () => respond(null) });
+    const picker = vi
+      .spyOn(wildColorPicker, 'chooseWildColor')
+      .mockResolvedValue('blue');
+
+    const draw = game.drawCards(user);
+    await vi.runAllTimersAsync();
+    await finishEffectFrames(game);
+    expect(prompt).toHaveBeenCalledExactlyOnceWith(
+      game.canvas,
+      [shield],
+      'Trap',
+      game.roundController.signal
+    );
+    expect(game.forcedDraw).toBeNull();
+    expect(new Set(user.hand.cards)).toEqual(new Set([held, shield]));
+    expect(game.activePlayer).toBe(user);
+
+    respond(block ? shield : null);
+    await finishAnimatedPlay(game);
+
+    expect(await draw).toBe(true);
+    expect(game.trap).toBe(0);
+    expect(game.forcedDraw).toBeNull();
+    if (block) {
+      expect(user.hand.cards).toEqual([held]);
+      expect(deck.discardPile.cards.at(-1)).toBe(shield);
+      expect(deck.drawPile.cards).toHaveLength(3);
+      expect(game.activeColor).toBe(color === 'all' ? 'blue' : color);
+      expect(game.activePlayer).toBe(next);
+      expect(game.drawnCard).toBeNull();
+      expect(game.turnEffect).toContain('defused the Trap');
+    } else {
+      expect(user.hand.cards).toEqual(
+        expect.arrayContaining([held, shield, ...extras])
+      );
+      expect(game.drawnCard).toBe(shield);
+      expect(game.activePlayer).toBe(user);
+    }
+    expect(picker).toHaveBeenCalledTimes(color === 'all' ? 1 : 0);
+  }
+);
+
+test('a mismatched new Shield and previously held Shields cannot block the triggered Trap', async () => {
+  const held = action('shield', 'red');
+  const wrongColor = action('shield', 'blue');
+  const extras = [action('shield'), number('green', 3), number('yellow', 4)];
+  const {
+    game,
+    deck,
+    players: [user, next],
+  } = setupRound([[held], [number('yellow', 9)]], [wrongColor, ...extras]);
+  game.trap = 1;
+
+  expect(await game.drawCards(user)).toBe(true);
+  expect(new Set(user.hand.cards)).toEqual(
+    new Set([held, wrongColor, ...extras])
+  );
+  expect(deck.discardPile.cards).toHaveLength(1);
+  expect(game.activePlayer).toBe(next);
+});
+
+test('blocking the Trap after Draw Two still applies the original draw and skip', async () => {
+  const attack = action('draw2', 'red');
+  const shield = action('shield', 'red');
+  const held = number('green', 3);
+  const drawn = number('yellow', 6);
+  const extras = [number('blue', 4), number('green', 8), number('yellow', 4)];
+  const {
+    game,
+    deck,
+    players: [attacker, defender, next],
+  } = setupRound(
+    [[attack, number('blue', 8)], [held], [number('blue', 9)]],
+    [drawn, shield, ...extras]
+  );
+  game.trap = 1;
+  const message = vi.spyOn(game.effectMessages, 'show');
+
+  expect(await attacker.playCard(attack)).toBe(true);
+  expect(new Set(defender.hand.cards)).toEqual(new Set([held, drawn]));
+  expect(deck.discardPile.cards.at(-1)).toBe(shield);
+  expect(game.activePlayer).toBe(next);
+  expect(message.mock.calls.map(([text]) => text)).toEqual([
+    'DRAW 2',
+    'TRIPPED',
+    'DEFUSED',
+  ]);
+});
+
 test('a voluntary draw trips the Trap with the stacked Power Surge', async () => {
   const first = action('powerSurge', 'red');
   const second = action('powerSurge', 'blue');
@@ -2102,6 +2217,68 @@ test('playing a Sequence run shows the Sequence banner', async () => {
     motion: 'sequence',
   });
 });
+
+test.each([false, true])(
+  'a Full Sequence makes each active opponent draw four (from discard: %s)',
+  async fromDiscard => {
+    const sequence = action('sequence', 'red');
+    const run = Array.from({ length: 10 }, (_, rank) => number('red', rank));
+    if (fromDiscard) {
+      run.reverse();
+      run[9] = action('mimic', 'red');
+    }
+    const rest = number('blue', 7);
+    const stock = Array.from({ length: 8 }, (_, rank) => number('blue', rank));
+    const {
+      game,
+      deck,
+      players: [user, next, , last],
+    } = setupRound(
+      [
+        fromDiscard ? [...run, rest] : [sequence, ...run],
+        [number('yellow', 2)],
+        [],
+        [number('yellow', 3)],
+      ],
+      stock,
+      fromDiscard ? sequence : number('red', 0)
+    );
+    game.echo.direction = fromDiscard;
+    const [firstDraw, secondDraw] = fromDiscard ? [last, next] : [next, last];
+    const message = vi.spyOn(game.effectMessages, 'show');
+    const result = vi.fn();
+    game.onRoundEnd = result;
+
+    expect(await user.playCard(sequence, undefined, run)).toBe(true);
+    expect(message.mock.calls.map(([text]) => text)).toEqual([
+      'FULL SEQUENCE',
+      'DRAW 4',
+      'DRAW 4',
+    ]);
+    expect(firstDraw.hand.cards).toHaveLength(5);
+    expect(firstDraw.hand.cards).toEqual(
+      expect.arrayContaining(stock.slice(0, 4))
+    );
+    expect(secondDraw.hand.cards).toHaveLength(5);
+    expect(secondDraw.hand.cards).toEqual(
+      expect.arrayContaining(stock.slice(4))
+    );
+    expect(game.echo.players[2].hand.cards).toHaveLength(0);
+    expect(deck.drawPile.cards).toHaveLength(0);
+    expect(deck.discardPile.cards.at(-1)).toBe(run.at(-1));
+    if (fromDiscard) {
+      expect(game.matchSymbol).toBe('0');
+      expect(user.hand.cards).toEqual([rest]);
+      expect(game.activePlayer).toBe(firstDraw);
+      expect(result).not.toHaveBeenCalled();
+    } else {
+      expect(game.echo.winner).toBe(user);
+      expect(result.mock.calls[0][0].hands.map(hand => hand.length)).toEqual([
+        0, 5, 0, 5,
+      ]);
+    }
+  }
+);
 
 test('a Shield accepted while the next player draws still blocks the skip', async () => {
   vi.useFakeTimers();
@@ -3626,6 +3803,50 @@ test('a Trap triggered by Hand Refresh still waits for the draw pile', async () 
   expect(picker).toHaveBeenCalledOnce();
 });
 
+test('an Echo Shield drawn by Hand Refresh sets the color when it defuses the Trap', async () => {
+  vi.useFakeTimers();
+  const refresh = action('refresh');
+  const shield = action('shield');
+  const kept = number('green', 7);
+  const {
+    game,
+    deck,
+    players: [user, next],
+  } = setupRound(
+    [[refresh, number('red', 1), number('blue', 3)], [number('yellow', 4)]],
+    [shield, kept]
+  );
+  game.isRunning = true;
+  game.canvas = {};
+  game.trap = 1;
+  const prompt = vi
+    .spyOn(shieldResponse, 'showShieldResponse')
+    .mockReturnValue({
+      card: shield,
+      choice: Promise.resolve(shield),
+      dismiss() {},
+    });
+  const picker = vi
+    .spyOn(wildColorPicker, 'chooseWildColor')
+    .mockResolvedValue('blue');
+
+  const play = user.playCard(refresh);
+  await finishAnimatedPlay(game);
+
+  expect(await play).toBe(true);
+  expect(prompt).toHaveBeenCalledExactlyOnceWith(
+    game.canvas,
+    [shield],
+    'Trap',
+    game.roundController.signal
+  );
+  expect(picker).toHaveBeenCalledOnce();
+  expect(user.hand.cards).toEqual([kept]);
+  expect(deck.discardPile.cards.at(-1)).toBe(shield);
+  expect(game.activeColor).toBe('blue');
+  expect(game.activePlayer).toBe(next);
+});
+
 test.each([
   ['wild', 'all'],
   ['wild4', 'all'],
@@ -3862,6 +4083,33 @@ test('last-card self-counters refill the hand before checking for victory', asyn
   expect(new Set(bomber.hand.cards)).toEqual(new Set(stock));
   expect(game.echo.winner).toBeNull();
   expect(game.pendingBomb).toBe(bomber);
+});
+
+test('a Shield drawn from a Bomb penalty can cover the countering Bomb to defuse the Trap', async () => {
+  const bomb = action('bomb', 'red');
+  const fuel = number('red', 3);
+  const counter = action('bomb', 'blue');
+  const shield = action('shield', 'blue');
+  const drawn = number('green', 1);
+  const held = number('yellow', 5);
+  const {
+    game,
+    deck,
+    players: [bomber, counterPlayer],
+  } = setupRound(
+    [
+      [bomb, fuel, held],
+      [counter, number('yellow', 2)],
+    ],
+    [shield, drawn]
+  );
+  game.trap = 1;
+
+  expect(await bomber.playCard(bomb, undefined, [fuel])).toBe(true);
+  expect(await counterPlayer.playCard(counter)).toBe(true);
+  expect(new Set(bomber.hand.cards)).toEqual(new Set([held, drawn]));
+  expect(deck.discardPile.cards.at(-1)).toBe(shield);
+  expect(game.pendingBomb).toBeNull();
 });
 
 test.each([true, false])(

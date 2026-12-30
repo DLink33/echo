@@ -63,6 +63,7 @@ body {
   display: grid;
   grid-template-rows: 1fr;
   min-width: 0;
+  font-weight: 500;
 }
 
 #menu-options[inert] {
@@ -380,7 +381,6 @@ body .companion-picker {
 }
 
 #lifetime-tickets {
-  font-weight: 650;
   font-size: clamp(0.6875rem, 3.8cqi, 1rem);
   margin: 0;
 }
