@@ -44,7 +44,7 @@ A round win earns one ticket. The Elimination champion earns five more, includin
 
 Use **Esc** for the pause menu or **R** to request a restart. Press **S** to switch between color-first and value-first sorting. **Help** opens the illustrated card guide. Hold **H** over a face-up card and scroll to read longer tips.
 
-Turn on **Slow play speed** in **Menu** for more time to follow CPU turns. Echo saves your choice in the browser.
+Turn on **Slow play speed** in **Menu** for more time to follow CPU turns and watch each card in a Sequence reach the discard pile. Draw animations keep their usual speed. Echo saves your choice in the browser.
 
 - **Opening discard.** In Quick Game, Player 1 usually starts. In Elimination, the next player clockwise from the dealer is due to start. An opening Skip skips that player. Draw Two makes them draw two and lose their turn. They can block either attack with a matching Shield or Echo Shield. Reverse starts with the dealer in the opposite direction. On Standard Echo, the player due to start chooses the starting color. Only these cards and numbers can open a standard round.
 - **Playing.** When your edge of the table glows, click a card that matches the active color or the number or symbol on a colored top discard. Wild cards can be played on any color, even if you hold a match. After a wild, use the chosen color. Sequences and Bombs also allow the plays described below.

@@ -13,6 +13,7 @@ export const EXPANSION_CARD_NAMES = {
 
 export const NUMBER_RANKS = Array.from({ length: 10 }, (_, rank) => rank);
 export const TRAP_PENALTY = 3;
+export const BOMB_FUEL_LIMIT = 3;
 export const ECHO_SHIELD_NAME = 'Echo Shield';
 
 export function bombDrawPenalty(fuelCount, perFuel = 2) {
@@ -43,7 +44,8 @@ export function canAddCompanion(card, selected, next, fromDiscard = false) {
   if (next === card || selected.includes(next)) return false;
   if (card.type === 'bomb') {
     return (
-      selected.length < 3 && (next.color === card.color || next.color === 'all')
+      selected.length < BOMB_FUEL_LIMIT &&
+      (next.color === card.color || next.color === 'all')
     );
   }
 
@@ -63,7 +65,9 @@ export function hasEnoughCompanions(card, selected, fromDiscard = false) {
 
 export function bestCompanions(card, hand, fromDiscard = false) {
   if (card.type === 'bomb') {
-    return hand.filter(next => canAddCompanion(card, [], next)).slice(0, 3);
+    return hand
+      .filter(next => canAddCompanion(card, [], next))
+      .slice(0, BOMB_FUEL_LIMIT);
   }
 
   const numbers = new Map();

@@ -730,7 +730,7 @@ try {
       });
       speedToggle.setAttribute('aria-pressed', String(table.slowPlay));
       actions.append(
-        action('Resume', close, 'action-primary action-resume'),
+        action('Resume', close, 'action-primary'),
         speedToggle,
         action(restart, () => openPause('restart')),
         action('Leave Table', () => openPause('leave'), 'action-danger')
@@ -761,6 +761,7 @@ try {
   query('exit-game').addEventListener('click', exitGame);
   helpButton.addEventListener('click', () => {
     if (helpDialog.open) return;
+    query('touch-controls-help').hidden = !(navigator.maxTouchPoints > 0);
     advanceCardPreviews ??= populateCardGuide(
       document.querySelector('#help-cards')
     );

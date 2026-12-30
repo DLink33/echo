@@ -485,17 +485,14 @@ body .companion-picker {
   button:is(.action-primary, .action-danger-filled, [aria-pressed='true']) {
   background: var(--action-fill, var(--action-color));
   border-color: var(--action-color);
-  color: #10151e;
+  color: var(--action-text, #10151e);
 }
 
 .match-actions button:is(.action-primary, [aria-pressed='true']) {
   --action-color: #8b9aff;
-  --action-hover: #3f4f9f;
-}
-
-.match-actions button.action-resume {
   --action-fill: color-mix(in srgb, var(--action-color) 60%, #10151e);
-  color: #fff;
+  --action-text: #fff;
+  --action-hover: #3f4f9f;
 }
 
 .match-actions button.action-danger,

@@ -31,6 +31,7 @@ import {
   EXPANSION_CARD_NAMES,
   ECHO_SHIELD_NAME,
   NUMBER_RANKS,
+  BOMB_FUEL_LIMIT,
   bestCompanions,
   bombDrawPenalty,
   canAddCompanion,
@@ -48,6 +49,7 @@ const COMBO_LIFT = 48;
 const SHIELD_LIFT = 68;
 const PLAY_DURATION = 300;
 const DRAW_DURATION = 165;
+const SLOW_SEQUENCE_DISCARD_DURATION = 420;
 const DRAW_COUNT_FADE_DURATION = 650;
 const ECHO_REVEAL_DURATION = 350;
 const ECHO_LAND_DURATION = 290;
@@ -729,23 +731,29 @@ export class Game {
       );
     }
     const verb = this.touchHand ? 'Tap' : 'Click';
-    if (!this.touchHand && this.comboSelection && !this.playInProgress) {
+    const selection = this.comboSelection;
+    if (selection && !this.playInProgress) {
       const { x, y } = deck.discardPile.pos;
-      const readyToFuse = this.comboSelection?.bombs?.length === COLORS.length;
+      const readyToFuse = selection.bombs?.length === COLORS.length;
+      const bombCount = selection.bombs
+        ? `Bombs ${selection.bombs.length} / ${COLORS.length}`
+        : selection.card.type === 'bomb'
+          ? `Fuel ${selection.companions.length} / ${BOMB_FUEL_LIMIT}`
+          : null;
       ctx.fillStyle = readyToFuse ? '#8ad8bd' : 'white';
       ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText(
-        readyToFuse
+      const hint = this.touchHand
+        ? null
+        : readyToFuse
           ? 'Click to fuse'
           : this.comboReady
             ? 'Click to play'
-            : this.comboSelection.bombs
-              ? `Bombs ${this.comboSelection.bombs.length}/4`
-              : 'Select cards in hand',
-        x,
-        y + 68
-      );
+            : !bombCount
+              ? 'Select cards in hand'
+              : null;
+      const label = [bombCount, hint].filter(Boolean).join(' · ');
+      if (label) ctx.fillText(label, x, y + 68);
     }
     if (!this.touchCard && players[0].isUser && this.canDraw(players[0])) {
       const drawCount = this.drawCountFor(players[0]);
@@ -1628,6 +1636,10 @@ export class Game {
         : card.type === 'bomb'
           ? [...companions, card]
           : [card, ...companions];
+      let discardDuration = bundle.length > 1 ? DRAW_DURATION : PLAY_DURATION;
+      if (this.slowPlay && card.type === 'sequence' && companions.length) {
+        discardDuration = SLOW_SEQUENCE_DISCARD_DURATION;
+      }
       for (const played of bundle) {
         const lift = played === card ? leadLift : this.cardLiftFor(played, 0);
         if (lift) played.setPosition({ ...played.pos, y: played.pos.y - lift });
@@ -1636,7 +1648,7 @@ export class Game {
         const discard = deck.discardCard(
           player.hand,
           played,
-          bundle.length > 1 ? DRAW_DURATION : PLAY_DURATION,
+          discardDuration,
           signal
         );
         const colorBanner =

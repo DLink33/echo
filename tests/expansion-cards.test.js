@@ -70,6 +70,31 @@ function boardClicks(game, touch = false) {
     );
 }
 
+test.each([
+  { slowPlay: false, fromDiscard: false, duration: 165 },
+  { slowPlay: true, fromDiscard: false, duration: 420 },
+  { slowPlay: true, fromDiscard: true, duration: 420 },
+])(
+  'uses $duration ms per Sequence discard (slow: $slowPlay, from discard: $fromDiscard)',
+  async ({ slowPlay, fromDiscard, duration }) => {
+    const sequence = action('sequence', 'red');
+    const run = [number('red', 1), number('red', 2)];
+    const hand = fromDiscard ? run : [sequence, ...run];
+    const opening = fromDiscard ? sequence : number('red', 0);
+    const {
+      game,
+      deck,
+      players: [player],
+    } = setupRound([hand, [number('blue', 5)]], [], opening);
+    game.slowPlay = slowPlay;
+    const discard = vi.spyOn(deck, 'discardCard');
+    expect(await player.playCard(sequence, undefined, run)).toBe(true);
+    expect(discard.mock.calls.map(([, card, time]) => [card, time])).toEqual(
+      hand.map(card => [card, duration])
+    );
+  }
+);
+
 test('touch selects, changes, rejects and cancels before playing or drawing', async () => {
   const first = number('red', 1);
   const second = number('red', 2);
