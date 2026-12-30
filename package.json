@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "vite --host 127.0.0.1 --port 8000 --strictPort",
+    "build": "vite build --base=/echo/",
     "study:personalities": "node scripts/study-personalities.mjs",
     "study:echo-bomb": "node scripts/study-echo-bomb.mjs",
     "test": "vitest run",

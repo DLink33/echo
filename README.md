@@ -16,6 +16,14 @@ After the first install, run `npm start` to launch the server again. If port 800
 - [Echo Bomb demo](http://127.0.0.1:8000/deal-tester.html?demo=echo-bomb) starts with one Bomb of each color in your hand.
 - [Shield demo](http://127.0.0.1:8000/deal-tester.html?demo=shield) opens with a Skip you can block.
 
+### Publishing a playtest
+
+Push your changes to `dev`, then open [Actions → Publish Playtest](https://github.com/DLink33/echo/actions/workflows/publish-playtest.yml). Select **Run workflow**, keep the workflow branch on `main`, and choose the release source. The default is `dev`. To roll back, paste the full commit SHA from an earlier successful run's summary.
+
+Only a manual run publishes to [Echo on GitHub Pages](https://dlink33.github.io/echo/). The workflow runs tests and lint before building and deploying the game. The link is public. Settings and lifetime tickets stay in each player's browser.
+
+To preview the production build locally, run `npm run build`, then `npx vite preview --base=/echo/` and open the printed URL under `/echo/`.
+
 ### Playing a round
 
 Select **Start** or press **Enter** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.

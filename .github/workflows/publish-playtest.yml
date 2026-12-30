@@ -1,0 +1,72 @@
+name: Publish Playtest
+run-name: Publish Playtest from ${{ inputs.source }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Release branch, tag, or full commit SHA
+        required: true
+        default: dev
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - name: Record release commit
+        run: echo "Release commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - name: Build the game
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts.build ? 0 : 1)'; then
+            npm run build
+          else
+            # Allow releases from commits that predate the build script.
+            npm exec -- vite build --base=/echo/
+          fi
+          if [ -d src/assets/fonts ]; then
+            cp src/assets/fonts/*-OFL.txt dist/assets/
+          fi
+          echo "<!-- Echo $(git rev-parse HEAD) -->" >> dist/index.html
+      - name: Check published files
+        run: |
+          test -s dist/index.html
+          if find dist -type f | grep -Ev '^dist/(index\.html|assets/(index-[^/]+\.(js|css)|[^/]+\.(png|woff2|ico)|[^/]+-OFL\.txt))$'; then
+            echo "Unexpected files in the playtest build"
+            exit 1
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
