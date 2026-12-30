@@ -31,6 +31,7 @@ export function createTableUI({
   let eventId;
   let tableRoot;
   let hint;
+  const carry = new Set();
   let sort = preference('sort') === true;
   let showHelpTimer;
 
@@ -312,6 +313,58 @@ export function createTableUI({
       ),
       menuButton
     );
+    if (room.phase === 'intermission') {
+      const winner = table.seats.find(seat => seat.row === table.roundWinner);
+      const name = winner?.cpu
+        ? 'CPU · ' + PERSONALITIES[winner.cpu]
+        : winner?.name;
+      const ready = table.pending?.kind === 'ready';
+      const limit = table.pending?.limit ?? 0;
+      const announcement = element(
+        'p',
+        ready
+          ? limit
+            ? 'Choose up to ' + limit + ' cards to keep.'
+            : 'Confirm when you are ready for the next round.'
+          : 'Waiting for the next round.'
+      );
+      announcement.append(clock(table.deadline));
+      const hand = element('div', undefined, 'online-hand');
+      if (ready && limit) {
+        for (const card of table.hand) {
+          const item = cardButton(
+            card,
+            () => {
+              if (carry.has(card.id)) carry.delete(card.id);
+              else if (carry.size < limit) carry.add(card.id);
+              repaint();
+            },
+            {
+              selected: carry.has(card.id),
+              unavailable: carry.size >= limit && !carry.has(card.id),
+            }
+          );
+          item.setAttribute('aria-pressed', String(carry.has(card.id)));
+          hand.append(item);
+        }
+      }
+      return [
+        header,
+        element('h2', name + ' wins the round'),
+        standings(table),
+        announcement,
+        ...(ready
+          ? [
+              hand,
+              button(
+                'Ready',
+                () => command('ready', { cards: [...carry] }),
+                !connected
+              ),
+            ]
+          : []),
+      ];
+    }
     if (room.phase === 'results') {
       const winner = table.seats.find(seat => seat.row === table.winner);
       const title = winner?.cpu
@@ -537,8 +590,9 @@ export function createTableUI({
     for (const seat of table.seats) {
       const name = seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
       const line = element('li');
+      const penalty = seat.penalty ? ' · −' + seat.penalty : '';
       line.append(
-        element('strong', name),
+        element('strong', name + penalty),
         element(
           'span',
           seat.departed
@@ -547,7 +601,13 @@ export function createTableUI({
               ? seat.count + ' cards'
               : seat.eliminated
                 ? 'Out'
-                : seat.points + ' pts'
+                : seat.points +
+                  ' pts' +
+                  (room.phase === 'intermission'
+                    ? seat.ready
+                      ? ' · Ready'
+                      : ' · Waiting'
+                    : '')
         )
       );
       list.append(line);
@@ -569,6 +629,7 @@ export function createTableUI({
         room.table.pending?.id;
       if (key !== decisionKey) {
         clear();
+        carry.clear();
         decisionKey = key;
       }
       const priorScroll = tableRoot?.querySelector('.online-hand')?.scrollLeft;

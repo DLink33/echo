@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Game } from '../src/components/game.js';
 import { Match } from '../src/components/match.js';
 import { COLORS } from '../src/components/deck.js';
+import { chooseCarryover } from '../src/components/opponent-strategy.js';
 import {
   PERSONALITIES,
   resolvePersonality,
@@ -47,6 +48,7 @@ export class Table {
     this.events = [];
     this.eventId = 0;
     this.ready = new Set();
+    this.readiness = new Map();
     this.returning = new Set();
     this.roster = room.seats.flatMap((entry, row) =>
       entry
@@ -66,7 +68,7 @@ export class Table {
     );
     this.match = new Match(
       { ...room.settings, opponents: this.roster.length - 1 },
-      { random }
+      { random, rules: { roundTickets: 0, matchTickets: 0 } }
     );
     this.game = new Game(false, {
       numPlayers: this.roster.length,
@@ -101,9 +103,15 @@ export class Table {
 
   start() {
     this.room.phase = 'playing';
+    this.outcome = null;
+    this.ready.clear();
+    this.clearReadiness();
     this.game.resetDeck(this.match.roundSetup);
     this.tokens = this.roster.map(() => new Map());
-    this.run(() => this.game.deal({ dealMethod: 'round-robin' }));
+    this.run(async () => {
+      if (this.match.round > 1) await this.game.shuffleDeck();
+      return this.game.deal({ dealMethod: 'round-robin' });
+    });
   }
 
   event(event) {
@@ -184,7 +192,10 @@ export class Table {
       return this.finish(this.match.activeSeats[0], 'forfeit');
     if (this.outcome && !this.roster[this.outcome.winnerSeat].departed) {
       const result = this.match.settle(this.outcome);
-      if (result) return this.finish(result.winnerSeat, result.reason);
+      if (result)
+        return result.finished
+          ? this.finish(result.winnerSeat, result.reason)
+          : this.intermission(result);
     }
     if (this.reviewSeat !== undefined) {
       const seat = this.reviewSeat;
@@ -228,6 +239,68 @@ export class Table {
               : base;
     this.remainingTurn = null;
     this.openDecision(kind, this.active, duration);
+  }
+
+  intermission(result) {
+    this.room.phase = 'intermission';
+    this.ready.clear();
+    this.reviewSeat = undefined;
+    for (const seat of this.match.activeSeats) {
+      const entry = this.roster[seat];
+      if (!entry.session) {
+        this.match.selectCarryover(
+          seat,
+          chooseCarryover(
+            result.hands[seat],
+            this.match.carryoverLimit(seat),
+            entry.personality,
+            result.standings,
+            seat,
+            this.match.rules
+          )
+        );
+        this.ready.add(seat);
+        continue;
+      }
+      const duration = this.room.settings.timer * 1000;
+      const choice = {
+        id: ++this.sequence,
+        deadline: duration ? this.clock.now() + duration : null,
+      };
+      if (duration) {
+        choice.timer = this.room.later(() => {
+          if (this.readiness.get(seat) === choice) this.commitReady(seat, []);
+        }, duration);
+      }
+      this.readiness.set(seat, choice);
+    }
+    this.checkReady();
+  }
+
+  clearReadiness() {
+    for (const choice of this.readiness.values()) this.room.clear(choice.timer);
+    this.readiness.clear();
+  }
+
+  commitReady(seat, ids) {
+    if (!this.match.selectCarryover(seat, ids))
+      throw new RequestError(
+        'Select cards from your remaining hand within the carryover limit.'
+      );
+    this.room.clear(this.readiness.get(seat)?.timer);
+    this.readiness.delete(seat);
+    this.ready.add(seat);
+    this.checkReady();
+  }
+
+  checkReady() {
+    const active = this.match.activeSeats;
+    if (active.length === 1) return this.finish(active[0], 'forfeit');
+    if (active.every(seat => this.ready.has(seat))) {
+      this.match.nextRound(this.game.startingCards);
+      return this.start();
+    }
+    this.publish();
   }
 
   request({ signal, player, kind, cards, count, attack }) {
@@ -405,6 +478,32 @@ export class Table {
       this.returning.add(seat);
       return this.checkReturn();
     }
+    if (type === 'ready' && this.room.phase === 'intermission') {
+      const choice = this.readiness.get(seat);
+      if (
+        !choice ||
+        choice.id !== decision ||
+        (choice.deadline !== null && this.clock.now() >= choice.deadline)
+      )
+        throw new RequestError(
+          'That readiness decision is no longer available.'
+        );
+      if (
+        !Array.isArray(data.cards) ||
+        data.cards.length > this.match.carryoverLimit(seat)
+      )
+        throw new RequestError('Select cards within the carryover limit.');
+      const cards = this.match.lastResult.hands[seat];
+      const selected = data.cards.map(id =>
+        cards.find(card => this.token(seat, card) === id)
+      );
+      if (selected.some(card => !card))
+        throw new RequestError('Select cards from your remaining hand.');
+      return this.commitReady(
+        seat,
+        selected.map(card => card.id)
+      );
+    }
     const pending = this.pending;
     if (
       this.room.phase !== 'playing' ||
@@ -499,6 +598,14 @@ export class Table {
     if (!this.roster.some(entry => entry.session && !entry.departed))
       return this.closeRoom();
     if (this.room.phase === 'results') return this.checkReturn();
+    if (this.room.phase === 'intermission') {
+      this.bury(player);
+      this.room.clear(this.readiness.get(seat)?.timer);
+      this.readiness.delete(seat);
+      this.ready.delete(seat);
+      this.match.kept[seat] = [];
+      return this.checkReady();
+    }
     const pending = this.pending;
     if (pending?.kind === 'review') {
       if (pending.target === seat || pending.seat === seat) {
@@ -544,6 +651,9 @@ export class Table {
 
   finish(seat, reason) {
     this.clearDecision();
+    this.clearReadiness();
+    this.match.champion = seat;
+    this.match.phase = 'finished';
     this.game.cancelRound();
     this.room.phase = 'results';
     this.winner = seat;
@@ -586,10 +696,15 @@ export class Table {
     const pending = this.pending;
     const privatePending = pending?.seat === seat && pending.kind !== 'cpu';
     const top = deck.discardPile.cards.at(-1);
+    const intermission = this.room.phase === 'intermission';
+    const activeSeat = this.match.activeSeats.includes(seat);
+    const choice = intermission ? this.readiness.get(seat) : null;
     const hand =
-      this.room.phase === 'playing' && this.match.activeSeats.includes(seat)
+      this.room.phase === 'playing' && activeSeat
         ? player.hand.cards
-        : [];
+        : choice
+          ? this.match.lastResult.hands[seat]
+          : [];
     const turn =
       privatePending && ['turn', 'follow-up', 'bomb'].includes(pending.kind);
     return {
@@ -607,6 +722,11 @@ export class Table {
         reconnectBy: this.room.seats[entry.row]?.reconnectBy ?? null,
         points: this.match.participants[index].points,
         eliminated: this.match.participants[index].eliminated,
+        ready: intermission && this.ready.has(index),
+        penalty:
+          intermission || this.room.phase === 'results'
+            ? (this.match.lastResult?.rows[index]?.penalty ?? 0)
+            : undefined,
       })),
       top: face(top),
       rank: this.game.mimicRank,
@@ -620,42 +740,55 @@ export class Table {
       reviewing: pending?.kind === 'review',
       effect: this.game.turnEffect,
       hand: this.handView(seat, hand),
-      pending: privatePending
+      pending: choice
         ? {
-            id: pending.id,
-            kind: pending.kind,
-            cards:
-              pending.kind === 'shield'
-                ? pending.cards.map(card => this.token(seat, card))
-                : undefined,
-            attack: pending.attack,
-            count: pending.count,
-            ...(pending.kind === 'review'
-              ? {
-                  name: this.roster[pending.target].name,
-                  misses: this.roster[pending.target].misses,
-                }
-              : {}),
-            playable: turn
-              ? hand
-                  .filter(card => this.game.canPlayCard(player, card))
-                  .map(card => this.token(seat, card))
-              : [],
-            companionCandidates: turn
-              ? hand
-                  .filter(
-                    card =>
-                      !this.game.drawPlayOptions ||
-                      this.game.drawPlayOptions.has(card)
-                  )
-                  .map(card => this.token(seat, card))
-              : [],
-            discardRun: turn && Boolean(this.game.discardRun(player)),
-            echoBomb: turn && this.game.canPlayEchoBomb(player),
-            draw: turn && this.game.canDraw(player),
+            id: choice.id,
+            kind: 'ready',
+            limit: this.match.carryoverLimit(seat),
           }
-        : null,
-      deadline: pending?.kind !== 'cpu' ? (pending?.deadline ?? null) : null,
+        : privatePending
+          ? {
+              id: pending.id,
+              kind: pending.kind,
+              cards:
+                pending.kind === 'shield'
+                  ? pending.cards.map(card => this.token(seat, card))
+                  : undefined,
+              attack: pending.attack,
+              count: pending.count,
+              ...(pending.kind === 'review'
+                ? {
+                    name: this.roster[pending.target].name,
+                    misses: this.roster[pending.target].misses,
+                  }
+                : {}),
+              playable: turn
+                ? hand
+                    .filter(card => this.game.canPlayCard(player, card))
+                    .map(card => this.token(seat, card))
+                : [],
+              companionCandidates: turn
+                ? hand
+                    .filter(
+                      card =>
+                        !this.game.drawPlayOptions ||
+                        this.game.drawPlayOptions.has(card)
+                    )
+                    .map(card => this.token(seat, card))
+                : [],
+              discardRun: turn && Boolean(this.game.discardRun(player)),
+              echoBomb: turn && this.game.canPlayEchoBomb(player),
+              draw: turn && this.game.canDraw(player),
+            }
+          : null,
+      deadline: choice
+        ? choice.deadline
+        : pending?.kind !== 'cpu'
+          ? (pending?.deadline ?? null)
+          : null,
+      roundWinner: intermission
+        ? this.roster[this.match.lastResult.winnerSeat].row
+        : undefined,
       pausedAt: pending?.paused?.since ?? null,
       winner: this.roster[this.winner]?.row ?? null,
       reason: this.reason,

@@ -151,3 +151,67 @@ export async function playAutomatically({ clock, room, table }, max = 800) {
   }
   await clock.advance(0);
 }
+
+export async function arrange(
+  test,
+  { hands, discard, stock = [], seat = 0, direction = false }
+) {
+  const { table, clock } = test;
+  await clock.advance(0);
+  for (let step = 0; table.busy && step < 10; step++) {
+    if (table.pending?.settle) table.settlePrompt(table.pending.fallback);
+    await clock.advance(0);
+  }
+  if (table.busy) throw new Error('Initial deal did not finish');
+  table.clearDecision();
+  const { game } = table;
+  const { deck, players } = game.echo;
+  const spare = [...game.startingCards];
+  function take(code) {
+    const [type, color, value] = code.split(':');
+    const index = spare.findIndex(
+      card =>
+        card.type === type &&
+        (!color || card.color === color) &&
+        (!value || card.value === Number(value))
+    );
+    if (index < 0) throw new Error('Test card unavailable: ' + code);
+    return spare.splice(index, 1)[0];
+  }
+  players.forEach((player, index) => {
+    player.hand.cards = hands[index].map(take);
+  });
+  deck.discardPile.cards = discard.map(take);
+  const next = stock.map(take).reverse();
+  deck.drawPile.cards = [...spare, ...next];
+  deck.buried.clear();
+  game.armedBomb = null;
+  game.wildColor = null;
+  game.powerSurge = null;
+  game.trap = 0;
+  game.echo.direction = direction;
+  game.advanceTurn(game.roundController.signal, seat);
+  table.advance();
+  return test;
+}
+
+export function act(test, type, data = {}, seat = test.table.pending.seat) {
+  const { table } = test;
+  table.command(table.roster[seat].session, {
+    type,
+    data,
+    match: table.version,
+    decision: table.pending?.id,
+  });
+}
+
+export function play(test, index, { companions = [], ...data } = {}) {
+  const { table } = test;
+  const { seat } = table.pending;
+  const { cards } = table.game.echo.players[seat].hand;
+  act(test, 'play', {
+    ...data,
+    card: table.token(seat, cards[index]),
+    companions: companions.map(index => table.token(seat, cards[index])),
+  });
+}
