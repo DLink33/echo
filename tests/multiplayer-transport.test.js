@@ -208,12 +208,13 @@ test('wire snapshots contain only recipient cards and prompts through reconnecti
     'snapshot',
     packet => packet.room?.table?.pending?.kind === 'shield'
   );
-  const publicState = await a.next(
-    'snapshot',
-    packet => packet.room?.table?.deadline === 15_000
+  const publicState = await a.next('snapshot', packet =>
+    packet.room?.table?.events.some(event => event.type === 'play')
   );
   expect(privatePrompt.room.table.pending.cards).toEqual([shield.id]);
   expect(publicState.room.table.pending).toBeNull();
+  expect(publicState.room.table.deadline).toBeNull();
+  expect(privatePrompt.room.table.deadline).toBe(15_000);
   expect(JSON.stringify(publicState)).not.toContain(shield.id);
   outsider.command('sync', 'sync');
   const directory = await outsider.next(
@@ -245,4 +246,41 @@ test('expires abandoned sessions and connection rate buckets', async () => {
   expect(app.sessions.size).toBe(1);
   await clock.advance(60 * 60_000);
   expect(app.sessions.size).toBe(0);
+});
+
+test('accepts one of two real socket joins racing for the last seat', async () => {
+  await start();
+  const clients = await Promise.all(
+    Array.from({ length: 5 }, async () => connect(await cookie()))
+  );
+  await Promise.all(clients.map(client => client.next('snapshot')));
+  const [host, left, right, a, b] = clients;
+  host.command('create', 'create');
+  const { room } = await host.next('snapshot', packet => packet.room);
+  left.command('join', 'join-left', room.id, { name: 'Lark' });
+  right.command('join', 'join-right', room.id, { name: 'Nova' });
+  await Promise.all([left.next('ack'), right.next('ack')]);
+  a.command('join', 'last-a', room.id, { name: 'Finch' });
+  b.command('join', 'last-b', room.id, { name: 'Crane' });
+  const results = await Promise.all(
+    clients
+      .slice(3)
+      .map((client, index) =>
+        Promise.race([
+          client.next('ack', reply => reply.id === ['last-a', 'last-b'][index]),
+          client.next(
+            'error',
+            reply => reply.id === ['last-a', 'last-b'][index]
+          ),
+        ])
+      )
+  );
+  expect(results.map(result => result.type).sort()).toEqual(['ack', 'error']);
+  expect(results.find(result => result.type === 'error').message).toMatch(
+    /full/i
+  );
+  const state = await host.next('snapshot', packet =>
+    packet.room?.seats.every(Boolean)
+  );
+  expect(state.directory).toEqual([]);
 });

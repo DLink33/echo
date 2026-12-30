@@ -414,7 +414,10 @@ test.each([
     });
     const { table, clock } = game;
     const pile = table.game.echo.deck.drawPile.cards;
-    const [opening] = pile.splice(pile.findIndex(card => card.type === 'number'), 1);
+    const [opening] = pile.splice(
+      pile.findIndex(card => card.type === 'number'),
+      1
+    );
     pile.splice(pile.length - 14, 0, opening);
     await clock.advance(1455);
     await arrange(game, {

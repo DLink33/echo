@@ -128,7 +128,10 @@ export class Table {
     if (['opening', 'play', 'shield', 'discard', 'echo-reveal'].includes(type))
       publicEvent.card = face(card);
     if (type === 'draw') publicEvent.count = event.drawn;
-    if (type === 'refresh') publicEvent.count = event.cards.length;
+    if (type === 'refresh') {
+      publicEvent.count = event.cards.length;
+      for (const card of event.returned) this.tokens[seat].delete(card);
+    }
     if (type === 'play')
       publicEvent.count = event.companions.length + Number(!event.fromDiscard);
     if (type === 'trap' || type === 'surge')
@@ -727,6 +730,11 @@ export class Table {
         : choice
           ? this.match.lastResult.hands[seat]
           : [];
+    if (seat >= 0) {
+      const held = new Set(hand);
+      for (const card of this.tokens[seat].keys())
+        if (!held.has(card)) this.tokens[seat].delete(card);
+    }
     const turn =
       privatePending && ['turn', 'follow-up', 'bomb'].includes(pending.kind);
     return {
@@ -761,6 +769,7 @@ export class Table {
       presentation: this.presentation,
       animation: this.animation,
       reviewing: pending?.kind === 'review',
+      resolving: this.busy,
       effect: this.game.turnEffect,
       hand: this.handView(seat, hand),
       pending: choice
@@ -806,9 +815,10 @@ export class Table {
           : null,
       deadline: choice
         ? choice.deadline
-        : pending?.kind !== 'cpu'
-          ? (pending?.deadline ?? null)
-          : null,
+        : pending?.kind === 'cpu' ||
+            (pending?.kind === 'shield' && !privatePending)
+          ? null
+          : (pending?.deadline ?? null),
       roundWinner: intermission
         ? this.roster[this.match.lastResult.winnerSeat].row
         : undefined,
