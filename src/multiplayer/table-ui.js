@@ -1,0 +1,534 @@
+import { drawCardPreview, WILD_COLOR_SWATCHES } from '../display.js';
+import { describeCard } from '../components/card-help.js';
+import { COLORS } from '../components/deck.js';
+import { PERSONALITIES } from '../components/personalities.js';
+import {
+  canAddCompanion,
+  hasEnoughCompanions,
+  sequenceAssignments,
+  NUMBER_RANKS,
+} from '../components/expansion-cards.js';
+
+const colorOrder = ['red', 'blue', 'yellow', 'green', 'all'];
+const handOrder = (a, b) =>
+  colorOrder.indexOf(a.color) - colorOrder.indexOf(b.color);
+const turnKinds = ['turn', 'follow-up', 'bomb'];
+const capitalize = name => name[0].toUpperCase() + name.slice(1);
+
+export function createTableUI({
+  element,
+  button,
+  open,
+  leave,
+  send,
+  preference,
+}) {
+  let room;
+  let connected;
+  let selected;
+  let decisionKey;
+  let eventId;
+  let tableRoot;
+  let hint;
+  let sort = preference('sort') === true;
+  let showHelpTimer;
+
+  function clear() {
+    selected = null;
+    hint = '';
+  }
+
+  function command(type, data = {}, decision = room.table.pending?.id) {
+    return send(type, data, room.id, room.table.match, decision);
+  }
+
+  function cardArt(card, rank) {
+    const canvas = element('canvas');
+    canvas.width = 72;
+    canvas.height = 100;
+    canvas.setAttribute('aria-hidden', 'true');
+    if (card)
+      drawCardPreview(
+        canvas.getContext('2d'),
+        rank != null && card.type === 'mimic'
+          ? { ...card, type: 'number', symbol: String(rank) }
+          : card
+      );
+    return canvas;
+  }
+
+  function repaint() {
+    if (!tableRoot?.isConnected) return;
+    const focus =
+      tableRoot.contains(document.activeElement) &&
+      document.activeElement.dataset.focusKey;
+    const scroll = tableRoot.querySelector('.online-hand')?.scrollLeft ?? 0;
+    tableRoot.replaceChildren(...board());
+    if (scroll) {
+      const hand = tableRoot.querySelector('.online-hand');
+      if (hand) hand.scrollLeft = scroll;
+    }
+    if (focus)
+      [...tableRoot.querySelectorAll('[data-focus-key]')]
+        .find(node => node.dataset.focusKey === focus)
+        ?.focus();
+  }
+
+  function cardButton(
+    card,
+    run,
+    { rank, label, selected: raised, unavailable } = {}
+  ) {
+    const help =
+      card?.type && card.type !== 'back2' ? describeCard(card) : null;
+    const node = button(label ?? help?.name ?? 'Card', run);
+    node.className = 'online-card';
+    if (raised) node.classList.add('online-selected');
+    if (unavailable) node.classList.add('online-unavailable');
+    node.setAttribute('aria-label', node.textContent);
+    node.dataset.focusKey = card?.id ?? label;
+    if (help) {
+      node.title = help.name + '\n' + help.description;
+      const stop = () => clearTimeout(showHelpTimer);
+      node.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'touch')
+          showHelpTimer = setTimeout(() => {
+            if (!node.isConnected) return;
+            open(help.name, [], '', null, help.description);
+          }, 500);
+      });
+      for (const event of ['pointerup', 'pointercancel', 'pointerleave'])
+        node.addEventListener(event, stop);
+      node.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        stop();
+        open(help.name, [], '', null, help.description);
+      });
+      node.addEventListener('keydown', event => {
+        if (event.key === 'F1') {
+          event.preventDefault();
+          open(help.name, [], '', null, help.description);
+        }
+      });
+    }
+    node.replaceChildren(cardArt(card, rank));
+    return node;
+  }
+
+  function choose(heading, choices, run) {
+    const list = element('div', undefined, 'online-actions');
+    for (const value of choices)
+      list.append(
+        button(capitalize(String(value)), () => {
+          list.closest('dialog').close();
+          run(value);
+        })
+      );
+    open(heading, [list], '', null);
+  }
+
+  function play(selection) {
+    const { card, companions, discard, bombs } = selection;
+    if (bombs?.length === COLORS.length) {
+      return command('echo-bomb', { cards: bombs.map(card => card.id) });
+    }
+    const table = room.table;
+    const single = table.hand.length === 1 && !discard;
+    let ranks = [];
+    if (!single && card.type === 'mimic') {
+      if (!table.color || card.color === table.color) ranks = NUMBER_RANKS;
+      else if (table.top?.type === 'mimic') ranks = [table.rank];
+      else if (table.top?.type === 'number') ranks = [table.top.value];
+    } else if (card.type === 'sequence' && companions.at(-1)?.type === 'mimic')
+      ranks = [
+        ...new Set(
+          [...sequenceAssignments(companions)].map(ranks => ranks.at(-1))
+        ),
+      ];
+    const data = {
+      card: card.id,
+      discard,
+      companions: companions.map(card => card.id),
+    };
+    const submit = () => command('play', data);
+    const color = () => {
+      if (
+        !single &&
+        card.color === 'all' &&
+        card.type !== 'refresh' &&
+        (card.type !== 'sequence' || !companions.length)
+      )
+        choose('Choose an active color', COLORS, value => {
+          data.color = value;
+          submit();
+        });
+      else submit();
+    };
+    if (ranks.length > 1)
+      choose('Choose a number for Mimic', ranks, value => {
+        data.rank = value;
+        color();
+      });
+    else color();
+  }
+
+  function canCommit() {
+    const pending = room.table.pending;
+    if (!selected || !pending) return false;
+    if (selected.bombs)
+      return (
+        selected.bombs.length === COLORS.length ||
+        (!room.table.armed ? false : selected.bombs.length === 1)
+      );
+    return (
+      (selected.card.type === 'bomb' && room.table.armed) ||
+      hasEnoughCompanions(selected.card, selected.companions, selected.discard)
+    );
+  }
+
+  function selectCard(card, event) {
+    const table = room.table;
+    const pending = table.pending;
+    if (!connected || !pending || !turnKinds.includes(pending.kind)) return;
+    const playable = pending.playable.includes(card.id);
+    const bomb =
+      pending.echoBomb &&
+      card.type === 'bomb' &&
+      pending.companionCandidates.includes(card.id);
+    if (selected?.bombs) {
+      const bombs = selected.bombs;
+      const same = bombs.findIndex(item => item.id === card.id);
+      if (same >= 0) bombs.splice(same, 1);
+      else if (bomb && !bombs.some(item => item.color === card.color))
+        bombs.push(card);
+      else hint = 'Select one Bomb from each color.';
+      if (!bombs.length) clear();
+      if (selected) selected.card = bombs[0];
+    } else if (selected?.card.id === card.id && !selected.discard) {
+      clear();
+    } else if (selected && ['sequence', 'bomb'].includes(selected.card.type)) {
+      const index = selected.companions.findIndex(item => item.id === card.id);
+      if (index >= 0) selected.companions.splice(index);
+      else if (
+        (!selected.discard || pending.companionCandidates.includes(card.id)) &&
+        canAddCompanion(
+          selected.card,
+          selected.companions,
+          card,
+          selected.discard
+        )
+      )
+        selected.companions.push(card);
+      else hint = 'That card cannot join this combination.';
+    } else if (bomb) {
+      selected = { card, companions: [], bombs: [card] };
+    } else if (playable) {
+      const candidate = { card, companions: [] };
+      if (
+        event.pointerType === 'touch' ||
+        event.detail === 0 ||
+        card.type === 'sequence' ||
+        (card.type === 'bomb' && !table.armed)
+      )
+        selected = candidate;
+      else play(candidate);
+    } else hint = 'That card cannot be played now.';
+    repaint();
+  }
+
+  function menu() {
+    const controls = element('div', undefined, 'online-actions');
+    controls.append(
+      button(sort ? 'Sort by Color' : 'Sort by Value', () => {
+        sort = !sort;
+        preference('sort', sort);
+        controls.closest('dialog').close();
+        repaint();
+      }),
+      button('Leave Table', leave)
+    );
+    open(
+      'Table menu',
+      [controls],
+      '',
+      null,
+      'The game and its timers continue while this menu is open.'
+    );
+    controls
+      .closest('dialog')
+      .querySelector('form > .online-actions:last-child button').textContent =
+      'Resume';
+  }
+
+  function tableStatus(table) {
+    if (!connected) return 'Waiting to reconnect…';
+    if (table.pending?.kind === 'follow-up') return 'Play a card or pass.';
+    if (table.pending?.kind === 'bomb') return 'Counter the Bomb or concede.';
+    if (table.pending?.kind === 'turn') return 'Your turn';
+    if (table.presentation === 'dealing') return 'Dealing cards…';
+    if (table.presentation) return 'Resolving play…';
+    const active = table.seats.find(seat => seat.row === table.active);
+    return active ? active.name + '’s turn' : 'Preparing the round…';
+  }
+
+  function clock(deadline, paused) {
+    const timer = element('span', undefined, 'online-clock');
+    if (deadline != null) timer.dataset.deadline = deadline;
+    if (paused != null) timer.dataset.paused = paused;
+    return timer;
+  }
+
+  function board() {
+    const table = room.table;
+    const header = element('header', undefined, 'online-table-head');
+    const menuButton = button('Menu', menu);
+    menuButton.dataset.focusKey = 'menu';
+    header.append(
+      element(
+        'h1',
+        room.settings.mode === 'quick' ? 'Quick Game' : 'Round ' + table.round
+      ),
+      menuButton
+    );
+    if (room.phase === 'results') {
+      const winner = table.seats.find(seat => seat.row === table.winner);
+      const title = winner?.cpu
+        ? 'CPU · ' + PERSONALITIES[winner.cpu]
+        : winner?.name;
+      const actions = element('div', undefined, 'online-actions');
+      actions.append(
+        button(
+          table.returned ? 'Waiting for players…' : 'Return to Lobby',
+          () => command('return'),
+          !connected || table.returned
+        ),
+        button('Leave Table', leave, !connected)
+      );
+      return [
+        header,
+        element('h2', title + ' wins!'),
+        clock(table.returnBy),
+        standings(table),
+        actions,
+      ];
+    }
+
+    const board = element('div', undefined, 'online-board');
+    for (const seat of table.seats) {
+      const position = (seat.row - room.you + 4) % 4;
+      const badge = element(
+        'div',
+        undefined,
+        'online-player position-' + position
+      );
+      badge.classList.toggle('online-active', seat.row === table.active);
+      const name = seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
+      badge.append(
+        element('strong', name),
+        element(
+          'small',
+          [
+            seat.row === room.you && 'You',
+            seat.host && 'Host',
+            seat.departed
+              ? 'Left'
+              : seat.eliminated
+                ? 'Out'
+                : seat.count + ' cards',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        )
+      );
+      if (seat.reconnectBy) {
+        const recovery = element('small');
+        recovery.dataset.recovery = seat.reconnectBy;
+        badge.append(recovery);
+      }
+      board.append(badge);
+    }
+    const piles = element('div', undefined, 'online-piles');
+    const draw = cardButton(
+      { type: 'back2', color: 'all' },
+      () => {
+        if (connected && table.pending?.draw && !selected) command('draw');
+      },
+      {
+        label:
+          table.pending?.kind === 'follow-up'
+            ? 'Pass'
+            : table.pending?.kind === 'bomb'
+              ? 'Concede'
+              : 'Draw',
+        unavailable: !table.pending?.draw,
+      }
+    );
+    const discard = cardButton(
+      table.top,
+      () => {
+        if (connected && canCommit()) play(selected);
+        else if (connected && table.pending?.discardRun && !selected) {
+          selected = { card: table.top, companions: [], discard: true };
+          repaint();
+        }
+      },
+      {
+        rank: table.rank,
+        label: canCommit() ? 'Play selected cards' : 'Discard pile',
+      }
+    );
+    const drawPile = element('div');
+    drawPile.append(
+      draw,
+      element(
+        'small',
+        table.pending?.kind === 'follow-up'
+          ? 'Pass'
+          : table.pending?.kind === 'bomb'
+            ? 'Concede'
+            : 'Draw'
+      )
+    );
+    const activeColor = element(
+      'small',
+      table.color ? capitalize(table.color) : 'Discard'
+    );
+    if (table.color) activeColor.style.color = WILD_COLOR_SWATCHES[table.color];
+    const discardPile = element('div');
+    discardPile.append(discard, activeColor);
+    if (table.events.at(-1)?.id > eventId)
+      discard.classList.add('online-landed');
+    piles.append(drawPile, discardPile);
+    board.append(
+      piles,
+      element('span', table.direction ? '↺' : '↻', 'online-direction')
+    );
+    const current = element('p', tableStatus(table), 'online-turn');
+    current.setAttribute('role', 'status');
+    current.append(clock(table.deadline, table.pausedAt));
+    const effects = element(
+      'p',
+      [
+        table.effect,
+        table.trap && 'Trap ' + table.trap,
+        table.surge && 'Surge ×' + table.surge,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      'online-effects'
+    );
+
+    const hand = element('div', undefined, 'online-hand');
+    hand.setAttribute('aria-label', 'Your cards');
+    const picked = [
+      selected?.card,
+      ...(selected?.bombs ?? []),
+      ...(selected?.companions ?? []),
+    ];
+    const cards = [...table.hand].sort((a, b) =>
+      sort
+        ? Number(a.color === 'all') - Number(b.color === 'all') ||
+          a.value - b.value ||
+          handOrder(a, b)
+        : handOrder(a, b) || a.value - b.value
+    );
+    for (const card of cards) {
+      let pointerType;
+      const node = cardButton(
+        card,
+        event => selectCard(card, { detail: event.detail, pointerType }),
+        {
+          selected: picked.some(item => item?.id === card.id),
+          unavailable: Boolean(
+            table.pending &&
+            !table.pending.playable.includes(card.id) &&
+            !selected &&
+            !table.pending.echoBomb
+          ),
+        }
+      );
+      node.addEventListener('pointerdown', event => {
+        pointerType = event.pointerType;
+      });
+      hand.append(node);
+    }
+    const selection = element(
+      'div',
+      undefined,
+      'online-actions online-selection'
+    );
+    if (selected) {
+      selection.append(
+        button(
+          selected.bombs?.length === COLORS.length ? 'Fuse Echo Bomb' : 'Play',
+          () => play(selected),
+          !canCommit()
+        ),
+        button('Clear Selection', () => {
+          clear();
+          repaint();
+        })
+      );
+    }
+    if (hint) selection.append(element('span', hint));
+    eventId = table.events.at(-1)?.id ?? eventId;
+    return [header, board, current, effects, hand, selection];
+  }
+
+  function standings(table) {
+    const list = element('ol', undefined, 'online-list');
+    for (const seat of table.seats) {
+      const name = seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
+      const line = element('li');
+      line.append(
+        element('strong', name),
+        element(
+          'span',
+          seat.departed
+            ? 'Left'
+            : seat.points == null
+              ? seat.count + ' cards'
+              : seat.eliminated
+                ? 'Out'
+                : seat.points + ' pts'
+        )
+      );
+      list.append(line);
+    }
+    return list;
+  }
+
+  return {
+    render(next, online) {
+      room = next;
+      connected = online;
+      const key =
+        room.id +
+        '/' +
+        room.table.match +
+        '/' +
+        room.table.round +
+        '/' +
+        room.table.pending?.id;
+      if (key !== decisionKey) {
+        clear();
+        decisionKey = key;
+      }
+      const priorScroll = tableRoot?.querySelector('.online-hand')?.scrollLeft;
+      tableRoot = element('div', undefined, 'online-table');
+      tableRoot.append(...board());
+      if (priorScroll)
+        requestAnimationFrame(() => {
+          const hand = tableRoot.querySelector('.online-hand');
+          if (hand) hand.scrollLeft = priorScroll;
+        });
+      return tableRoot;
+    },
+    back() {
+      if (selected) {
+        clear();
+        repaint();
+      } else menu();
+    },
+  };
+}

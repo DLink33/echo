@@ -61,6 +61,12 @@ export class Table {
       slowPlay: room.settings.slowPlay,
       random,
       onEvent: event => this.event(event),
+      ...(pacing
+        ? {
+            onPresentation: (type, ms, signal, card) =>
+              this.present(type, ms, signal, card),
+          }
+        : {}),
     });
     this.game.onRoundEnd = outcome => {
       this.outcome = outcome;
@@ -98,6 +104,31 @@ export class Table {
     if (type === 'surge') publicEvent.multiplier = event.multiplier;
     this.events.push(publicEvent);
     if (this.events.length > 16) this.events.shift();
+  }
+
+  async present(type, ms, signal, card) {
+    if (this.fast) return;
+    this.presentation = type;
+    if (card)
+      this.event({
+        type: 'play',
+        card,
+        player: this.game.activePlayer,
+        companions: [],
+        fromDiscard: false,
+      });
+    this.publish();
+    await new Promise(resolve => {
+      const finish = () => {
+        this.room.clear(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      const timer = this.room.later(finish, ms);
+      signal.addEventListener('abort', finish, { once: true });
+    });
+    this.presentation = null;
+    signal.throwIfAborted();
   }
 
   get active() {
@@ -438,6 +469,7 @@ export class Table {
       surge: this.game.powerSurge?.multiplier ?? null,
       armed: Boolean(this.game.pendingBomb),
       events: this.events,
+      presentation: this.presentation,
       effect: this.game.turnEffect,
       hand: this.handView(seat, hand),
       pending: privatePending

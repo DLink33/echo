@@ -126,6 +126,7 @@ export class Game {
       humanSeats,
       rules = STANDARD_RULES,
       onEvent = null,
+      onPresentation = null,
     } = {}
   ) {
     this.isRunning = false;
@@ -139,6 +140,7 @@ export class Game {
     this.slowPlay = slowPlay;
     this.rules = { ...STANDARD_RULES, ...rules };
     this.onEvent = onEvent;
+    this.onPresentation = onPresentation;
     this.onTurnChange = null;
     this.onRoundEnd = null;
     this.onHandSortChange = null;
@@ -1244,10 +1246,18 @@ export class Game {
       ? clockwiseSeat(setup.dealer, players.length, setup.activeSeats)
       : players.findIndex(player => player.hand.cards.length > 0);
     this.onEvent?.({ type: 'deal', players });
+    if (this.onPresentation)
+      await this.onPresentation(
+        'dealing',
+        Math.max(...handSizes) * DRAW_DURATION,
+        signal
+      );
     const openingCard = this.selectOpeningCard();
     this.onEvent?.({ type: 'opening', card: openingCard });
     if (openingCard) {
       await deck.discardCard(deck.drawPile, openingCard, PLAY_DURATION, signal);
+      if (this.onPresentation)
+        await this.onPresentation('opening', PLAY_DURATION, signal);
     }
     signal.throwIfAborted();
 
@@ -1705,6 +1715,8 @@ export class Game {
         }
         const [landed] = await Promise.all([discard, colorBanner]);
         if (!landed) return false;
+        if (this.onPresentation)
+          await this.onPresentation('discard', discardDuration, signal, played);
         signal.throwIfAborted();
         if (mimicPlays.has(played)) {
           await this.transformMimic(played, mimicPlays.get(played), signal);
@@ -2514,6 +2526,8 @@ export class Game {
         refill: drawn > stockBefore,
         combined: alreadyDrawn,
       });
+    if (drawn && this.onPresentation)
+      await this.onPresentation('draw', drawn * DRAW_DURATION, signal);
     return cards;
   }
   async resolveTrapDraw(player, drawnCards, signal, exchanged = false) {

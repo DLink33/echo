@@ -138,3 +138,156 @@
 .online-lobby-clock {
   color: #ffd184;
 }
+
+.online-table-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.online-board {
+  position: relative;
+  display: grid;
+  grid-template: 'top top top' auto 'left piles right' minmax(
+      118px,
+      1fr
+    ) 'bottom bottom bottom' auto / minmax(60px, 1fr) auto minmax(60px, 1fr);
+  place-items: center;
+  min-height: clamp(220px, 56vw, 315px);
+  gap: 0.35rem;
+  padding: 0.45rem;
+  border: 1px solid #536479;
+  border-radius: 7px;
+  background: #182634 url('../src/assets/echo-bg.png') 50% 53% / cover;
+}
+
+.online-player {
+  max-width: 100%;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #70899e;
+  border-radius: 4px;
+  background: #121b29;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.online-player small,
+.online-piles small {
+  display: block;
+}
+
+.online-player.online-active {
+  outline: 2px solid #80e8d5;
+  box-shadow: 0 0 14px #5aa99b;
+}
+
+.position-0 {
+  grid-area: bottom;
+}
+.position-1 {
+  grid-area: right;
+}
+.position-2 {
+  grid-area: top;
+}
+.position-3 {
+  grid-area: left;
+}
+
+.online-piles {
+  grid-area: piles;
+  display: flex;
+  gap: 0.55rem;
+  text-align: center;
+}
+
+.online-direction {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.3rem;
+  font-size: 1.4rem;
+  color: #80e8d5;
+}
+
+.online-screen .online-card {
+  touch-action: manipulation;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease;
+}
+
+.online-screen .online-card:hover,
+.online-screen .online-card:focus-visible {
+  background: #263b4c;
+  transform: translateY(-4px);
+}
+
+.online-card canvas {
+  display: block;
+  width: clamp(44px, 11vw, 72px);
+  height: auto;
+}
+
+.online-hand {
+  display: flex;
+  justify-content: safe center;
+  gap: 0.2rem;
+  padding: 0.65rem 0.2rem 0.25rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.online-hand .online-card {
+  flex: none;
+  touch-action: pan-x;
+}
+
+.online-screen .online-selected {
+  border-color: #80e8d5;
+  background: #263b4c;
+  transform: translateY(-6px);
+}
+
+.online-unavailable {
+  opacity: 0.64;
+}
+
+.online-turn {
+  font-weight: 700;
+}
+
+.online-effects {
+  min-height: 1.25em;
+}
+
+.online-clock {
+  color: #ffd184;
+}
+
+.online-selection {
+  min-height: 44px;
+}
+
+.online-landed {
+  animation: online-discard 165ms ease-out;
+}
+
+@keyframes online-discard {
+  from {
+    transform: translateX(-12px) rotate(-8deg);
+  }
+  to {
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .online-screen .online-card {
+    transition: none;
+    animation: none;
+  }
+}

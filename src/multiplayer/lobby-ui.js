@@ -1,4 +1,5 @@
 import { MultiplayerClient } from './client.js';
+import { createTableUI } from './table-ui.js';
 import {
   CPUs,
   DEFAULT_SETTINGS,
@@ -93,6 +94,7 @@ export function setupMultiplayer(root, exit) {
   let notice = '';
   let form;
   let priorRoom;
+  let leaving = false;
   let name = preference('name');
   let settings = validSettings(preference('settings')) ?? DEFAULT_SETTINGS;
   const client = new MultiplayerClient(receive, message, connection);
@@ -101,6 +103,15 @@ export function setupMultiplayer(root, exit) {
   statusLine.setAttribute('role', 'status');
   const modal = element('dialog', undefined, 'online-modal');
   root.append(statusLine, content, modal);
+  const table = createTableUI({
+    element,
+    button,
+    open,
+    leave,
+    send,
+    preference,
+    confirm,
+  });
 
   function connection(text, ready) {
     const changed = connected !== ready || status !== text;
@@ -114,7 +125,7 @@ export function setupMultiplayer(root, exit) {
       name = state.name;
       preference('name', name);
     }
-    if (priorRoom && !state.room && !notice)
+    if (priorRoom && !state.room && !notice && !leaving)
       notice =
         'Your previous room is unavailable. The server may have restarted. Join or create a lobby to continue.';
     const phaseChanged =
@@ -123,6 +134,7 @@ export function setupMultiplayer(root, exit) {
     packet = state;
     packet.receivedAt = performance.now();
     priorRoom = state.room?.id;
+    if (!state.room) leaving = false;
     rememberedRoom(priorRoom ?? '');
     if (state.room?.phase === 'waiting' && state.room.you === 0) {
       settings = state.room.settings;
@@ -145,11 +157,12 @@ export function setupMultiplayer(root, exit) {
     if (event.type !== 'ack') updateStatus();
   }
 
-  function send(type, data, room = packet?.room?.id) {
+  function send(type, data, room = packet?.room?.id, match, decision) {
     if (!connected) return;
     notice = '';
     updateStatus();
-    return client.send(type, data, room);
+    if (type === 'leave') leaving = true;
+    return client.send(type, data, room, match, decision);
   }
 
   function updateStatus() {
@@ -158,7 +171,8 @@ export function setupMultiplayer(root, exit) {
   }
 
   function back() {
-    if (packet?.room) return leave();
+    if (packet?.room?.table && connected) return table.back();
+    if (packet?.room && connected) return leave();
     client.close();
     root.hidden = true;
     exit();
@@ -361,7 +375,7 @@ export function setupMultiplayer(root, exit) {
         ? 'Everyone will be returned to the directory.'
         : 'Leaving forfeits your seat in this match.',
       waiting ? 'Close Lobby' : 'Leave Table',
-      () => send('leave', { confirm: true })
+      () => send('leave', { confirm: true }, room.id, room.table?.match)
     );
   }
 
@@ -507,7 +521,13 @@ export function setupMultiplayer(root, exit) {
     const focusKey =
       content.contains(focus) && (focus.dataset.focusKey ?? focus.textContent);
     const room = packet?.room;
-    content.replaceChildren(...(room ? waiting(room) : directory()));
+    content.replaceChildren(
+      ...(room?.table
+        ? [table.render(room, connected)]
+        : room
+          ? waiting(room)
+          : directory())
+    );
     if (focusKey)
       [...content.querySelectorAll('button')]
         .find(node => (node.dataset.focusKey ?? node.textContent) === focusKey)
@@ -529,6 +549,16 @@ export function setupMultiplayer(root, exit) {
           ? 'Lobby closes in ' + Math.max(0, Math.ceil(remaining / 1000)) + 's'
           : '';
       node.hidden = !node.textContent;
+    }
+    for (const node of root.querySelectorAll('[data-deadline]')) {
+      const remaining =
+        Number(node.dataset.deadline) -
+        (node.dataset.paused === undefined ? now : Number(node.dataset.paused));
+      node.textContent =
+        ' · ' +
+        Math.max(0, Math.ceil(remaining / 1000)) +
+        's' +
+        (node.dataset.paused === undefined ? '' : ' · paused for reconnect');
     }
     for (const node of root.querySelectorAll('[data-recovery]'))
       node.textContent =
