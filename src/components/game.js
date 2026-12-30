@@ -123,6 +123,7 @@ export class Game {
       slowPlay = false,
       random,
       startingCards,
+      humanSeats,
       rules = STANDARD_RULES,
       onEvent = null,
     } = {}
@@ -133,6 +134,7 @@ export class Game {
     this.showFaces = showFaces;
     this.hoveredCard = null;
     this.headless = headless;
+    this.humanSeats = humanSeats && new Set(humanSeats);
     this.autoPlayOpponents = !headless;
     this.slowPlay = slowPlay;
     this.rules = { ...STANDARD_RULES, ...rules };
@@ -172,7 +174,13 @@ export class Game {
 
   getPlayerDifficulty(seat) {
     const player = this.echo.players[seat];
-    return player?.isUser ? 'human' : player?.difficulty;
+    return this.isHuman(player) ? 'human' : player?.difficulty;
+  }
+
+  isHuman(player) {
+    return this.humanSeats
+      ? this.humanSeats.has(this.echo.players.indexOf(player))
+      : Boolean(player?.isUser);
   }
 
   setPlayerDifficulty(seat, choice) {
@@ -180,6 +188,7 @@ export class Game {
     const player = this.echo.players[seat];
     if (
       !player ||
+      (this.humanSeats && (difficulty === 'human' || this.isHuman(player))) ||
       (this.echoBombEffect && player === this.activePlayer) ||
       !difficulty ||
       (seat !== 0 && difficulty === 'human')
@@ -942,7 +951,7 @@ export class Game {
   prepareDeck(deckSize, startingCards) {
     this.echo.createPlayers(this.echo.numPlayers);
     for (const player of this.echo.players) {
-      player.difficulty = player.isUser ? 'human' : 'ethical';
+      player.difficulty = this.isHuman(player) ? 'human' : 'ethical';
       player.game = this;
       if (!this.headless)
         player.onHandLayout = cards => this.reorderCardActors(cards);
@@ -1965,7 +1974,7 @@ export class Game {
     const cards = [coloredShield, echoShield, echo].filter(Boolean);
     let [shield] = cards;
     if (!shield) return false;
-    if (!defender.isUser) {
+    if (!this.isHuman(defender)) {
       if (defender.difficulty === 'dumb') return false;
       if (
         defender.difficulty === 'strategist' &&
@@ -2752,7 +2761,12 @@ export class Game {
   scheduleOpponentTurn(signal) {
     const player = this.activePlayer;
 
-    if (!player || player.isUser || !this.autoPlayOpponents || this.isPaused)
+    if (
+      !player ||
+      this.isHuman(player) ||
+      !this.autoPlayOpponents ||
+      this.isPaused
+    )
       return;
     const opponentDelay = this.slowPlay ? SLOW_OPPONENT_DELAY : OPPONENT_DELAY;
     const response = this.shieldResponse;
@@ -2817,7 +2831,7 @@ export class Game {
   }
   async playOpponentTurn({ automatic = false } = {}) {
     const player = this.activePlayer;
-    if (!player || player.isUser || this.playInProgress) return false;
+    if (!player || this.isHuman(player) || this.playInProgress) return false;
     const echoBomb =
       player.difficulty !== 'dumb' && this.canPlayEchoBomb(player);
     const move = echoBomb
