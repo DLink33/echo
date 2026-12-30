@@ -18,9 +18,11 @@ After the first install, run `npm start` to launch the server again. If port 800
 
 ### Publishing a playtest
 
-Push your changes to `dev`, then open [Actions → Publish Playtest](https://github.com/DLink33/echo/actions/workflows/publish-playtest.yml). Select **Run workflow**, keep the workflow branch on `main`, and choose the release source. The default is `dev`. To roll back, paste the full commit SHA from an earlier successful run's summary.
+Play the public build at [Echo on GitHub Pages](https://dlink33.github.io/echo/).
 
-Only a manual run publishes to [Echo on GitHub Pages](https://dlink33.github.io/echo/). The workflow runs tests and lint before building and deploying the game. The link is public. Settings and lifetime tickets stay in each player's browser.
+Pushing to `dev` runs **Publish Playtest** for the commit you pushed. The workflow runs tests and lint before building and deploying the game. Settings and lifetime tickets stay in each player's browser.
+
+To publish manually, sign in with write access and open [Actions → Publish Playtest](https://github.com/DLink33/echo/actions/workflows/publish-playtest.yml). Select **Run workflow**, keep the workflow branch on `main`, and leave **source** set to `dev`. Select **Run workflow** again. To roll back, enter the full commit SHA from an earlier successful run's summary in **source**.
 
 To preview the production build locally, run `npm run build`, then `npx vite preview --base=/echo/` and open the printed URL under `/echo/`.
 

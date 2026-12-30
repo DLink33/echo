@@ -1,7 +1,9 @@
 name: Publish Playtest
-run-name: Publish Playtest from ${{ inputs.source }}
+run-name: Publish Playtest from ${{ inputs.source || github.sha }}
 
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       source:
@@ -19,12 +21,14 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/dev') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.source }}
+          ref: ${{ inputs.source || github.sha }}
           persist-credentials: false
       - name: Record release commit
         run: echo "Release commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
