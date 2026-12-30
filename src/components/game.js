@@ -146,7 +146,8 @@ export class Game {
     this.echo = new Echo({ numPlayers, handSize, test, headless, random });
     this.actors = [];
     if (!headless) {
-      this.echo.deck.onCardTransferred = card => this.bringActorToFront(card);
+      this.echo.deck.onCardTransferred = (card, before) =>
+        this.moveActorInDrawOrder(card, before);
       this.echo.deck.animateRefill = signal => this.animateRefill(signal);
     }
     this.prepareDeck(deckSize, startingCards);
@@ -866,7 +867,7 @@ export class Game {
         card.faceUp = player.isUser;
         card.setPosition(player.hand.pos);
         player.hand.cards.push(card);
-        this.bringActorToFront(card);
+        this.moveActorInDrawOrder(card);
       }
       player.adjustCardPositions();
     }
@@ -969,7 +970,7 @@ export class Game {
     const { deck } = this.echo;
     const { cards } = deck.drawPile;
     for (const card of cards) this.mimicFaces.delete(card);
-    this.bringActorToFront(deck.discardPile.cards.at(-1));
+    this.moveActorInDrawOrder(deck.discardPile.cards.at(-1));
     if (cards.length === 1) {
       await this.moveShuffleCards(
         cards,
@@ -1998,7 +1999,7 @@ export class Game {
     const pile = deck.discardPile;
     if (this.isRunning) {
       signal.throwIfAborted();
-      this.bringActorToFront(source);
+      this.moveActorInDrawOrder(source);
       this.echoRevealCard = source;
       const { pos } = pile;
       const revealed = { ...pos, x: pos.x + 88, y: pos.y - 24, theta: 12 };
@@ -2695,14 +2696,14 @@ export class Game {
     if (completed) this.computerActions++;
     return completed;
   }
-  bringActorToFront(card) {
+  moveActorInDrawOrder(card, before) {
     const index = this.actors.indexOf(card);
-    if (index === -1) {
-      return;
-    }
+    if (index === -1) return;
 
     this.actors.splice(index, 1);
-    this.actors.push(card);
+    const nextIndex = this.actors.indexOf(before);
+    if (nextIndex === -1) this.actors.push(card);
+    else this.actors.splice(nextIndex, 0, card);
   }
   reorderCardActors(cards) {
     if (cards.includes(this.hoveredCard)) {

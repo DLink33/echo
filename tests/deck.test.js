@@ -156,6 +156,22 @@ test('draws the remaining cards before refilling from discards', async () => {
   );
 });
 
+test('Hand Refresh can refill the draw pile without recycling the top discard', async () => {
+  const [first, second, olderDiscard, fresh] = deck.drawPile.cards;
+  const refresh = deck.drawPile.cards.find(card => card.type === 'refresh');
+  hand.cards.push(first, second);
+  deck.drawPile.cards = [fresh];
+  deck.discardPile.cards = [olderDiscard, refresh];
+  deck.random = () => 0.99;
+
+  expect(await deck.refreshHand(hand, 165)).toBe(2);
+
+  expect(hand.cards).toEqual([fresh, olderDiscard]);
+  expect(deck.discardPile.cards).toEqual([refresh]);
+  expect(deck.drawPile.cards).toEqual([first, second]);
+  expect(deck.drawPile.cards.every(card => !card.faceUp)).toBe(true);
+});
+
 test('draws only available cards when both piles together fall short', async () => {
   const cards = deck.drawPile.cards.slice(0, 2);
   deck.drawPile.cards = [...cards];

@@ -3704,7 +3704,7 @@ test('a tied Battle leaves the draw pile alone', async () => {
 });
 
 test.each(['refresh', 'echo'])(
-  'playing %s refreshes the hand without a click, then asks for a color',
+  'playing %s buries the old hand in the discard pile, then asks for a color',
   async type => {
     vi.useFakeTimers();
     const refresh = action('refresh');
@@ -3712,11 +3712,17 @@ test.each(['refresh', 'echo'])(
     const old = [number('green', 1), number('red', 8)];
     const fresh = [number('red', 7), number('yellow', 5)];
     const spare = number('red', 3);
+    const opening = number('red', 0);
     const {
       game,
       deck,
       players: [user, opponent],
-    } = setupRound([[lead, ...old], [number('yellow', 6)]], [...fresh, spare]);
+    } = setupRound(
+      [[lead, ...old], [number('yellow', 6)]],
+      [...fresh, spare],
+      opening
+    );
+    for (const card of old) card.moveTo = vi.fn().mockResolvedValue(undefined);
     if (type === 'echo') deck.discardPile.cards.unshift(refresh);
     game.isRunning = true;
     const message = vi.spyOn(game.effectMessages, 'show');
@@ -3754,9 +3760,24 @@ test.each(['refresh', 'echo'])(
       { required: true }
     );
     expect(user.hand.cards).toEqual(fresh);
-    expect(deck.drawPile.cards.at(-1)).toBe(spare);
-    expect(new Set(deck.drawPile.cards.slice(0, -1))).toEqual(new Set(old));
-    expect(old.every(card => !card.faceUp)).toBe(true);
+    expect(deck.drawPile.cards).toEqual([spare]);
+    expect(new Set(deck.discardPile.cards.slice(0, old.length))).toEqual(
+      new Set(old)
+    );
+    expect(deck.discardPile.cards.slice(old.length)).toEqual(
+      type === 'echo' ? [opening, lead, refresh] : [opening, refresh]
+    );
+    const order = game.actorsInDrawOrder();
+    for (const card of old) {
+      expect(card.moveTo).toHaveBeenCalledWith(
+        deck.discardPile.pos,
+        165,
+        'easeOutCubic'
+      );
+      expect(card.pos).toEqual(deck.discardPile.pos);
+      expect(card.faceUp).toBe(true);
+      expect(order.indexOf(card)).toBeLessThan(order.indexOf(opening));
+    }
     expect(game.wildColor).toBe('yellow');
     expect(game.activePlayer).toBe(opponent);
   }

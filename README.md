@@ -126,7 +126,7 @@ To use a Sequence already on top of the pile, click **that discard**, select a r
 - **Echo (colored).** Replay the most recent eligible action in the discard pile, including an action discarded as Bomb fuel. Skip numbers, Mimics, colored Echoes, Bombs, and both Sequences. Move the original action to the top and apply its normal rules, including blocks and boosts. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, the colored Echo stays on top.
 - **Mimic.** On its printed color, choose a rank from 0 to 9. On another color, copy the rank of an exposed number or numbered Mimic. Its printed color and new rank set the next match. It can fill a rank in a Sequence and scores zero in Battle. Recycling clears its rank.
 - **Echo Battle.** Choose a color and challenge the next player. They may block before the totals are shown. Otherwise, add up the ordinary numbers left in each hand. The lower total draws four. A tie draws nothing. The defender keeps their regular turn.
-- **Hand Refresh.** Put the rest of your hand under the draw pile and automatically draw the same number. Choose a color after seeing your new hand.
+- **Hand Refresh.** Put the rest of your hand at the bottom of the discard pile and automatically draw the same number. Choose a color after seeing your new hand.
 - **Draw to Seven.** Choose a color. The next player draws the number of cards missing from seven and loses their turn. Power Surge multiplies that number. For example, a player holding four cards draws six with a ×2 Surge. At seven or more cards, they draw zero and still lose their turn. A block cancels both effects.
 
 #### Shields, Trap, and Power Surge

@@ -255,24 +255,20 @@ export class Deck extends Actor {
     const returned = hand.cards.splice(0);
     if (!returned.length) return 0;
 
-    const { cards } = this.drawPile;
+    const { cards, pos } = this.discardPile;
+    const previousBottom = cards[0];
     cards.unshift(...returned);
     await Promise.all(
-      returned.map((card, index) => {
-        card.faceUp = false;
-        this.onCardTransferred?.(card);
+      returned.map(card => {
+        card.faceUp = true;
+        this.onCardTransferred?.(card, previousBottom);
         if (this.headless) return;
-        return card.moveTo(
-          this.drawPileCardPosition(index),
-          ms,
-          'easeOutCubic'
-        );
+        return card.moveTo(pos, ms, 'easeOutCubic');
       })
     );
     signal?.throwIfAborted();
-    for (const [index, card] of cards.entries()) {
-      this.onCardTransferred?.(card);
-      card.setPosition(this.drawPileCardPosition(index));
+    for (const card of returned) {
+      card.setPosition(pos);
       card.transform.resetMove();
     }
     return this.drawCards(hand, returned.length, ms, signal, onDrawStart, true);

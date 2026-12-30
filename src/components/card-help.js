@@ -68,7 +68,7 @@ const EFFECTS = {
     FINISH,
   ],
   refresh: [
-    'Play on any color. Put the rest of your hand under the draw pile and automatically draw that many cards. The exchange counts as one draw for Trap.',
+    'Play on any color. Put the rest of your hand at the bottom of the discard pile and automatically draw that many cards. The exchange counts as one draw for Trap.',
     'Choose the active color after seeing your new hand.',
     FINISH,
   ],
