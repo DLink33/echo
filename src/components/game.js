@@ -124,7 +124,7 @@ export class Game {
   ) {
     this.isRunning = false;
     this.isPaused = false;
-    this.test = test;
+    this.test = !import.meta.env?.PROD && test;
     this.showFaces = showFaces;
     this.hoveredCard = null;
     this.headless = headless;
@@ -135,7 +135,8 @@ export class Game {
     this.onRoundEnd = null;
     this.onHandSortChange = null;
     this.spectatorHands = false;
-    this.debugHistory = debug ? new DebugHistory() : null;
+    this.debugHistory =
+      !import.meta.env?.PROD && debug ? new DebugHistory() : null;
     this.drawCounts = new Map();
     this.effectMessages = headless ? null : new EffectMessages();
     this.turnGlow = new TurnGlow();
@@ -143,7 +144,13 @@ export class Game {
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleMouseLeave = () => this.setHoveredCard(null);
     this.handleBoardClick = this.handleBoardClick.bind(this);
-    this.echo = new Echo({ numPlayers, handSize, test, headless, random });
+    this.echo = new Echo({
+      numPlayers,
+      handSize,
+      test: this.test,
+      headless,
+      random,
+    });
     this.actors = [];
     if (!headless) {
       this.echo.deck.onCardTransferred = (card, before) =>

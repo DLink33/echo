@@ -22,7 +22,7 @@ export class Echo {
     const { width, height } = headless
       ? { width: 0, height: 0 }
       : getCanvasDimensions();
-    const DeckType = test ? TestDeck : Deck;
+    const DeckType = !import.meta.env?.PROD && test ? TestDeck : Deck;
     const drawPosition = {
       x: Math.ceil((width - CARD_WIDTH - DECK_SPACING) / 2),
       y: height / 2,
