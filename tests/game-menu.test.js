@@ -111,6 +111,9 @@ async function loadMenu(mode = 'quick') {
   });
   const button = element({ disabled: true, setAttribute: vi.fn() });
   const options = element({ inert: true });
+  const playOptions = element({ hidden: true });
+  const soloPlay = element();
+  const multiplayer = element();
   const status = {};
   const menu = element();
   const winActions = element({ hidden: true });
@@ -136,6 +139,10 @@ async function loadMenu(mode = 'quick') {
     '#game-menu': menu,
     '#start-button': button,
     '#menu-options': options,
+    '#play-options': playOptions,
+    '#solo-play': soloPlay,
+    '#multiplayer-play': multiplayer,
+    '#multiplayer-screen': element({ hidden: true }),
     '#new-game': newGame,
     '#exit-game': exit,
     '#win-actions': winActions,
@@ -175,6 +182,9 @@ async function loadMenu(mode = 'quick') {
     'pause-button',
     'sort-button',
     'touch-controls-help',
+    'play-back',
+    'solo-back',
+    'multiplayer-availability',
   ]) {
     elements['#' + id] = element({
       showModal() {
@@ -253,8 +263,14 @@ async function loadMenu(mode = 'quick') {
   return {
     button,
     options,
+    playOptions,
+    multiplayer,
+    soloPlay,
     start() {
-      if (options.inert) button.click();
+      if (options.inert) {
+        button.click();
+        soloPlay.click();
+      }
       button.click();
     },
     status,
@@ -344,6 +360,9 @@ test.each(['Start', 'Enter'])(
     const {
       button,
       options,
+      playOptions,
+      multiplayer,
+      soloPlay,
       menu,
       status,
       window,
@@ -361,6 +380,10 @@ test.each(['Start', 'Enter'])(
     const activate = input === 'Start' ? () => button.click() : enter;
     expect(options.inert).toBe(true);
     activate();
+    expect(options.inert).toBe(true);
+    expect(playOptions.hidden).toBe(false);
+    expect(multiplayer.disabled).toBe(true);
+    soloPlay.click();
     expect(options.inert).toBe(false);
     expect(button.setAttribute).toHaveBeenLastCalledWith(
       'aria-expanded',
@@ -402,10 +425,19 @@ test.each(['Start', 'Enter'])(
   }
 );
 
-test('Escape closes setup, restores Start focus, and preserves edited settings', async () => {
-  const { button, options, pressKey, opponents, dialog, helpButton } =
-    await loadMenu('elimination');
+test('Escape backs through Solo setup and mode selection while preserving edited settings', async () => {
+  const {
+    button,
+    options,
+    playOptions,
+    soloPlay,
+    pressKey,
+    opponents,
+    dialog,
+    helpButton,
+  } = await loadMenu('elimination');
   button.click();
+  soloPlay.click();
   opponents.value = '1';
 
   expect(pressKey('Enter', { target: button, repeat: true })).toBe(false);
@@ -421,8 +453,12 @@ test('Escape closes setup, restores Start focus, and preserves edited settings',
     'aria-expanded',
     'false'
   );
-  expect(button.focus).toHaveBeenCalledTimes(2);
+  expect(playOptions.hidden).toBe(false);
+  expect(soloPlay.focus).toHaveBeenCalledTimes(2);
+  expect(pressKey('Escape')).toBe(false);
+  expect(playOptions.hidden).toBe(true);
   button.click();
+  soloPlay.click();
   expect(options.inert).toBe(false);
   expect(opponents.value).toBe('1');
 });
@@ -563,15 +599,16 @@ test('the winner menu starts a fresh configured game or returns to Start', async
 
 test('Help uses color-neutral rules and cycles each colored card preview while open', async () => {
   vi.useFakeTimers();
-  const { button, helpButton, dialog, guide } = await loadMenu();
+  const { button, soloPlay, helpButton, dialog, guide } = await loadMenu();
   button.click();
+  soloPlay.click();
   helpButton.click();
   expect(dialog.showModal).toHaveBeenCalledOnce();
   const names = guide.children.map(
     row => row.children[1].children[0].textContent
   );
   expect(names).toEqual([
-    'Number cards (0–9)',
+    '0',
     'Reverse',
     'Skip',
     'Draw Two',

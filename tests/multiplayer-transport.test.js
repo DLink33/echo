@@ -42,7 +42,15 @@ function connect(token, options = {}) {
     }
   };
   const command = (type, id, room) =>
-    socket.send(JSON.stringify({ v: 1, type, id, room, data: type === 'create' ? { name: 'Guest' } : undefined }));
+    socket.send(
+      JSON.stringify({
+        v: 1,
+        type,
+        id,
+        room,
+        data: type === 'create' ? { name: 'Guest' } : undefined,
+      })
+    );
   return { socket, next, command };
 }
 

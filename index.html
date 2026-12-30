@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="styles/card-help.css" />
     <link rel="stylesheet" href="styles/shield-response.css" />
     <link rel="stylesheet" href="styles/mobile.css" />
+    <link rel="stylesheet" href="styles/multiplayer.css" />
     <title>Echo Game</title>
   </head>
   <body>
@@ -25,6 +26,12 @@
         <div class="menu-content">
           <h1 id="winner-message" hidden></h1>
           <button id="start-button" type="button" aria-expanded="false" aria-controls="menu-options" disabled>Start</button>
+          <div id="play-options" class="menu-actions" hidden>
+            <button id="solo-play" type="button">Solo Play</button>
+            <button id="multiplayer-play" type="button" disabled aria-describedby="multiplayer-availability">Multiplayer</button>
+            <small id="multiplayer-availability">Available when ECHO runs on a local multiplayer server.</small>
+            <button id="play-back" type="button">Back</button>
+          </div>
           <div id="win-actions" class="menu-actions" hidden>
             <button id="new-game" type="button">New Game</button>
             <button id="exit-game" type="button">Exit</button>
@@ -67,6 +74,7 @@
                 </label>
               </div>
               <div class="menu-links">
+                <button id="solo-back" type="button">Back</button>
                 <button id="restore-defaults" type="button">Restore Defaults</button>
                 <button id="help-button" type="button" disabled>Help</button>
               </div>
@@ -144,6 +152,7 @@
           <button id="skip-match" type="button" hidden>Skip to Results</button>
         </div>
       </aside>
+      <section id="multiplayer-screen" class="online-screen" aria-label="Multiplayer" hidden></section>
       <p id="storage-warning" class="storage-warning" role="status" hidden></p>
     </main>
     <script type="module" src="src/index.js"></script>

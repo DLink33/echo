@@ -6,13 +6,24 @@ import {
   REMOVAL_MS,
 } from '../src/multiplayer/protocol.js';
 import { RequestError } from './transport.mjs';
-import { checkName, CPUs, DEFAULT_SETTINGS, validSettings } from '../src/multiplayer/settings.js';
+import {
+  checkName,
+  CPUs,
+  DEFAULT_SETTINGS,
+  validSettings,
+} from '../src/multiplayer/settings.js';
 
 function acceptedName(input, room, session) {
   const { name, error } = checkName(input ?? session.name);
   if (error) throw new RequestError(error);
-  if (room?.seats.some(entry => entry?.session && entry.session !== session &&
-      entry.session.name.toLowerCase() === name.toLowerCase()))
+  if (
+    room?.seats.some(
+      entry =>
+        entry?.session &&
+        entry.session !== session &&
+        entry.session.name.toLowerCase() === name.toLowerCase()
+    )
+  )
     throw new RequestError('That display name is already used in this lobby.');
   return name;
 }
@@ -191,9 +202,14 @@ export function createLobbyService({
       const room = session.room;
       if (type === 'sync') return;
       if (type === 'create') {
-        if (room || id) throw new RequestError('Leave your current lobby first.');
-        if (rooms.size >= 128) throw new RequestError('This server has too many open lobbies.');
-        const settings = data.settings === undefined ? { ...DEFAULT_SETTINGS } : validSettings(data.settings);
+        if (room || id)
+          throw new RequestError('Leave your current lobby first.');
+        if (rooms.size >= 128)
+          throw new RequestError('This server has too many open lobbies.');
+        const settings =
+          data.settings === undefined
+            ? { ...DEFAULT_SETTINGS }
+            : validSettings(data.settings);
         if (!settings) throw new RequestError('Check the lobby settings.');
         session.name = acceptedName(data.name, null, session);
         const created = new Room(session, settings);
@@ -207,11 +223,19 @@ export function createLobbyService({
         if (!target || target.phase !== 'waiting')
           throw new RequestError('That lobby is no longer open.');
         if (target.cooldown.get(session) > clock.now())
-          throw new RequestError('Wait 10 seconds after removal before rejoining this lobby.');
+          throw new RequestError(
+            'Wait 10 seconds after removal before rejoining this lobby.'
+          );
         let seat = target.seats.indexOf(null);
         if (seat === -1) {
-          seat = target.seats.reduce((latest, entry, index) =>
-            !entry.session && (latest < 0 || entry.added > target.seats[latest].added) ? index : latest, -1);
+          seat = target.seats.reduce(
+            (latest, entry, index) =>
+              !entry.session &&
+              (latest < 0 || entry.added > target.seats[latest].added)
+                ? index
+                : latest,
+            -1
+          );
         }
         if (seat === -1) throw new RequestError('That lobby is full.');
         session.name = acceptedName(data.name, target, session);
@@ -224,10 +248,16 @@ export function createLobbyService({
         session.name = acceptedName(data.name, null, session);
         return snapshot(session);
       }
-      if (!room || room.id !== id) throw new RequestError('That lobby is no longer available.');
-      if (room.phase !== 'waiting') throw new RequestError('The game has already started.');
+      if (!room || room.id !== id)
+        throw new RequestError('That lobby is no longer available.');
+      if (room.phase !== 'waiting')
+        throw new RequestError('The game has already started.');
       if (type === 'leave') {
-        if (room.host === session && room.seats.filter(entry => entry?.session).length > 1 && data.confirm !== true)
+        if (
+          room.host === session &&
+          room.seats.filter(entry => entry?.session).length > 1 &&
+          data.confirm !== true
+        )
           throw new RequestError('Confirm that you want to close the lobby.');
         return room.remove(session);
       }
@@ -236,26 +266,42 @@ export function createLobbyService({
         if (name === session.name) return snapshot(session);
         session.name = name;
       } else {
-        if (room.host !== session) throw new RequestError('Only the host can do that.');
+        if (room.host !== session)
+          throw new RequestError('Only the host can do that.');
         const { seat, cpu } = data;
         const target = room.seats[seat];
         if (type === 'settings') {
           const settings = validSettings(data.settings);
           if (!settings) throw new RequestError('Check the lobby settings.');
-          if (JSON.stringify(room.settings) === JSON.stringify(settings)) return snapshot(session);
+          if (JSON.stringify(room.settings) === JSON.stringify(settings))
+            return snapshot(session);
           room.settings = settings;
         } else if (type === 'cpu') {
-          if (!Number.isInteger(seat) || seat < 1 || seat > 3 || target?.session || !Object.hasOwn(CPUs, cpu))
-            throw new RequestError('Choose an open or CPU seat and a valid personality.');
+          if (
+            !Number.isInteger(seat) ||
+            seat < 1 ||
+            seat > 3 ||
+            target?.session ||
+            !Object.hasOwn(CPUs, cpu)
+          )
+            throw new RequestError(
+              'Choose an open or CPU seat and a valid personality.'
+            );
           if (target?.cpu === cpu) return snapshot(session);
           room.seats[seat] = { cpu, added: target?.added ?? ++room.cpuOrder };
         } else if (type === 'remove') {
           if (!Number.isInteger(seat) || seat < 1 || seat > 3 || !target)
             throw new RequestError('That seat is empty.');
           if (target.session) {
-            if (data.name !== target.session.name) throw new RequestError('The seat has changed. Check the lobby and try again.');
+            if (data.name !== target.session.name)
+              throw new RequestError(
+                'The seat has changed. Check the lobby and try again.'
+              );
             room.cooldown.set(target.session, clock.now() + REMOVAL_MS);
-            send(target.session.socket, { type: 'notice', message: 'The host removed you from the lobby.' });
+            send(target.session.socket, {
+              type: 'notice',
+              message: 'The host removed you from the lobby.',
+            });
             return room.remove(target.session);
           }
           room.seats[seat] = null;

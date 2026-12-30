@@ -1,0 +1,140 @@
+.game-shell:has(.online-screen:not([hidden])) .game-board {
+  display: none;
+}
+
+.online-screen,
+.online-modal {
+  color: #eef2f7;
+  background: #131a24;
+  font-family: var(--display-font);
+}
+
+.online-screen {
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 32px));
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  border: 2px solid #56657a;
+}
+
+.online-screen h1,
+.online-screen h2,
+.online-modal h2 {
+  margin: 0 0 0.4rem;
+  line-height: 1.2;
+}
+
+.online-screen p,
+.online-modal p {
+  margin: 0.45rem 0;
+}
+
+#play-options button,
+#solo-back,
+.online-screen :is(button, input, select),
+.online-modal :is(button, input, select) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+#multiplayer-availability {
+  max-width: 14rem;
+}
+
+.online-screen button,
+.online-modal button {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #70899e;
+  border-radius: 4px;
+  background: #233347;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.online-screen button:hover:not(:disabled),
+.online-modal button:hover:not(:disabled) {
+  background: #334b60;
+}
+
+.online-screen button:disabled,
+.online-modal button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:is(.online-screen, .online-modal, #play-options) :focus-visible {
+  outline: 2px solid #80e8d5;
+  outline-offset: 2px;
+}
+
+.online-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.online-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.online-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 54px;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #3b4a5e;
+}
+
+.online-list small {
+  display: block;
+  color: #c4d1e1;
+}
+
+.online-seats li {
+  grid-template-columns: 1.25rem 1fr auto;
+}
+
+.online-seat-number {
+  color: #8ba5bb;
+}
+
+.online-modal {
+  width: min(420px, calc(100vw - 3rem));
+  max-height: calc(100dvh - 3rem);
+  padding: 1rem;
+  border: 1px solid #70899e;
+}
+
+.online-modal::backdrop {
+  background: rgb(5 10 19 / 82%);
+}
+
+.online-field {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(6rem, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.45rem 0;
+}
+
+.online-field :is(input, select) {
+  min-width: 0;
+  font: inherit;
+}
+
+.online-field[hidden] {
+  display: none;
+}
+
+.online-status,
+.online-error,
+.online-lobby-clock {
+  color: #ffd184;
+}

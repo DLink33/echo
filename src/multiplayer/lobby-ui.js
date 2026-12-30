@@ -1,0 +1,552 @@
+import { MultiplayerClient } from './client.js';
+import {
+  CPUs,
+  DEFAULT_SETTINGS,
+  checkName,
+  validSettings,
+} from './settings.js';
+import { IDLE_WARNING_MS, modeName } from './protocol.js';
+
+export function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+export function button(text, run, disabled = false) {
+  const node = element('button', text);
+  node.type = 'button';
+  node.disabled = disabled;
+  node.addEventListener('click', run);
+  return node;
+}
+
+export function preference(key, value) {
+  try {
+    if (value !== undefined)
+      localStorage.setItem('echo.online.' + key, JSON.stringify(value));
+    return JSON.parse(localStorage.getItem('echo.online.' + key));
+  } catch {
+    return value ?? null;
+  }
+}
+
+function rememberedRoom(value) {
+  try {
+    if (value !== undefined) {
+      if (value) sessionStorage.setItem('echo.online.room', value);
+      else sessionStorage.removeItem('echo.online.room');
+    }
+    return sessionStorage.getItem('echo.online.room');
+  } catch {
+    return null;
+  }
+}
+
+function options(entries, value) {
+  const select = element('select');
+  for (const [key, label] of entries) {
+    const item = element('option', label);
+    item.value = key;
+    select.append(item);
+  }
+  select.value = String(value);
+  return select;
+}
+
+function inputNumber(min, max, value) {
+  const input = element('input');
+  Object.assign(input, { type: 'number', min, max, value, required: true });
+  return input;
+}
+
+function field(label, control) {
+  const node = element('label', undefined, 'online-field');
+  node.append(element('span', label), control);
+  return node;
+}
+
+function settingsText(settings) {
+  const carryover =
+    settings.carryover === 'all'
+      ? 'Entire hand'
+      : settings.carryover
+        ? 'Keep up to ' + settings.carryover
+        : 'No carryover';
+  return [
+    modeName(settings.mode),
+    ...(settings.mode === 'elimination'
+      ? [settings.startingPoints + ' pts', carryover]
+      : []),
+    settings.slowPlay ? 'Slow' : 'Normal',
+    settings.timer
+      ? settings.timer + 's · ' + settings.misses + ' missed turns'
+      : 'Timer off',
+  ].join(' · ');
+}
+
+export function setupMultiplayer(root, exit) {
+  let packet;
+  let connected = false;
+  let status = '';
+  let notice = '';
+  let form;
+  let priorRoom;
+  let name = preference('name');
+  let settings = validSettings(preference('settings')) ?? DEFAULT_SETTINGS;
+  const client = new MultiplayerClient(receive, message, connection);
+  const content = element('div');
+  const statusLine = element('p', '', 'online-status');
+  statusLine.setAttribute('role', 'status');
+  const modal = element('dialog', undefined, 'online-modal');
+  root.append(statusLine, content, modal);
+
+  function connection(text, ready) {
+    const changed = connected !== ready || status !== text;
+    connected = ready;
+    status = text;
+    if (changed && !ready) render();
+  }
+
+  function receive(state) {
+    if (state.name) {
+      name = state.name;
+      preference('name', name);
+    }
+    if (priorRoom && !state.room && !notice)
+      notice =
+        'Your previous room is unavailable. The server may have restarted. Join or create a lobby to continue.';
+    const phaseChanged =
+      packet?.room?.phase !== state.room?.phase ||
+      packet?.room?.id !== state.room?.id;
+    packet = state;
+    packet.receivedAt = performance.now();
+    priorRoom = state.room?.id;
+    rememberedRoom(priorRoom ?? '');
+    if (state.room?.phase === 'waiting' && state.room.you === 0) {
+      settings = state.room.settings;
+      preference('settings', settings);
+    }
+    if (phaseChanged && modal.open) modal.close();
+    render();
+  }
+
+  function message(event) {
+    if (event.type === 'error') notice = event.message;
+    if (event.type === 'notice') notice = event.message;
+    if (event.id && form?.action === event.id) {
+      if (event.type === 'ack') modal.close();
+      else if (event.type === 'error') {
+        form.error.textContent = event.message;
+        form.submit.disabled = false;
+      }
+    }
+    if (event.type !== 'ack') updateStatus();
+  }
+
+  function send(type, data, room = packet?.room?.id) {
+    if (!connected) return;
+    notice = '';
+    updateStatus();
+    return client.send(type, data, room);
+  }
+
+  function updateStatus() {
+    statusLine.textContent = [status, notice].filter(Boolean).join(' ');
+    statusLine.hidden = !statusLine.textContent;
+  }
+
+  function back() {
+    if (packet?.room) return leave();
+    client.close();
+    root.hidden = true;
+    exit();
+  }
+
+  function open(title, fields, submitLabel, submit, detail) {
+    const heading = element('h2', title);
+    modal.setAttribute('aria-label', title);
+    const body = element('form');
+    const error = element('p', '', 'online-error');
+    error.setAttribute('role', 'alert');
+    const save = element('button', submitLabel);
+    save.type = 'submit';
+    const actions = element('div', undefined, 'online-actions');
+    actions.append(button(submit ? 'Cancel' : 'Back', () => modal.close()));
+    if (submit) actions.append(save);
+    body.append(
+      ...(detail ? [element('p', detail)] : []),
+      ...fields,
+      error,
+      actions
+    );
+    body.addEventListener('submit', event => {
+      event.preventDefault();
+      const id = submit?.();
+      if (id) {
+        form.action = id;
+        save.disabled = true;
+      }
+    });
+    form = { error, submit: save, action: null };
+    modal.replaceChildren(heading, body);
+    if (!modal.open) modal.showModal();
+    fields[0]?.querySelector('input, select')?.focus();
+  }
+
+  function editName(type = 'name', id) {
+    const input = element('input');
+    input.value = name ?? '';
+    input.required = true;
+    input.maxLength = 40;
+    input.autocomplete = 'nickname';
+    open(
+      'Display name',
+      [field('Name', input)],
+      type === 'create' ? 'Create Lobby' : type === 'join' ? 'Join' : 'Save',
+      () => {
+        const result = checkName(input.value);
+        if (result.error) {
+          form.error.textContent = result.error;
+          return;
+        }
+        return send(
+          type,
+          { name: result.name, ...(type === 'create' ? { settings } : {}) },
+          id
+        );
+      },
+      'Use 1–12 letters, digits, spaces, underscores or hyphens.'
+    );
+  }
+
+  function enterRoom(type, id) {
+    if (name)
+      send(type, { name, ...(type === 'create' ? { settings } : {}) }, id);
+    else editName(type, id);
+  }
+
+  function editSettings(room) {
+    const current = room.settings;
+    const mode = options(
+      [
+        ['elimination', 'Elimination'],
+        ['quick', 'Quick Game'],
+      ],
+      current.mode
+    );
+    const points = inputNumber(
+      1,
+      Number.MAX_SAFE_INTEGER,
+      current.startingPoints
+    );
+    const carry = options(
+      [
+        ['none', 'None'],
+        ['limit', 'Limit'],
+        ['all', 'Entire Hand'],
+      ],
+      current.carryover === 'all' ? 'all' : current.carryover ? 'limit' : 'none'
+    );
+    const limit = inputNumber(1, 178, Number(current.carryover) || 1);
+    const speed = options(
+      [
+        ['normal', 'Normal'],
+        ['slow', 'Slow'],
+      ],
+      current.slowPlay ? 'slow' : 'normal'
+    );
+    const timer = options(
+      [
+        [0, 'Off'],
+        [30, '30 seconds'],
+        [60, '60 seconds'],
+        [90, '90 seconds'],
+      ],
+      current.timer
+    );
+    const misses = inputNumber(1, 5, current.misses);
+    const limits = field('Card limit', limit);
+    const elimination = element('fieldset');
+    elimination.append(
+      element('legend', 'Elimination'),
+      field('Starting points', points),
+      field('Carryover', carry),
+      limits
+    );
+    const fields = [
+      field('Mode', mode),
+      elimination,
+      field('Play speed', speed),
+      field('Turn timer', timer),
+      field('Missed turns before review', misses),
+    ];
+    const host = room.you === 0;
+    function update() {
+      elimination.hidden = mode.value !== 'elimination';
+      points.disabled = elimination.hidden || !host;
+      limits.hidden = carry.value !== 'limit';
+      limit.disabled = limits.hidden || elimination.hidden || !host;
+      misses.disabled = timer.value === '0' || !host;
+    }
+    mode.addEventListener('change', update);
+    carry.addEventListener('change', update);
+    timer.addEventListener('change', update);
+    if (!host)
+      for (const control of [mode, points, carry, limit, speed, timer, misses])
+        control.disabled = true;
+    update();
+    open(
+      'Lobby settings',
+      fields,
+      'Apply',
+      host
+        ? () =>
+            send('settings', {
+              settings: {
+                mode: mode.value,
+                startingPoints: points.disabled
+                  ? current.startingPoints
+                  : Number(points.value),
+                carryover: elimination.hidden
+                  ? current.carryover
+                  : carry.value === 'all'
+                    ? 'all'
+                    : carry.value === 'limit'
+                      ? Number(limit.value)
+                      : 0,
+                slowPlay: speed.value === 'slow',
+                timer: Number(timer.value),
+                misses: Number(misses.value),
+              },
+            })
+        : null
+    );
+  }
+
+  function editCpu(entry, seat) {
+    const select = options(Object.entries(CPUs), entry?.cpu ?? 'random');
+    open(
+      entry ? 'Edit CPU' : 'Add CPU',
+      [field('Personality', select)],
+      entry ? 'Save' : 'Add CPU',
+      () => send('cpu', { seat, cpu: select.value })
+    );
+    if (entry)
+      modal.querySelector('.online-actions').prepend(
+        button('Remove CPU', () => {
+          const id = send('remove', { seat });
+          if (id) form.action = id;
+        })
+      );
+  }
+
+  function confirm(title, text, label, run) {
+    open(title, [], label, run, text);
+  }
+
+  function leave() {
+    const room = packet?.room;
+    if (!room) return back();
+    if (
+      room.phase === 'waiting' &&
+      (room.you !== 0 || room.seats.filter(entry => entry?.name).length < 2)
+    )
+      return send('leave', {});
+    const waiting = room.phase === 'waiting';
+    confirm(
+      waiting ? 'Close lobby?' : 'Leave table?',
+      waiting
+        ? 'Everyone will be returned to the directory.'
+        : 'Leaving forfeits your seat in this match.',
+      waiting ? 'Close Lobby' : 'Leave Table',
+      () => send('leave', { confirm: true })
+    );
+  }
+
+  function directory() {
+    const heading = element('h1', 'Multiplayer');
+    const actions = element('div', undefined, 'online-actions');
+    actions.append(
+      button('Back', back),
+      button('Edit Name', () => editName(), !connected),
+      button('Create Lobby', () => enterRoom('create'), !connected)
+    );
+    if (!client.enabled && !connected)
+      actions.append(button('Reconnect', () => client.open()));
+    const list = element('ul', undefined, 'online-list');
+    for (const lobby of packet?.directory ?? []) {
+      const row = element('li');
+      const text = element('div');
+      text.append(
+        element('strong', lobby.title),
+        element(
+          'div',
+          [
+            modeName(lobby.mode),
+            lobby.timer ? lobby.timer + 's' : 'Timer off',
+          ].join(' · ')
+        ),
+        element(
+          'div',
+          lobby.humans +
+            ' ' +
+            (lobby.humans === 1 ? 'player' : 'players') +
+            ' · ' +
+            lobby.cpus +
+            ' CPU · ' +
+            lobby.open +
+            ' open'
+        )
+      );
+      if (!lobby.open) text.append(element('small', 'Joining replaces a CPU'));
+      const join = button(
+        'Join',
+        () => enterRoom('join', lobby.id),
+        !connected
+      );
+      join.setAttribute('aria-label', 'Join ' + lobby.title);
+      buttonKey(join, lobby.id);
+      row.append(text, join);
+      list.append(row);
+    }
+    return [
+      heading,
+      element('p', name ? 'Playing as ' + name : 'Browsing as a guest'),
+      actions,
+      element('h2', 'Open lobbies'),
+      list.childElementCount ? list : element('p', 'No open lobbies.'),
+    ];
+  }
+
+  function waiting(room) {
+    const host = room.you === 0;
+    const actions = element('div', undefined, 'online-actions');
+    actions.append(button('Leave Lobby', leave, !connected));
+    if (host)
+      actions.append(
+        button(
+          'Start Game',
+          () => send('start'),
+          !connected || room.seats.filter(Boolean).length < 2
+        )
+      );
+    else actions.append(element('span', 'Waiting for host to start'));
+    const time = element('p', undefined, 'online-lobby-clock');
+    time.dataset.expiry = room.expires;
+    const seats = element('ol', undefined, 'online-list online-seats');
+    room.seats.forEach((entry, seat) => {
+      const row = element('li');
+      const text = element('div');
+      text.append(
+        element('strong', entry?.name ?? (entry?.cpu ? 'CPU' : 'Open'))
+      );
+      const roles = [
+        entry?.host && 'Host',
+        seat === room.you && 'You',
+        CPUs[entry?.cpu],
+      ].filter(Boolean);
+      if (roles.length) text.append(element('small', roles.join(' · ')));
+      if (entry?.reconnectBy) {
+        const disconnected = element('small');
+        disconnected.dataset.recovery = entry.reconnectBy;
+        text.append(disconnected);
+      }
+      row.append(element('span', String(seat + 1), 'online-seat-number'), text);
+      const own = seat === room.you;
+      if (own) row.append(button('Edit Name', () => editName(), !connected));
+      else if (host && !entry?.name)
+        row.append(
+          button(
+            entry ? 'Edit CPU' : 'Add CPU',
+            () => editCpu(entry, seat),
+            !connected
+          )
+        );
+      else if (host && entry?.name)
+        row.append(
+          button(
+            'Remove',
+            () =>
+              confirm(
+                'Remove ' + entry.name + '?',
+                'This player can rejoin after 10 seconds.',
+                'Remove Player',
+                () => send('remove', { seat, name: entry.name })
+              ),
+            !connected
+          )
+        );
+      if (row.lastChild.tagName === 'BUTTON')
+        buttonKey(row.lastChild, 'seat-' + seat);
+      seats.append(row);
+    });
+    const remaining = room.expires - serverNow();
+    return [
+      element('h1', room.title),
+      element('p', settingsText(room.settings)),
+      button('Settings', () => editSettings(room)),
+      seats,
+      time,
+      ...(host && remaining <= IDLE_WARNING_MS
+        ? [button('Keep Lobby Open', () => send('renew'), !connected)]
+        : []),
+      actions,
+    ];
+  }
+
+  function buttonKey(node, key) {
+    node.dataset.focusKey = key;
+  }
+
+  function render() {
+    updateStatus();
+    if (root.hidden) return;
+    const focus = document.activeElement;
+    const focusKey =
+      content.contains(focus) && (focus.dataset.focusKey ?? focus.textContent);
+    const room = packet?.room;
+    content.replaceChildren(...(room ? waiting(room) : directory()));
+    if (focusKey)
+      [...content.querySelectorAll('button')]
+        .find(node => (node.dataset.focusKey ?? node.textContent) === focusKey)
+        ?.focus();
+    tick();
+  }
+
+  function serverNow() {
+    return packet ? packet.now + (performance.now() - packet.receivedAt) : 0;
+  }
+
+  function tick() {
+    if (root.hidden) return;
+    const now = serverNow();
+    for (const node of root.querySelectorAll('[data-expiry]')) {
+      const remaining = Number(node.dataset.expiry) - now;
+      node.textContent =
+        remaining <= IDLE_WARNING_MS
+          ? 'Lobby closes in ' + Math.max(0, Math.ceil(remaining / 1000)) + 's'
+          : '';
+      node.hidden = !node.textContent;
+    }
+    for (const node of root.querySelectorAll('[data-recovery]'))
+      node.textContent =
+        'Disconnected · ' +
+        Math.max(0, Math.ceil((Number(node.dataset.recovery) - now) / 1000)) +
+        's';
+  }
+  setInterval(tick, 250);
+  return {
+    resume: () => rememberedRoom(),
+    back,
+    open() {
+      priorRoom = rememberedRoom();
+      if (!priorRoom) packet = null;
+      notice = '';
+      root.hidden = false;
+      client.open();
+      content.querySelector('button')?.focus();
+    },
+  };
+}

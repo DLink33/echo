@@ -20,11 +20,16 @@ import {
   loadGameArt,
 } from './display.js';
 import { turnMessage } from './turn-message.js';
+import { setupMultiplayer } from './multiplayer/lobby-ui.js';
 
 const canvas = document.querySelector('#display');
 const menu = document.querySelector('#game-menu');
 const startButton = document.querySelector('#start-button');
 const menuOptions = document.querySelector('#menu-options');
+const playOptions = document.querySelector('#play-options');
+const soloPlay = document.querySelector('#solo-play');
+const multiplayerPlay = document.querySelector('#multiplayer-play');
+const onlineRoot = document.querySelector('#multiplayer-screen');
 const newGameButton = document.querySelector('#new-game');
 const winActions = document.querySelector('#win-actions');
 const winnerMessage = document.querySelector('#winner-message');
@@ -635,20 +640,34 @@ try {
     prepareRound(table);
   }
 
+  function chooseMode() {
+    setSetupOpen(false);
+    playOptions.hidden = false;
+    startButton.hidden = true;
+    announce('Choose Solo Play or Multiplayer.');
+    soloPlay.focus();
+  }
+
+  function title() {
+    playOptions.hidden = true;
+    startButton.hidden = false;
+    setSetupOpen(false);
+  }
+
   function setSetupOpen(open) {
     menuOptions.inert = !open;
     startButton.setAttribute('aria-expanded', String(open));
     announce(
       open
         ? 'Choose your settings. Press Enter or choose Start to begin. Press Escape to close setup.'
-        : 'Press Enter or choose Start to open setup.'
+        : 'Press Enter or choose Start to choose a play mode.'
     );
     startButton.focus();
   }
 
   function activateStart() {
     if (startButton.disabled) return;
-    if (menuOptions.inert) setSetupOpen(true);
+    if (menuOptions.inert) chooseMode();
     else startGame();
   }
 
@@ -756,6 +775,31 @@ try {
     game.spectatorHands = showHands.checked;
     profile.save({ ...profile.preferences, showHands: showHands.checked });
   });
+  const multiplayerEnabled = Boolean(
+    document.querySelector('meta[name="echo-multiplayer"]')
+  );
+  const online = multiplayerEnabled
+    ? setupMultiplayer(onlineRoot, () => {
+        menu.hidden = false;
+        chooseMode();
+        multiplayerPlay.focus();
+      })
+    : null;
+  multiplayerPlay.disabled = !online;
+  query('multiplayer-availability').hidden = Boolean(online);
+  function openMultiplayer() {
+    menu.hidden = true;
+    online.open();
+  }
+  if (online?.resume()) openMultiplayer();
+  multiplayerPlay.addEventListener('click', openMultiplayer);
+  soloPlay.addEventListener('click', () => {
+    playOptions.hidden = true;
+    startButton.hidden = false;
+    setSetupOpen(true);
+  });
+  query('play-back').addEventListener('click', title);
+  query('solo-back').addEventListener('click', chooseMode);
   startButton.addEventListener('click', activateStart);
   newGameButton.addEventListener('click', () => startGame());
   query('exit-game').addEventListener('click', exitGame);
@@ -775,7 +819,7 @@ try {
   });
   startButton.disabled = false;
   helpButton.disabled = false;
-  announce('Press Enter or choose Start to open setup.');
+  announce('Press Enter or choose Start to choose a play mode.');
 
   function overDrawPile(event) {
     const { x, y } = boardPoint(event);
@@ -807,9 +851,24 @@ try {
     )
       return;
 
-    if (!game && event.key === 'Escape' && !menuOptions.inert) {
+    if (online && !onlineRoot.hidden) {
+      if (event.key === 'Escape' && !event.repeat) {
+        event.preventDefault();
+        online.back();
+      }
+      return;
+    }
+
+    if (
+      !game &&
+      event.key === 'Escape' &&
+      (!menuOptions.inert || !playOptions.hidden)
+    ) {
       event.preventDefault();
-      if (!event.repeat) setSetupOpen(false);
+      if (!event.repeat) {
+        if (menuOptions.inert) title();
+        else chooseMode();
+      }
       return;
     }
     if (
@@ -820,6 +879,7 @@ try {
 
     if (
       !game &&
+      playOptions.hidden &&
       event.key === 'Enter' &&
       (event.target === startButton || !event.target?.closest?.('button'))
     ) {

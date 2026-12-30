@@ -33,7 +33,10 @@ export class MultiplayerClient {
         if (packet.v !== VERSION) return;
         if (packet.type === 'replaced') {
           this.close();
-          this.onStatus('This session moved to another tab. Open Multiplayer again to take over.', false);
+          this.onStatus(
+            'This session moved to another tab. Open Multiplayer again to take over.',
+            false
+          );
         } else if (packet.type === 'snapshot') {
           this.onStatus('', true);
           this.onSnapshot(packet);
@@ -69,7 +72,9 @@ export class MultiplayerClient {
   send(type, data, room, match, decision) {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     const id = this.prefix + '-' + ++this.sequence;
-    this.socket.send(JSON.stringify({ v: VERSION, id, type, data, room, match, decision }));
+    this.socket.send(
+      JSON.stringify({ v: VERSION, id, type, data, room, match, decision })
+    );
     return id;
   }
 }
