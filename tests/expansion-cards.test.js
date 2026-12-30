@@ -105,7 +105,10 @@ async function finishAnimatedPlay(game) {
   }
 }
 
-test('Echo Bomb discards the four Bombs and the rest, wins, and can be undone', async () => {
+test.each([
+  ['OBLITERATE!', 0.049],
+  ['ECHO BOMB', 0.05],
+])('Echo Bomb shows %s for a roll of %s', async (banner, roll) => {
   vi.useFakeTimers();
   const bombs = fourBombs();
   const rest = [action('wild4'), action('refresh'), action('battle')];
@@ -168,9 +171,10 @@ test('Echo Bomb discards the four Bombs and the rest, wins, and can be undone', 
   await vi.advanceTimersByTimeAsync(470);
   expect(game.echoBombEffect.phase).toBe('slam');
   expect(message).not.toHaveBeenCalled();
+  vi.spyOn(Math, 'random').mockReturnValue(roll);
   await vi.advanceTimersByTimeAsync(420);
   expect(game.echoBombEffect.phase).toBe('shockwave');
-  expect(message).toHaveBeenCalledExactlyOnceWith('ECHO BOMB', {
+  expect(message).toHaveBeenCalledExactlyOnceWith(banner, {
     motion: 'impact',
   });
   expect(game.echo.winner).toBeNull();

@@ -1299,7 +1299,10 @@ export class Game {
         signal.throwIfAborted();
       }
       if (effect) await effect.animate('slam', signal);
-      this.effectMessages?.show('ECHO BOMB', { motion: 'impact' });
+      this.effectMessages?.show(
+        randInt(1, 20) === 1 ? 'OBLITERATE!' : 'ECHO BOMB',
+        { motion: 'impact' }
+      );
       if (effect) await effect.animate('shockwave', signal);
     } catch (error) {
       if (signal.aborted) return false;
