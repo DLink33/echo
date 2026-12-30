@@ -36,7 +36,11 @@ test('keeps sparse rows stable and replaces the most recently added CPU', () => 
   const { id } = host.view.room;
   host.send('cpu', { seat: 3, cpu: 'strategist' });
   host.send('cpu', { seat: 2, cpu: 'random' });
-  host.send('cpu', { seat: 3, cpu: 'ethical' });
+  host.send('cpu', {
+    seat: 3,
+    cpu: 'ethical',
+    key: host.view.room.seats[3].key,
+  });
   guest.join(id);
   expect(guest.view.room.you).toBe(1);
   expect(() => guest.send('cpu', { seat: 3, cpu: 'dumb' })).toThrow(
@@ -81,7 +85,7 @@ test('updates settings atomically, allows duplicate titles and expires removal c
     settings: { ...DEFAULT_SETTINGS, mode: 'quick', timer: 0 },
   });
   expect(b.view.room.settings).toMatchObject({ mode: 'quick', timer: 0 });
-  a.send('remove', { seat: 1, name: 'Lark' });
+  a.send('remove', { seat: 1, key: a.view.room.seats[1].key });
   expect(b.view.room).toBeNull();
   expect(() => b.join(id)).toThrow(/10 seconds/i);
   await clock.advance(REMOVAL_MS);

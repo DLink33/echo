@@ -19,7 +19,7 @@ if (lan) {
     );
   origin = url.origin;
   port = Number(url.port || 443);
-  host = env.ECHO_BIND ?? '0.0.0.0';
+  host = env.ECHO_BIND ?? url.hostname.replace(/^\[|\]$/g, '');
   tls = {
     cert: await readFile(env.ECHO_CERT),
     key: await readFile(env.ECHO_KEY),

@@ -73,8 +73,14 @@ export function createLobbyService({
     });
   }
 
-  function publish(room) {
+  function publish(room, scoped = false) {
     if (room) room.revision++;
+    if (scoped) {
+      const list = directory();
+      for (const entry of room.seats)
+        if (entry?.session) snapshot(entry.session, list);
+      return;
+    }
     directoryRevision++;
     const list = directory();
     for (const session of sessions.values()) snapshot(session, list);
@@ -101,7 +107,7 @@ export function createLobbyService({
       this.matchVersion = 0;
       this.host = session;
       this.settings = settings;
-      this.seats = [{ session }, null, null, null];
+      this.seats = [{ session, key: randomUUID() }, null, null, null];
       this.timers = new Set();
       this.cooldown = new WeakMap();
       this.cpuOrder = 0;
@@ -159,9 +165,10 @@ export function createLobbyService({
         table: this.table?.view(session),
         seats: this.seats.map((entry, seat) => {
           if (!entry) return null;
-          if (!entry.session) return { cpu: entry.cpu };
+          if (!entry.session) return { cpu: entry.cpu, key: entry.key };
           return {
             name: entry.session.name,
+            key: entry.key,
             host: seat === 0,
             reconnectBy: entry.reconnectBy ?? null,
           };
@@ -247,7 +254,7 @@ export function createLobbyService({
         }
         if (seat === -1) throw new RequestError('That lobby is full.');
         session.name = acceptedName(data.name, target, session);
-        target.seats[seat] = { session };
+        target.seats[seat] = { session, key: randomUUID() };
         session.room = target;
         target.renew();
         return publish(target);
@@ -290,10 +297,12 @@ export function createLobbyService({
             pacing,
             publish,
             close: message => closeRoom(room, message),
+            snapshot,
             notify: (session, message) =>
               send(session.socket, { type: 'notice', message }),
           });
-          return room.table.start();
+          room.table.start();
+          return publish(room);
         } else if (type === 'settings') {
           const settings = validSettings(data.settings);
           if (!settings) throw new RequestError('Check the lobby settings.');
@@ -312,15 +321,23 @@ export function createLobbyService({
               'Choose an open or CPU seat and a valid personality.'
             );
           if (target?.cpu === cpu) return snapshot(session);
-          room.seats[seat] = { cpu, added: target?.added ?? ++room.cpuOrder };
+          if (target && data.key !== target.key)
+            throw new RequestError(
+              'That CPU seat changed. Check the lobby and try again.'
+            );
+          room.seats[seat] = {
+            cpu,
+            key: target?.key ?? randomUUID(),
+            added: target?.added ?? ++room.cpuOrder,
+          };
         } else if (type === 'remove') {
           if (!Number.isInteger(seat) || seat < 1 || seat > 3 || !target)
             throw new RequestError('That seat is empty.');
+          if (data.key !== target.key)
+            throw new RequestError(
+              'The seat changed. Check the lobby and try again.'
+            );
           if (target.session) {
-            if (data.name !== target.session.name)
-              throw new RequestError(
-                'The seat has changed. Check the lobby and try again.'
-              );
             room.cooldown.set(target.session, clock.now() + REMOVAL_MS);
             send(target.session.socket, {
               type: 'notice',

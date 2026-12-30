@@ -36,10 +36,15 @@ const face = card =>
     : null;
 
 export class Table {
-  constructor(room, { clock, random, publish, close, notify, pacing = true }) {
+  constructor(
+    room,
+    { clock, random, publish, close, notify, snapshot, pacing = true }
+  ) {
     this.room = room;
     this.clock = clock;
-    this.publish = () => publish(room);
+    this.publish = () => publish(room, true);
+    this.publishDirectory = () => publish(room);
+    this.snapshot = snapshot;
     this.closeRoom = close;
     this.notify = notify;
     this.pacing = pacing;
@@ -47,6 +52,7 @@ export class Table {
     this.sequence = 0;
     this.events = [];
     this.eventId = 0;
+    this.presentationId = 0;
     this.ready = new Set();
     this.readiness = new Map();
     this.returning = new Set();
@@ -122,6 +128,7 @@ export class Table {
     if (['opening', 'play', 'shield', 'discard', 'echo-reveal'].includes(type))
       publicEvent.card = face(card);
     if (type === 'draw') publicEvent.count = event.drawn;
+    if (type === 'refresh') publicEvent.count = event.cards.length;
     if (type === 'play')
       publicEvent.count = event.companions.length + Number(!event.fromDiscard);
     if (type === 'trap' || type === 'surge')
@@ -131,10 +138,23 @@ export class Table {
     if (this.events.length > 16) this.events.shift();
   }
 
-  async present(type, ms, signal, card) {
+  async present(type, ms, signal, detail) {
     if (this.fast) return;
     this.presentation = type;
-    if (card) this.event({ type, card, player: this.game.activePlayer });
+    this.animation = { id: ++this.presentationId, type, ms };
+    if (Array.isArray(detail)) this.animation.cards = detail.map(face);
+    else if (type === 'color') this.animation.color = detail;
+    else if (type === 'draw-banner') this.animation.count = detail;
+    else if (type === 'battle-totals') {
+      const row = player =>
+        this.roster[this.game.echo.players.indexOf(player)]?.row ?? null;
+      this.animation.totals = detail.totals.map(({ player, total }) => ({
+        row: row(player),
+        total,
+      }));
+      this.animation.loser = row(detail.loser);
+    } else if (detail)
+      this.event({ type, card: detail, player: this.game.activePlayer });
     this.publish();
     await new Promise(resolve => {
       const finish = () => {
@@ -146,6 +166,7 @@ export class Table {
       signal.addEventListener('abort', finish, { once: true });
     });
     this.presentation = null;
+    this.animation = null;
     signal.throwIfAborted();
   }
 
@@ -595,6 +616,7 @@ export class Table {
     this.room.clear(this.room.seats[entry.row].recovery);
     this.room.seats[entry.row] = null;
     session.room = null;
+    this.snapshot(session);
     if (!this.roster.some(entry => entry.session && !entry.departed))
       return this.closeRoom();
     if (this.room.phase === 'results') return this.checkReturn();
@@ -681,7 +703,7 @@ export class Table {
     this.room.table = null;
     this.room.phase = 'waiting';
     this.room.renew();
-    this.publish();
+    this.publishDirectory();
   }
 
   stop() {
@@ -737,6 +759,7 @@ export class Table {
       armed: Boolean(this.game.pendingBomb),
       events: this.events,
       presentation: this.presentation,
+      animation: this.animation,
       reviewing: pending?.kind === 'review',
       effect: this.game.turnEffect,
       hand: this.handView(seat, hand),

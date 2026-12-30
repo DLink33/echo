@@ -855,6 +855,8 @@ try {
       if (event.key === 'Escape' && !event.repeat) {
         event.preventDefault();
         online.back();
+      } else if (!event.target?.closest?.('input, select, textarea')) {
+        online.shortcut(event);
       }
       return;
     }

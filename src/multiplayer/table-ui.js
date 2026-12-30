@@ -2,6 +2,7 @@ import { drawCardPreview, WILD_COLOR_SWATCHES } from '../display.js';
 import { describeCard } from '../components/card-help.js';
 import { COLORS } from '../components/deck.js';
 import { ECHO_BOMB_FACE } from '../components/echo-bomb-effect.js';
+import { TableEffects } from './table-effects.js';
 import { PERSONALITIES } from '../components/personalities.js';
 import {
   canAddCompanion,
@@ -29,6 +30,10 @@ export function createTableUI({
   let selected;
   let decisionKey;
   let eventId;
+  let stream;
+  let newStream;
+  const effectsLayer = new TableEffects();
+  let previousCards = new Set();
   let tableRoot;
   let hint;
   const carry = new Set();
@@ -107,7 +112,7 @@ export function createTableUI({
         open(help.name, [], '', null, help.description);
       });
       node.addEventListener('keydown', event => {
-        if (event.key === 'F1') {
+        if (event.key === 'F1' || event.key.toLowerCase() === 'h') {
           event.preventDefault();
           open(help.name, [], '', null, help.description);
         }
@@ -183,9 +188,13 @@ export function createTableUI({
         selected.bombs.length === COLORS.length ||
         (!room.table.armed ? false : selected.bombs.length === 1)
       );
+    const { card, companions, discard } = selected;
     return (
-      (selected.card.type === 'bomb' && room.table.armed) ||
-      hasEnoughCompanions(selected.card, selected.companions, selected.discard)
+      (card.type === 'bomb' && room.table.armed) ||
+      (hasEnoughCompanions(card, companions, discard) &&
+        companions.every((next, index) =>
+          canAddCompanion(card, companions.slice(0, index), next, discard)
+        ))
     );
   }
 
@@ -199,30 +208,47 @@ export function createTableUI({
       card.type === 'bomb' &&
       pending.companionCandidates.includes(card.id);
     if (selected?.bombs) {
-      const bombs = selected.bombs;
+      const { bombs } = selected;
       const same = bombs.findIndex(item => item.id === card.id);
-      if (same >= 0) bombs.splice(same, 1);
-      else if (bomb && !bombs.some(item => item.color === card.color))
+      if (same >= 0) {
+        bombs.splice(same, 1);
+        if (!bombs.length) clear();
+        else selected.card = bombs[0];
+      } else if (bomb && !bombs.some(item => item.color === card.color)) {
         bombs.push(card);
-      else hint = 'Select one Bomb from each color.';
-      if (!bombs.length) clear();
-      if (selected) selected.card = bombs[0];
+      } else if (
+        bombs.length === 1 &&
+        !table.armed &&
+        pending.playable.includes(bombs[0].id) &&
+        canAddCompanion(bombs[0], [], card)
+      ) {
+        selected = { card: bombs[0], companions: [card] };
+      } else hint = 'Select one Bomb from each color.';
     } else if (selected?.card.id === card.id && !selected.discard) {
       clear();
     } else if (selected && ['sequence', 'bomb'].includes(selected.card.type)) {
-      const index = selected.companions.findIndex(item => item.id === card.id);
-      if (index >= 0) selected.companions.splice(index);
-      else if (
-        (!selected.discard || pending.companionCandidates.includes(card.id)) &&
-        canAddCompanion(
-          selected.card,
-          selected.companions,
-          card,
-          selected.discard
-        )
-      )
-        selected.companions.push(card);
-      else hint = 'That card cannot join this combination.';
+      const { card: lead, companions, discard } = selected;
+      const touch = event.pointerType === 'touch';
+      const index = companions.findIndex(item => item.id === card.id);
+      if (index >= 0)
+        companions.splice(
+          index,
+          touch || lead.type === 'bomb' ? 1 : companions.length - index
+        );
+      else if (discard && !pending.companionCandidates.includes(card.id))
+        hint = 'That card cannot join this combination.';
+      else if (canAddCompanion(lead, companions, card, discard))
+        companions.push(card);
+      else if (touch && lead.type === 'sequence') {
+        const insert = companions.findIndex((_, position) => {
+          const run = companions.toSpliced(position, 0, card);
+          return run.every((next, rank) =>
+            canAddCompanion(lead, run.slice(0, rank), next, discard)
+          );
+        });
+        if (insert >= 0) companions.splice(insert, 0, card);
+        else hint = 'That card cannot join this combination.';
+      } else hint = 'That card cannot join this combination.';
     } else if (bomb) {
       selected = { card, companions: [], bombs: [card] };
     } else if (playable) {
@@ -389,6 +415,12 @@ export function createTableUI({
     }
 
     const board = element('div', undefined, 'online-board');
+    board.addEventListener('click', event => {
+      if (event.target === board && selected) {
+        clear();
+        repaint();
+      }
+    });
     for (const seat of table.seats) {
       const position = (seat.row - room.you + 4) % 4;
       const badge = element(
@@ -429,7 +461,10 @@ export function createTableUI({
       { type: 'back2', color: 'all' },
       () => {
         if (connected && force) command('respond');
-        else if (connected && table.pending?.draw && !selected) command('draw');
+        else if (selected) {
+          clear();
+          repaint();
+        } else if (connected && table.pending?.draw) command('draw');
       },
       {
         label:
@@ -479,13 +514,20 @@ export function createTableUI({
     if (table.color) activeColor.style.color = WILD_COLOR_SWATCHES[table.color];
     const discardPile = element('div');
     discardPile.append(discard, activeColor);
-    if (table.events.at(-1)?.id > eventId)
+    const event = table.events.at(-1);
+    if (
+      !newStream &&
+      event?.id === eventId + 1 &&
+      ['opening', 'discard', 'shield'].includes(event.type)
+    )
       discard.classList.add('online-landed');
+    if (detonate) discard.classList.add('online-detonate');
     piles.append(drawPile, discardPile);
     board.append(
       piles,
-      element('span', table.direction ? '↺' : '↻', 'online-direction')
+      element('span', table.direction ? '↻' : '↺', 'online-direction')
     );
+    effectsLayer.attach(board, table.animation, newStream, room.you);
     const current = element('p', tableStatus(table), 'online-turn');
     current.setAttribute('role', 'status');
     current.append(clock(table.deadline, table.pausedAt));
@@ -541,8 +583,17 @@ export function createTableUI({
       node.addEventListener('pointerdown', event => {
         pointerType = event.pointerType;
       });
+      if (
+        !newStream &&
+        (table.presentation === 'dealing' ||
+          (['draw', 'refresh'].includes(event?.type) &&
+            event.row === room.you &&
+            !previousCards.has(card.id)))
+      )
+        node.classList.add('online-arrived');
       hand.append(node);
     }
+    previousCards = new Set(table.hand.map(card => card.id));
     const selection = element(
       'div',
       undefined,
@@ -618,6 +669,9 @@ export function createTableUI({
   return {
     render(next, online) {
       room = next;
+      const nextStream = room.id + '/' + room.table.match;
+      newStream = stream !== nextStream || !connected;
+      stream = nextStream;
       connected = online;
       const key =
         room.id +
@@ -664,6 +718,13 @@ export function createTableUI({
           if (hand) hand.scrollLeft = priorScroll;
         });
       return tableRoot;
+    },
+    shortcut(event) {
+      if (event.key.toLowerCase() !== 's' || event.repeat) return;
+      event.preventDefault();
+      sort = !sort;
+      preference('sort', sort);
+      repaint();
     },
     back() {
       if (selected) {

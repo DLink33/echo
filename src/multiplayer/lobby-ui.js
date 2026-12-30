@@ -355,12 +355,12 @@ export function setupMultiplayer(root, exit) {
       entry ? 'Edit CPU' : 'Add CPU',
       [field('Personality', select)],
       entry ? 'Save' : 'Add CPU',
-      () => send('cpu', { seat, cpu: select.value })
+      () => send('cpu', { seat, cpu: select.value, key: entry?.key })
     );
     if (entry)
       modal.querySelector('.online-actions').prepend(
         button('Remove CPU', () => {
-          const id = send('remove', { seat });
+          const id = send('remove', { seat, key: entry.key });
           if (id) form.action = id;
         })
       );
@@ -497,7 +497,7 @@ export function setupMultiplayer(root, exit) {
                 'Remove ' + entry.name + '?',
                 'This player can rejoin after 10 seconds.',
                 'Remove Player',
-                () => send('remove', { seat, name: entry.name })
+                () => send('remove', { seat, key: entry.key })
               ),
             !connected
           )
@@ -579,6 +579,9 @@ export function setupMultiplayer(root, exit) {
   setInterval(tick, 250);
   return {
     resume: () => rememberedRoom(),
+    shortcut(event) {
+      if (packet?.room?.table && !modal.open) table.shortcut(event);
+    },
     back,
     open() {
       priorRoom = rememberedRoom();

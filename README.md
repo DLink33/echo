@@ -16,6 +16,40 @@ After the first install, run `npm start` to launch the server again. If port 800
 - [Echo Bomb demo](http://127.0.0.1:8000/deal-tester.html?demo=echo-bomb) starts with one Bomb of each color in your hand.
 - [Shield demo](http://127.0.0.1:8000/deal-tester.html?demo=shield) opens with a Skip you can block.
 
+### Local multiplayer
+
+Use Node.js 22 and run `npm ci` from the project directory. Choose **Start → Multiplayer** to create a public lobby on your local server. A lobby seats two to four players including the host. Add CPUs, have other humans join, or mix both. A full lobby with a CPU accepts a human by replacing the CPU most recently added. The host chooses Quick Game or Elimination, sets the turn clock, and starts the game.
+
+For play on one computer, run the loopback server and open the link it prints. Use another browser profile, browser, or private window for the second player. Tabs in one profile share a session and opening Multiplayer in a second tab can replace the first connection.
+
+```sh
+npm run multiplayer
+```
+
+The default address is `http://127.0.0.1:8080/echo/`. Set `ECHO_PORT` to use a different port. `npm start` and the GitHub Pages build offer Solo Play with Multiplayer disabled.
+
+#### Play on the same Wi-Fi
+
+1. Find the host computer’s LAN IP address, or use a local hostname that resolves to that computer from every device. Install [mkcert](https://github.com/FiloSottile/mkcert#installation) on the host. The example below uses `192.168.1.23`. Replace it with the address players will open so it appears in the certificate’s Subject Alternative Names.
+2. Create the local certificate and run the HTTPS and WebSocket server. `mkcert -install` adds trust on the host computer. The server binds the address in `ECHO_ORIGIN` by default. Set `ECHO_BIND` to the host’s local IP if the advertised hostname resolves to several addresses.
+
+   ```sh
+   mkdir -p .echo-certs
+   mkcert -install
+   mkcert -cert-file .echo-certs/echo.pem -key-file .echo-certs/echo-key.pem 192.168.1.23
+   ECHO_ORIGIN=https://192.168.1.23:8443 ECHO_CERT=.echo-certs/echo.pem ECHO_KEY=.echo-certs/echo-key.pem npm run multiplayer:lan
+   ```
+
+3. Share the public `rootCA.pem` certificate from the directory shown by `mkcert -CAROOT` with players who choose to trust it for this playtest. Keep `rootCA-key.pem` and `echo-key.pem` on the host. On iPhone and iPad, open the CA certificate, install the downloaded profile in Settings, then enable full trust for that CA under **Settings → General → About → Certificate Trust Settings**. On Android, open **Settings → Security & privacy → More security settings → Encryption & credentials → Install a certificate** and choose **CA certificate**. Menu names vary by manufacturer and device policy. [mkcert mobile setup](https://github.com/FiloSottile/mkcert#mobile-devices) · [Apple certificate trust steps](https://support.apple.com/en-us/102390) · [Android certificate settings](https://support.google.com/pixelphone/answer/2844832)
+4. Both players open `https://192.168.1.23:8443/echo/`. The second player chooses **Start → Multiplayer → Join** next to the host’s lobby. If the address is unreachable, check that both devices are on the same Wi-Fi and the host firewall permits incoming connections on the configured port. Guest networks can isolate devices. If the browser reports a certificate error, confirm that the public CA is trusted and that the exact IP or hostname in the URL is in the certificate.
+5. Press **Ctrl+C** in the host terminal to shut down the server. Rooms, matches and session recovery last only while that process is running. After a restart, players can create or join a new lobby. Remove the playtest CA profile from devices that no longer need it.
+
+The LAN command requires an HTTPS origin, certificate and key. If certificate setup fails, the server stops. The local certificate directory is ignored by Git.
+
+The personal table menu leaves the game and clocks running. Tap or click the draw pile to draw or pass, and use the discard pile or **Play** to commit a selected sequence or Bomb. On touch screens, tap to select a card before playing and hold a card to read its rules. With a keyboard, use Tab to move among controls, the arrow keys to move within the hand, Enter or Space to select, S to sort, and Esc to clear a selection or open the personal menu. Multiplayer saves the display name, host defaults and sort preference separately from Solo. Matches award no lifetime tickets.
+
+Automated coverage uses Node.js and real loopback WebSockets. The browser playtest includes desktop and emulated touch layouts. Physical-device certificate trust and connectivity depend on the local network and device configuration.
+
 ### Publishing a playtest
 
 Play the public build at [Echo on GitHub Pages](https://dlink33.github.io/echo/).
@@ -34,7 +68,7 @@ For a Bomb or Sequence, select the lead, then tap the fuel cards or build the ru
 
 ### Playing a round
 
-Select **Start** or press **Enter** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
+Select **Start** or press **Enter**, then choose **Solo Play** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
 
 Elimination starts with 100 points by default. Each ordinary round, the winner keeps their points. Other players lose the full value of their hands. Numbers cost their rank, colored actions cost eight, and wilds cost twelve. Everyone at zero points or below is eliminated. The dealer starts in a random seat and moves clockwise among survivors after each round. The opening discard can change who goes first.
 

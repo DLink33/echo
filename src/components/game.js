@@ -1284,6 +1284,8 @@ export class Game {
             if (!drawnCards.length && !this.shieldResponse) {
               signal.throwIfAborted();
               this.effectMessages?.show('SKIPPED', { motion: 'skip' });
+              if (this.onPresentation)
+                await this.onPresentation('skipped', 1200, signal);
             }
             firstSeat = this.echo.nextSeat(firstSeat);
           }
@@ -1294,6 +1296,8 @@ export class Game {
           this.echo.direction = !this.echo.direction;
           firstSeat = this.echo.nextSeat(firstSeat);
           this.effectMessages?.show('REVERSED', { motion: 'reverse' });
+          if (this.onPresentation)
+            await this.onPresentation('reversed', 1200, signal);
           break;
         case 'wild':
           await this.setCommittedWildColor(firstPlayer, undefined, signal);
@@ -1436,7 +1440,8 @@ export class Game {
         bombs.map(card => deck.discardCard(player.hand, card, 0, signal))
       );
       signal.throwIfAborted();
-      if (this.onPresentation) await this.onPresentation('fusion', 850, signal);
+      if (this.onPresentation)
+        await this.onPresentation('fusion', 1250, signal, bombs);
       if (this.onDecision && this.isHuman(player))
         await this.onDecision({ kind: 'detonate', player, signal });
       signal.throwIfAborted();
@@ -1447,6 +1452,11 @@ export class Game {
         signal.throwIfAborted();
         effect.setPhase('discard');
         this.onTurnChange?.();
+      }
+      if (this.onPresentation) {
+        if (!this.isHuman(player))
+          await this.onPresentation('echo-bomb-hover', 650, signal, bombs);
+        await this.onPresentation('echo-bomb-slam', 420, signal, bombs);
       }
       for (const card of rest) {
         this.mimicFaces.delete(card);
@@ -1460,6 +1470,8 @@ export class Game {
         { motion: 'impact' }
       );
       if (effect) await effect.animate('shockwave', signal);
+      if (this.onPresentation)
+        await this.onPresentation('echo-bomb-victory', 1050, signal, bombs);
     } catch (error) {
       if (signal.aborted) return false;
       throw error;
@@ -1496,7 +1508,8 @@ export class Game {
     } else if (!this.canPlayCard(player, card)) return null;
 
     if (this.usesCompanions(player, card)) {
-      companions ??= bestCompanions(card, player.hand.cards);
+      if (companions === undefined)
+        companions = bestCompanions(card, player.hand.cards);
       if (
         !Array.isArray(companions) ||
         !hasEnoughCompanions(card, companions, fromDiscard) ||
@@ -1872,7 +1885,8 @@ export class Game {
     signal.throwIfAborted();
     if (!COLORS.includes(selected)) return;
     this.wildColor = selected;
-    if (this.onPresentation) await this.onPresentation('color', 1200, signal);
+    if (this.onPresentation)
+      await this.onPresentation('color', 1200, signal, selected);
     await this.announceWildColor(
       selected,
       needsPicker || waitForBanner ? signal : undefined
@@ -2335,17 +2349,22 @@ export class Game {
         }
         const score = `Battle (${player.name} ${own}, ${opponent.name} ${other}).`;
         const loser = own === other ? null : own < other ? player : opponent;
-        if (this.isRunning) {
-          await this.revealBattleTotals(
-            {
-              totals: [
-                { player, total: own },
-                { player: opponent, total: other },
-              ],
-              loser,
-            },
-            signal
+        const reveal = {
+          totals: [
+            { player, total: own },
+            { player: opponent, total: other },
+          ],
+          loser,
+        };
+        if (this.onPresentation)
+          await this.onPresentation(
+            'battle-totals',
+            BATTLE_REVEAL_DURATION,
+            signal,
+            reveal
           );
+        if (this.isRunning) {
+          await this.revealBattleTotals(reveal, signal);
         } else {
           this.effectMessages?.show('BATTLE', banner);
         }
@@ -2364,6 +2383,8 @@ export class Game {
       }
       case 'refresh': {
         const banner = { motion: 'refresh' };
+        if (this.onPresentation)
+          await this.onPresentation('refresh', 1200, signal);
         if (this.isRunning)
           await this.effectMessages?.showAndWait(
             'HAND REFRESH',
@@ -2390,6 +2411,8 @@ export class Game {
           });
         this.opponentMemory.weakness.delete(player);
         this.turnEffect = `${player.name} refreshed ${count} cards.`;
+        if (count && this.onPresentation)
+          await this.onPresentation('draw', count * DRAW_DURATION, signal);
         await this.resolveTrapDraw(player, player.hand.cards, signal, true);
         break;
       }
@@ -2538,7 +2561,7 @@ export class Game {
         await this.effectMessages?.showAndWait(message, undefined, signal);
       else this.effectMessages?.show(message);
       if (this.onPresentation)
-        await this.onPresentation('draw-banner', 1200, signal);
+        await this.onPresentation('draw-banner', 1200, signal, drawCount);
       await this.waitForForcedDraw(player, drawCount, signal);
     } else if (this.isRunning && this.effectMessages?.isPlaying) {
       await this.effectMessages.waitForQueuedMessages(signal);

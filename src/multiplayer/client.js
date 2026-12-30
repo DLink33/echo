@@ -32,11 +32,7 @@ export class MultiplayerClient {
         const packet = JSON.parse(event.data);
         if (packet.v !== VERSION) return;
         if (packet.type === 'replaced') {
-          this.close();
-          this.onStatus(
-            'This session moved to another tab. Open Multiplayer again to take over.',
-            false
-          );
+          this.replaced();
         } else if (packet.type === 'snapshot') {
           this.onStatus('', true);
           this.onSnapshot(packet);
@@ -44,13 +40,22 @@ export class MultiplayerClient {
           this.onMessage(packet);
         }
       };
-      socket.onclose = () => {
+      socket.onclose = event => {
         if (socket !== this.socket) return;
-        this.retry();
+        if (event.code === 4001) this.replaced();
+        else this.retry();
       };
     } catch {
       if (attempt === this.attempt) this.retry();
     }
+  }
+
+  replaced() {
+    this.close();
+    this.onStatus(
+      'This session moved to another tab. Open Multiplayer again to take over.',
+      false
+    );
   }
 
   retry() {
