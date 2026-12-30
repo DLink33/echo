@@ -173,7 +173,6 @@ async function loadMenu(mode = 'quick') {
     'results-actions',
     'pause-button',
     'sort-button',
-    'touch-hint',
   ]) {
     elements['#' + id] = element({
       showModal() {
@@ -328,9 +327,11 @@ test('seat choices persist and Random stays fixed across rounds', async () => {
   const names = window.game.echo.players.map(player => player.name);
   window.game.win(0);
   finishReveal();
-  elements['#results-actions'].children
-    .find(node => node.textContent === 'Next Round')
-    .click();
+  const nextRound = elements['#results-actions'].children.find(
+    node => node.textContent === 'Next Round'
+  );
+  expect(nextRound.className).toBe('action-primary');
+  nextRound.click();
   expect(window.game.echo.players.map(player => player.name)).toEqual(names);
   expect(setup.setDifficulty).toHaveBeenCalledTimes(3);
 });
@@ -469,6 +470,18 @@ test('pause and restart inputs wait for the opening animations', async () => {
     elements['#pause-actions'].children[0].click();
     expect(window.game.isPaused).toBe(false);
   }
+  pauseButton.click();
+  const leaveButton = elements['#pause-actions'].children.find(
+    node => node.textContent === 'Leave Table'
+  );
+  expect(leaveButton.className).toBe('action-danger');
+  leaveButton.click();
+  const confirmLeave = elements['#pause-actions'].children.find(
+    node => node.textContent === 'Leave Table'
+  );
+  expect(confirmLeave.className).toBe('action-danger-filled');
+  confirmLeave.click();
+  expect(window.game).toBeNull();
 });
 
 test('the winner menu starts a fresh configured game or returns to Start', async () => {

@@ -37,11 +37,6 @@ const wildColorStatus = document.querySelector('#wild-color-status');
 
 function announce(text) {
   statusText.textContent = text;
-  query('touch-hint').textContent = text
-    .replaceAll('Click', 'Tap')
-    .replaceAll('click', 'tap')
-    .replace('Tap the lead card again or press Esc to cancel.', '')
-    .replace('Press Esc to cancel.', 'Tap empty space to cancel.');
 }
 
 const query = id => document.querySelector('#' + id);
@@ -62,9 +57,10 @@ function element(tag, text) {
   return node;
 }
 
-function action(label, run) {
+function action(label, run, style) {
   const button = element('button', label);
   button.type = 'button';
+  if (style) button.className = style;
   button.addEventListener('click', run);
   return button;
 }
@@ -332,7 +328,7 @@ try {
     if (result.finished) {
       actions.append(
         action('New Game', () => startGame()),
-        action('Leave Table', exitGame)
+        action('Leave Table', exitGame, 'action-danger')
       );
     } else {
       const human = result.standings[0];
@@ -408,16 +404,18 @@ try {
           action('Skip to Results', startSkip)
         );
       } else if (!spectating) {
-        actions.append(action('Next Round', advance));
+        actions.append(action('Next Round', advance, 'action-primary'));
       }
-      actions.append(action('Leave Table', () => openPause('leave')));
+      actions.append(
+        action('Leave Table', () => openPause('leave'), 'action-danger')
+      );
     }
     if (!results.open) results.showModal();
     announce(title.textContent);
 
     if (!result.finished && spectating && !skipping) {
       actions.prepend(
-        action('Next Round', advance),
+        action('Next Round', advance, 'action-primary'),
         action('Skip to Results', startSkip)
       );
       const table = game;
@@ -617,9 +615,7 @@ try {
       profile.save({ ...profile.preferences, sortByValue });
     table.onRoundEnd = outcome => settleRound(table, outcome);
     table.onDealTap = handleDeal;
-    table.onTouchHint = message => {
-      query('touch-hint').textContent = message;
-    };
+    table.onTouchHint = announce;
     table.onTurnChange = () => {
       if (game !== table) return;
       if (!table.echo.winner && !skipping) announce(turnMessage(table));
@@ -706,7 +702,8 @@ try {
         action('Cancel', close),
         action(
           intent === 'restart' ? restart : 'Leave Table',
-          intent === 'restart' ? restartAction : exitGame
+          intent === 'restart' ? restartAction : exitGame,
+          intent === 'leave' ? 'action-danger-filled' : undefined
         )
       );
     } else if (intent === 'retry') {
@@ -718,17 +715,17 @@ try {
           table.setPaused(false);
           prepareRound(table);
         }),
-        action('Leave Table', () => openPause('leave'))
+        action('Leave Table', () => openPause('leave'), 'action-danger')
       );
     } else if (intent === 'simulation') {
       message.textContent =
         'The remaining rounds could not be completed. Your earned tickets are saved.';
-      actions.append(action('Leave Table', exitGame));
+      actions.append(action('Leave Table', exitGame, 'action-danger'));
     } else {
       actions.append(
         action('Resume', close),
         action(restart, () => openPause('restart')),
-        action('Leave Table', () => openPause('leave'))
+        action('Leave Table', () => openPause('leave'), 'action-danger')
       );
     }
     if (!pause.open) pause.showModal();

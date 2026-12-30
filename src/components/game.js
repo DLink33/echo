@@ -14,7 +14,7 @@ import { COLORS } from './deck.js';
 import { Echo } from './echo.js';
 import { EchoBombEffect, ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
-import { bindTouch, HAND_SCALE } from './touch.js';
+import { bindTouch, HAND_SCALE, HAND_TOP } from './touch.js';
 import { CardHelp } from './card-help.js';
 import { EffectMessages } from './effect-messages.js';
 import { STANDARD_RULES, canOpenRound } from './game-rules.js';
@@ -322,7 +322,7 @@ export class Game {
       return;
     }
     if (this.isRunning && this.effectMessages?.isPlaying) return;
-    const card = this.userCardAt(event);
+    const card = this.userCardAt(event, touch);
     const { discardPile, drawPile } = this.echo.deck;
     const point = card ? null : boardPoint(event);
     const top = discardPile.cards.at(-1);
@@ -338,7 +338,7 @@ export class Game {
         !cardContainsPoint(discardPile, x, y) &&
         !(top && cardContainsPoint(top, x, y))
       ) {
-        this.clearSelection();
+        if (y < HAND_TOP) this.clearSelection();
         return;
       }
       if (this.touchCard) {
@@ -350,7 +350,7 @@ export class Game {
       if (!player.hasTurn || this.playInProgress) return;
       if (card) {
         const size = this.comboSelection.lifts.size;
-        this.selectComboCompanion(card);
+        this.selectComboCompanion(card, touch);
         if (touch && this.comboSelection?.lifts.size === size)
           this.onTouchHint?.('That card cannot join this combination.');
       } else if (this.comboReady) {
@@ -371,6 +371,10 @@ export class Game {
       return;
     }
     if (card) {
+      if (touch && card === this.touchCard) {
+        this.clearSelection();
+        return;
+      }
       const echoBomb =
         this.isEligibleEchoBomb(card) && this.canPlayEchoBomb(player);
       if (touch && !echoBomb && !this.canPlayCard(player, card)) {
@@ -448,6 +452,14 @@ export class Game {
         selection.card,
         selection.companions,
         selection.fromDiscard
+      ) &&
+      selection.companions.every((card, index) =>
+        canAddCompanion(
+          selection.card,
+          selection.companions.slice(0, index),
+          card,
+          selection.fromDiscard
+        )
       )
     );
   }
@@ -457,7 +469,7 @@ export class Game {
       at: performance.now(),
     });
   }
-  selectComboCompanion(card) {
+  selectComboCompanion(card, touch = false) {
     const selection = this.comboSelection;
     if (selection.bombs) {
       const { bombs, lifts } = selection;
@@ -493,27 +505,39 @@ export class Game {
       const index = selection.companions.indexOf(card);
       if (index !== -1) {
         const count =
-          selection.card.type === 'bomb'
+          touch || selection.card.type === 'bomb'
             ? 1
             : selection.companions.length - index;
         for (const removed of selection.companions.splice(index, count)) {
           selection.lifts.delete(removed);
         }
-      } else if (
-        (!selection.fromDiscard ||
-          !this.drawPlayOptions ||
-          this.drawPlayOptions.has(card)) &&
-        canAddCompanion(
-          selection.card,
-          selection.companions,
-          card,
-          selection.fromDiscard
-        )
-      ) {
-        selection.companions.push(card);
-        this.startComboLift(card);
       } else {
-        return;
+        const { companions, fromDiscard } = selection;
+        if (
+          fromDiscard &&
+          this.drawPlayOptions &&
+          !this.drawPlayOptions.has(card)
+        )
+          return;
+        let index = companions.length;
+        if (!canAddCompanion(selection.card, companions, card, fromDiscard)) {
+          if (!touch || selection.card.type !== 'sequence') return;
+          // Restore a missing rank while preserving the order of the other cards.
+          index = companions.findIndex((_, position) => {
+            const run = companions.toSpliced(position, 0, card);
+            return run.every((next, rank) =>
+              canAddCompanion(
+                selection.card,
+                run.slice(0, rank),
+                next,
+                fromDiscard
+              )
+            );
+          });
+          if (index < 0) return;
+        }
+        companions.splice(index, 0, card);
+        this.startComboLift(card);
       }
     }
     this.onTurnChange?.();
@@ -643,26 +667,15 @@ export class Game {
       const cardLift = this.cardLiftFor(currentActor, lift);
       const enlarged =
         this.touchHand?.limit && userCards.includes(currentActor);
-      const selected =
-        this.touchHand &&
-        (this.touchCard === currentActor ||
-          this.comboSelection?.lifts.has(currentActor));
-      if (enlarged || selected) {
+      if (enlarged) {
         const { x, y } = currentActor.pos;
         ctx.save();
-        if (enlarged) {
-          ctx.translate(x, y - cardLift);
-          ctx.scale(HAND_SCALE, HAND_SCALE);
-          ctx.translate(-x, cardLift - y);
-        }
-        if (selected) {
-          ctx.strokeStyle = '#ffe16a';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(x - 36, y - cardLift - 51, 72, 102);
-        }
+        ctx.translate(x, y - cardLift);
+        ctx.scale(HAND_SCALE, HAND_SCALE);
+        ctx.translate(-x, cardLift - y);
       }
       currentActor.draw(faceUp, cardLift, tilt, mimic);
-      if (enlarged || selected) ctx.restore();
+      if (enlarged) ctx.restore();
       if (helpPoint) {
         const { x, y } = helpPoint;
         if (
@@ -713,7 +726,7 @@ export class Game {
       );
     }
     const verb = this.touchHand ? 'Tap' : 'Click';
-    if ((this.comboSelection || this.touchCard) && !this.playInProgress) {
+    if (!this.touchHand && this.comboSelection && !this.playInProgress) {
       const { x, y } = deck.discardPile.pos;
       const readyToFuse = this.comboSelection?.bombs?.length === COLORS.length;
       ctx.fillStyle = readyToFuse ? '#8ad8bd' : 'white';
@@ -721,9 +734,9 @@ export class Game {
       ctx.textAlign = 'center';
       ctx.fillText(
         readyToFuse
-          ? verb + ' to fuse'
-          : this.touchCard || this.comboReady
-            ? verb + ' to play'
+          ? 'Click to fuse'
+          : this.comboReady
+            ? 'Click to play'
             : this.comboSelection.bombs
               ? `Bombs ${this.comboSelection.bombs.length}/4`
               : 'Select cards in hand',

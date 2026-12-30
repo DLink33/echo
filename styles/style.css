@@ -481,6 +481,32 @@ body .companion-picker {
   background: #304056;
 }
 
+.match-actions button.action-primary,
+.match-actions button.action-danger-filled {
+  background: var(--action-color);
+  border-color: var(--action-color);
+  color: #10151e;
+}
+
+.match-actions .action-primary {
+  --action-color: #8b9aff;
+}
+
+.match-actions button.action-danger,
+.match-actions button.action-danger-filled {
+  --action-color: #ff787c;
+  border-color: var(--action-color);
+}
+
+.match-actions button:is(.action-primary, .action-danger-filled):enabled:hover {
+  filter: brightness(1.12);
+}
+
+.match-actions button:focus-visible {
+  outline: 2px solid #eef2f7;
+  outline-offset: 2px;
+}
+
 #pause-button:disabled {
   cursor: wait;
   opacity: 0.55;

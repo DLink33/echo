@@ -1,4 +1,5 @@
 // Coordinates here are in the 500-unit board, except pointer deltas and target sizes.
+export const HAND_TOP = 320;
 export const HAND_SCALE = 1.16;
 const STEP = 86;
 const EDGE = 44;
@@ -127,7 +128,7 @@ export function bindTouch(game) {
         x: event.clientX,
         y: event.clientY,
         offset: hand.offset,
-        inHand: (event.offsetY * 500) / canvas.clientHeight >= 320,
+        inHand: (event.offsetY * 500) / canvas.clientHeight >= HAND_TOP,
         timer: setTimeout(() => {
           cancel();
           game.cardHelp.inspect(event);

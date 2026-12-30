@@ -85,6 +85,9 @@ test('touch selects, changes, rejects and cancels before playing or drawing', as
   game.onTouchHint = vi.fn();
   tap(first);
   expect(game.cardLiftFor(first, 0)).toBeGreaterThan(0);
+  tap(first);
+  expect(game.touchCard).toBeNull();
+  tap(first);
   tap(second);
   tap(illegal);
   expect(game.onTouchHint).toHaveBeenCalled();
@@ -102,8 +105,9 @@ test('touch selects, changes, rejects and cancels before playing or drawing', as
 test('touch keeps incomplete combinations and removes fuel or cancels on the table', () => {
   const bomb = action('bomb', 'red');
   const fuel = number('red', 2);
+  const extraFuel = number('red', 3);
   const { game, deck, players } = setupRound([
-    [bomb, fuel],
+    [bomb, fuel, extraFuel],
     [number('blue', 5)],
   ]);
   const tap = boardClicks(game, true);
@@ -115,7 +119,10 @@ test('touch keeps incomplete combinations and removes fuel or cancels on the tab
   expect(play).not.toHaveBeenCalled();
   tap(fuel);
   expect(game.comboReady).toBe(true);
+  tap(extraFuel);
   tap(fuel);
+  expect(game.comboSelection.companions).toEqual([extraFuel]);
+  tap(extraFuel);
   expect(game.comboReady).toBe(false);
   tap({ pos: { x: 30, y: 120 } });
   expect(game.comboSelection).toBeNull();
@@ -124,6 +131,42 @@ test('touch keeps incomplete combinations and removes fuel or cancels on the tab
   tap(deck.discardPile);
   expect(play).toHaveBeenCalledExactlyOnceWith(bomb, undefined, [fuel]);
 });
+
+test.each([true, false])(
+  'touch removes one Sequence card and can restore a gap (from discard: %s)',
+  fromDiscard => {
+    const sequence = action('sequence', 'red');
+    const run = [number('red', 1), number('red', 2), number('red', 3)];
+    const hand = fromDiscard ? run : [sequence, ...run];
+    const opening = fromDiscard ? sequence : number('red', 9);
+    const { game, deck, players } = setupRound(
+      [hand, [number('blue', 5)]],
+      [],
+      opening
+    );
+    const tap = boardClicks(game, true);
+    opening.setPosition(deck.discardPile.pos);
+    const play = vi.spyOn(players[0], 'playCard').mockResolvedValue(true);
+    tap(fromDiscard ? deck.discardPile : sequence);
+    run.forEach(tap);
+    expect(game.comboReady).toBe(true);
+    tap(run[1]);
+    expect(game.comboSelection.companions).toEqual([run[0], run[2]]);
+    expect(game.comboSelection.lifts.has(run[1])).toBe(false);
+    expect(game.comboReady).toBe(false);
+    tap(deck.discardPile);
+    tap({ pos: { x: 490, y: 440 } });
+    expect(play).not.toHaveBeenCalled();
+    expect(game.comboSelection.companions).toEqual([run[0], run[2]]);
+    tap(run[1]);
+    expect(game.comboSelection.companions).toEqual(run);
+    expect(game.comboReady).toBe(true);
+    tap(deck.discardPile);
+    expect(play).toHaveBeenCalledExactlyOnceWith(sequence, undefined, run);
+    tap({ pos: { x: 30, y: 120 } });
+    expect(game.comboSelection).toBeNull();
+  }
+);
 
 function drawEffectFrames(game) {
   const ctx = {

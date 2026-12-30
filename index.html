@@ -80,7 +80,7 @@
         <div id="results-actions" class="match-actions"></div>
       </dialog>
       <dialog id="pause-dialog" class="match-dialog" aria-labelledby="pause-title">
-        <h2 id="pause-title">Paused</h2>
+        <h2 id="pause-title">Menu</h2>
         <p id="pause-message" hidden></p>
         <div id="pause-actions" class="match-actions"></div>
       </dialog>
@@ -91,8 +91,8 @@
         </header>
         <div class="help-content">
           <h3>Touch controls</h3>
-          <p>On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap another card to change your choice, or tap empty table space to cancel. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Pause lets you restart.</p>
-          <p>For a Bomb or Sequence, tap the lead and then its fuel or run in order. Tap a selected card to undo it. Tap the discard pile to confirm. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.</p>
+          <p>On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap the same card again to deselect it, or tap another card to change your choice. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Menu lets you restart.</p>
+          <p>For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.</p>
           <h3>Playing a round</h3>
           <p>Click the draw pile after shuffling to deal. In Quick Game, go out to win. In Elimination, survive across rounds or play an Echo Bomb to win the match.</p>
           <p>Elimination starts at 100 points by default. After an ordinary round, the winner keeps their points. Other players lose the value of their full hand. Numbers cost face value, colored actions cost 8, and wilds cost 12. Players at zero or below are out.</p>
@@ -120,7 +120,6 @@
       </p>
       </div>
       <aside id="match-hud" class="match-hud" aria-label="Players and standings" hidden>
-        <p id="touch-hint" aria-hidden="true"></p>
         <h2 id="round-label"></h2>
         <table class="match-standings" aria-labelledby="round-label">
           <thead id="standings-head">
@@ -138,7 +137,7 @@
           <span>Show cards</span>
         </label>
         <div class="match-actions">
-          <button id="pause-button" type="button">Pause</button>
+          <button id="pause-button" type="button">Menu</button>
           <button id="sort-button" type="button">Sort</button>
           <button id="skip-match" type="button" hidden>Skip to Results</button>
         </div>

@@ -5,7 +5,6 @@
   user-select: none;
 }
 
-#touch-hint,
 #sort-button {
   display: none;
 }
@@ -71,16 +70,8 @@
     flex: 1;
   }
 
-  #sort-button:not([hidden]),
-  #touch-hint {
+  #sort-button:not([hidden]) {
     display: block;
-  }
-
-  #touch-hint {
-    order: -1;
-    margin: 6px 0;
-    color: #8ad8bd;
-    overflow-wrap: anywhere;
   }
 
   #round-label {
