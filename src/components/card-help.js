@@ -1,4 +1,3 @@
-import { drawCardPreview } from '../display.js';
 import { ECHO_SHIELD_NAME, EXPANSION_CARD_NAMES } from './expansion-cards.js';
 
 const STANDARD_NAMES = {
@@ -69,7 +68,7 @@ const EFFECTS = {
     FINISH,
   ],
   refresh: [
-    'Play on any color. Put the rest of your hand at the bottom of the discard pile and automatically draw that many cards. The exchange counts as one draw for Trap.',
+    'Play on any color. Put the rest of your hand under the draw pile and automatically draw that many cards. The exchange counts as one draw for Trap.',
     'Choose the active color after seeing your new hand.',
     FINISH,
   ],
@@ -129,10 +128,6 @@ export function describeCard(card, { genericColor = false } = {}) {
     ]);
   }
   if (type === 'number') {
-    if (genericColor)
-      return help('Number cards (0–9)', [
-        'Match the active color or the same rank. Number cards score their face value in Battle and can join a Sequence or fuel a Bomb of their color.',
-      ]);
     return help(name, [
       `Match ${color} or a number or Mimic showing ${symbol}. This card scores ${symbol} in Echo Battle and can join a Sequence or fuel a ${color} Bomb.`,
     ]);
@@ -238,44 +233,7 @@ export class CardHelp {
     );
   }
 
-  inspect(event) {
-    this.pointer = { x: event.clientX, y: event.clientY };
-    this.inspecting = true;
-    this.held = true;
-  }
-
-  openPreview(card) {
-    const dialog = document.createElement('dialog');
-    this.preview = dialog;
-    dialog.className = 'match-dialog card-preview';
-    const { name, description } = describeCard(card);
-    dialog.setAttribute('aria-label', name);
-    const close = document.createElement('button');
-    close.textContent = 'Close';
-    close.onclick = () => dialog.close();
-    const image = document.createElement('canvas');
-    image.width = 108;
-    image.height = 150;
-    drawCardPreview(image.getContext('2d'), card);
-    const heading = document.createElement('h2');
-    heading.textContent = name;
-    const rules = document.createElement('p');
-    rules.textContent = description
-      .replace(
-        ' With no available run, clicking this card plays it immediately.',
-        ''
-      )
-      .replace('Esc cancels selection.', 'Tap empty space to cancel.')
-      .replaceAll('Click', 'Tap')
-      .replaceAll('click', 'tap');
-    dialog.append(close, heading, image, rules);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-  }
-
   release() {
-    this.inspecting = false;
     this.held = false;
     this.show(null);
   }
@@ -296,11 +254,6 @@ export class CardHelp {
   }
 
   show(card) {
-    if (this.inspecting) {
-      this.release();
-      if (card) this.openPreview(card);
-      return;
-    }
     if (!card) {
       if (!this.tooltip.hidden) this.tooltip.hidden = true;
       return;
@@ -346,7 +299,6 @@ export class CardHelp {
 
   destroy() {
     this.controller.abort();
-    this.preview?.remove();
     this.tooltip.remove();
   }
 }
