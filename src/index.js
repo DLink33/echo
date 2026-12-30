@@ -600,6 +600,7 @@ try {
     const table = new Game(false, {
       numPlayers: match.participants.length,
       random: match.random,
+      slowPlay: profile.preferences.slowPlay,
     });
     game = table;
     window.game = table;
@@ -722,8 +723,15 @@ try {
         'The remaining rounds could not be completed. Your earned tickets are saved.';
       actions.append(action('Leave Table', exitGame, 'action-danger'));
     } else {
+      const speedToggle = action('Slow play speed', () => {
+        table.slowPlay = !table.slowPlay;
+        speedToggle.setAttribute('aria-pressed', String(table.slowPlay));
+        profile.save({ ...profile.preferences, slowPlay: table.slowPlay });
+      });
+      speedToggle.setAttribute('aria-pressed', String(table.slowPlay));
       actions.append(
-        action('Resume', close),
+        action('Resume', close, 'action-primary action-resume'),
+        speedToggle,
         action(restart, () => openPause('restart')),
         action('Leave Table', () => openPause('leave'), 'action-danger')
       );

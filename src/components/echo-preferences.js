@@ -37,6 +37,7 @@ export function normalizePreferences(saved = {}) {
       typeof saved.sortByValue === 'boolean'
         ? saved.sortByValue
         : defaults.sortByValue,
+    slowPlay: saved.slowPlay === true,
   };
 }
 

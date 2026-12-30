@@ -16,6 +16,7 @@ export const DEFAULT_MATCH_SETTINGS = Object.freeze({
   personalities: Object.freeze(['ethical', 'ethical', 'ethical']),
   showHands: true,
   sortByValue: false,
+  slowPlay: false,
 });
 
 export function handCardPoints(card, rules = MATCH_RULES) {

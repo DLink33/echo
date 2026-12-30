@@ -996,14 +996,19 @@ test('ends the game when a last card lands and clears the winner on reset', asyn
   expect(game.echo.direction).toBe(false);
 });
 
-test.each([0, 650])(
-  'resets and redeals %i ms into the opponent turn',
-  async opponentTime => {
+test.each([
+  [0, false, 1],
+  [650, false, 2],
+  [650, true, 1],
+  [1600, true, 2],
+])(
+  'resets and redeals %i ms into the opponent turn (slow: %s)',
+  async (opponentTime, slowPlay, discardCount) => {
     vi.useFakeTimers();
     vi.stubGlobal('document', {
       getElementById: () => ({ width: 500, height: 500 }),
     });
-    const game = new Game(true, { numPlayers: 2, deckSize: 4 });
+    const game = new Game(true, { numPlayers: 2, deckSize: 4, slowPlay });
     const {
       deck,
       players: [player, opponent],
@@ -1019,7 +1024,7 @@ test.each([0, 650])(
     expect(await play).toBe(true);
     expect(opponent.hasTurn).toBe(true);
     await vi.advanceTimersByTimeAsync(opponentTime);
-    expect(deck.discardPile.cards).toHaveLength(opponentTime === 0 ? 1 : 2);
+    expect(deck.discardPile.cards).toHaveLength(discardCount);
 
     game.resetDeck();
     expect(game.activePlayer).toBeNull();

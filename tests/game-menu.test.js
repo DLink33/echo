@@ -30,7 +30,8 @@ vi.mock('../src/components/game.js', async importOriginal => {
   return {
     boardPoint,
     Game: class {
-      constructor(_test, { numPlayers }) {
+      constructor(_test, { numPlayers, slowPlay }) {
+        this.slowPlay = slowPlay;
         this.echo = {
           players: Array.from({ length: numPlayers }, (_, index) => ({
             name: `Player ${index + 1}`,
@@ -426,8 +427,16 @@ test('Escape closes setup, restores Start focus, and preserves edited settings',
 });
 
 test('pause and restart inputs wait for the opening animations', async () => {
-  const { start, window, frames, click, pressKey, finishShuffle, elements } =
-    await loadMenu('elimination');
+  const {
+    start,
+    window,
+    frames,
+    click,
+    pressKey,
+    finishShuffle,
+    elements,
+    storage,
+  } = await loadMenu('elimination');
   const pauseButton = elements['#pause-button'];
   const pauseDialog = elements['#pause-dialog'];
   let finishDeal;
@@ -471,6 +480,15 @@ test('pause and restart inputs wait for the opening animations', async () => {
     expect(window.game.isPaused).toBe(false);
   }
   pauseButton.click();
+  const speedToggle = elements['#pause-actions'].children.find(
+    node => node.textContent === 'Slow play speed'
+  );
+  expect(window.game.slowPlay).toBe(false);
+  speedToggle.click();
+  expect(window.game.slowPlay).toBe(true);
+  expect(JSON.parse(storage.get('echo.preferences')).slowPlay).toBe(true);
+  speedToggle.click();
+  expect(window.game.slowPlay).toBe(false);
   const leaveButton = elements['#pause-actions'].children.find(
     node => node.textContent === 'Leave Table'
   );

@@ -79,6 +79,7 @@ const ECHO_ACTION_TYPES = new Set([
   'shield',
 ]);
 const OPPONENT_DELAY = 650;
+const SLOW_OPPONENT_DELAY = 1600;
 const SHIELD_RESPONSE_DELAY = 2400;
 const SHUFFLE_SPREAD_MS = 490;
 const SHUFFLE_WASH_MS = 620;
@@ -117,6 +118,7 @@ export class Game {
       showFaces,
       debug = false,
       headless = false,
+      slowPlay = false,
       random,
       startingCards,
       rules = STANDARD_RULES,
@@ -130,6 +132,7 @@ export class Game {
     this.hoveredCard = null;
     this.headless = headless;
     this.autoPlayOpponents = !headless;
+    this.slowPlay = slowPlay;
     this.rules = { ...STANDARD_RULES, ...rules };
     this.onEvent = onEvent;
     this.onTurnChange = null;
@@ -2739,13 +2742,14 @@ export class Game {
 
     if (!player || player.isUser || !this.autoPlayOpponents || this.isPaused)
       return;
+    const opponentDelay = this.slowPlay ? SLOW_OPPONENT_DELAY : OPPONENT_DELAY;
     const response = this.shieldResponse;
     const wait = response
       ? Math.max(
-          OPPONENT_DELAY,
+          opponentDelay,
           SHIELD_RESPONSE_DELAY - (performance.now() - response.startedAt)
         )
-      : OPPONENT_DELAY;
+      : opponentDelay;
     this.opponentTimer = setTimeout(() => {
       this.pendingOpponentSignal = signal;
       this.resumeAutomaticOpponentTurn();
