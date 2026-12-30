@@ -58,6 +58,8 @@ function recordingContext() {
     scale: vi.fn(),
     strokeText() {},
     fillText: vi.fn(),
+    fillRect() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
     measureText: () => ({ width: 24 }),
   };
 }
@@ -80,6 +82,32 @@ test('Reverse mirrors every letter and flips them upright in reading order', () 
   expect(halfway[7]).toBe(-1);
   expect(sample(800)).toEqual(Array(8).fill(1));
 });
+
+test.each([false, true])(
+  'victory holds at center with reduced motion = %s',
+  reduced => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+    const ctx = recordingContext();
+    const messages = new EffectMessages();
+    const text = 'PLAYER 2 WINS!';
+    messages.show(text, { motion: 'victory', duration: 3500 });
+
+    messages.draw(ctx, 0);
+    const startingFont = ctx.font;
+    messages.draw(ctx, 500);
+    if (reduced) expect(ctx.font).toBe(startingFont);
+    else expect(ctx.font).not.toBe(startingFont);
+    const settledFont = ctx.font;
+    messages.draw(ctx, 3000);
+    expect(ctx.font).toBe(settledFont);
+    expect(ctx.fillText.mock.calls).toEqual(
+      Array(3).fill([text, 300, 200, 504])
+    );
+    expect(messages.isPlaying).toBe(true);
+    messages.draw(ctx, 3500);
+    expect(messages.isPlaying).toBe(false);
+  }
+);
 
 test('Skip travels right across three contacts with smaller bounces each time', () => {
   const ctx = recordingContext();

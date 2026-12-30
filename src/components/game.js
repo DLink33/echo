@@ -550,7 +550,9 @@ export class Game {
       ? new Set(players.flatMap(player => player.hand.cards))
       : null;
     const lift = this.getHoverLift();
-    const helpPoint = this.cardHelp?.boardPoint();
+    const helpPoint =
+      !(this.echo.gameOver && this.effectMessages?.isPlaying) &&
+      this.cardHelp?.boardPoint();
     let helpCard = null;
     for (const currentActor of this.actorsInDrawOrder()) {
       if (this.echoBombEffect?.bombs.includes(currentActor)) continue;

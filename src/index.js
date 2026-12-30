@@ -438,6 +438,15 @@ try {
       updateLifetimeTickets();
     }
     updateHud();
+    if (!skipping) {
+      const winner = 'Player ' + (result.winnerSeat + 1);
+      table.effectMessages?.show((winner + ' wins!').toUpperCase(), {
+        motion: 'victory',
+        color: '#f8d47f',
+        duration: 3500,
+      });
+      announce(winner + ' wins the round!');
+    }
     showResults(table, result);
   }
 

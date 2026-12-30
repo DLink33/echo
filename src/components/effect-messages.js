@@ -13,6 +13,33 @@ function drawText(ctx, text, x, y, maxWidth) {
   ctx.fillText(text, x, y, maxWidth);
 }
 
+function drawVictory(ctx, text, color, progress, reduced) {
+  const { width, height } = ctx.canvas;
+  const x = width / 2;
+  const y = height / 2;
+  const entrance = reduced ? 1 : 1 - (1 - clamp(progress / 0.12)) ** 3;
+  const wash = ctx.createRadialGradient(x, y, 0, x, y, width * 0.65);
+  wash.addColorStop(0, '#302617');
+  wash.addColorStop(1, '#070b11');
+  ctx.globalAlpha *= 0.45 + 0.55 * entrance;
+  ctx.save();
+  ctx.globalAlpha *= 0.8;
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+
+  const ruleWidth = width * (0.45 + 0.33 * entrance);
+  const ruleOffset = width * 0.085;
+  ctx.fillStyle = color;
+  ctx.fillRect(x - ruleWidth / 2, y - ruleOffset, ruleWidth, 1);
+  ctx.fillRect(x - ruleWidth / 2, y + ruleOffset, ruleWidth, 1);
+  const scale = 0.88 + 0.12 * entrance;
+  ctx.font = `700 ${width * 0.12 * scale}px ${DISPLAY_FONT}`;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = width * 0.025;
+  drawText(ctx, text, x, y, width * 0.84);
+}
+
 function drawLetters(ctx, text, x, y, maxWidth, progress, motion) {
   const letters = [...text].map(letter => ({
     letter,
@@ -132,8 +159,8 @@ export class EffectMessages {
     return this.queue.some(message => message.text === text);
   }
 
-  show(text, { motion = 'rise', color = '#fff' } = {}) {
-    const message = { text, motion, color };
+  show(text, { motion = 'rise', color = '#fff', duration = DURATION } = {}) {
+    const message = { text, motion, color, duration };
     this.queue.push(message);
     return message;
   }
@@ -172,8 +199,9 @@ export class EffectMessages {
 
   draw(ctx, now) {
     if (!this.queue.length) return;
+    const { text, motion, color, duration } = this.queue[0];
     this.startedAt ??= now;
-    const progress = (now - this.startedAt) / DURATION;
+    const progress = (now - this.startedAt) / duration;
     if (progress >= 1) {
       const message = this.queue.shift();
       this.startedAt = null;
@@ -181,11 +209,12 @@ export class EffectMessages {
       return;
     }
 
-    const { text, motion, color } = this.queue[0];
     const { width, height } = ctx.canvas;
     const fontSize = width * (text.length <= 8 ? 0.12 : 0.0924);
     const reduced = this.motionPreference?.matches;
-    const fadeStart = !reduced && motion === 'skip' ? 0.58 : FADE_START;
+    let fadeStart = FADE_START;
+    if (motion === 'victory') fadeStart = 0.86;
+    else if (!reduced && motion === 'skip') fadeStart = 0.58;
     const opacity = Math.min(1, (1 - progress) / (1 - fadeStart));
     ctx.save();
     ctx.globalAlpha *= opacity;
@@ -197,7 +226,8 @@ export class EffectMessages {
     ctx.lineWidth = 5;
     ctx.strokeStyle = '#131a24';
     ctx.fillStyle = color;
-    if (reduced) drawText(ctx, text, width / 2, height / 2, width * 0.9);
+    if (motion === 'victory') drawVictory(ctx, text, color, progress, reduced);
+    else if (reduced) drawText(ctx, text, width / 2, height / 2, width * 0.9);
     else
       drawAnimated(
         ctx,

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { EffectMessages } from '../src/components/effect-messages.js';
 import { normalizePreferences } from '../src/components/echo-preferences.js';
 
 const setup = vi.hoisted(() => ({
@@ -37,7 +38,7 @@ vi.mock('../src/components/game.js', async importOriginal => {
           deck: { drawPile: { cards: [{}] } },
         };
       }
-      effectMessages = { isPlaying: false };
+      effectMessages = new EffectMessages();
       isPaused = false;
       run = setup.run;
       stop = setup.stop;
@@ -182,6 +183,8 @@ async function loadMenu(mode = 'quick') {
     });
   }
   const ctx = {
+    canvas,
+    globalAlpha: 1,
     save() {},
     restore() {},
     translate() {},
@@ -191,6 +194,8 @@ async function loadMenu(mode = 'quick') {
     fill() {},
     fillRect() {},
     fillText() {},
+    strokeText() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
   };
   const document = element({
     querySelector: selector => elements[selector],
@@ -235,6 +240,11 @@ async function loadMenu(mode = 'quick') {
     if (target) Object.defineProperty(event, 'target', { value: target });
     return document.dispatchEvent(event);
   };
+  const drawEffectFrame = time => {
+    ctx.globalAlpha = 1;
+    window.game.effectMessages.draw(ctx, time);
+    frames.pop()();
+  };
 
   await import('../src/index.js');
   return {
@@ -260,6 +270,11 @@ async function loadMenu(mode = 'quick') {
     click,
     enter: () => pressKey('Enter'),
     pressKey,
+    drawEffectFrame,
+    finishReveal() {
+      drawEffectFrame(0);
+      drawEffectFrame(3500);
+    },
     finishShuffle: () => finishShuffle(true),
     elements,
     storage,
@@ -279,8 +294,15 @@ test.each([
 });
 
 test('seat choices persist and Random stays fixed across rounds', async () => {
-  const { start, selectors, storage, elements, window, opponents } =
-    await loadMenu('elimination');
+  const {
+    start,
+    selectors,
+    storage,
+    elements,
+    window,
+    opponents,
+    finishReveal,
+  } = await loadMenu('elimination');
   expect(selectors[2].parentElement.hidden).toBe(true);
   opponents.value = '3';
   opponents.dispatchEvent(new Event('change'));
@@ -303,6 +325,7 @@ test('seat choices persist and Random stays fixed across rounds', async () => {
   expect(calls[0][1]).not.toBe('random');
   const names = window.game.echo.players.map(player => player.name);
   window.game.win(0);
+  finishReveal();
   elements['#results-actions'].children
     .find(node => node.textContent === 'Next Round')
     .click();
@@ -459,15 +482,20 @@ test('the winner menu starts a fresh configured game or returns to Start', async
     opponents,
     selectors,
     window,
-    frames,
+    drawEffectFrame,
+    finishReveal,
   } = await loadMenu();
   start();
   const firstGame = window.game;
-  firstGame.effectMessages.isPlaying = true;
+  firstGame.effectMessages.show('FINISHING EFFECT');
   firstGame.win(0);
+  drawEffectFrame(0);
+  drawEffectFrame(1200);
   expect(menu.hidden).toBe(true);
-  firstGame.effectMessages.isPlaying = false;
-  frames.pop()();
+  drawEffectFrame(1216);
+  drawEffectFrame(4715);
+  expect(menu.hidden).toBe(true);
+  drawEffectFrame(4716);
   expect(winner.textContent).toBe('PLAYER 1 WINS!');
   expect(menu.hidden).toBe(false);
   expect(winActions.hidden).toBe(false);
@@ -484,6 +512,8 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(menu.hidden).toBe(true);
 
   secondGame.win(1);
+  expect(secondGame.effectMessages.has('PLAYER 2 WINS!')).toBe(true);
+  finishReveal();
   expect(winner.textContent).toBe('P2 · COLLECTOR WINS!');
   exit.click();
   expect(window.game).toBeNull();
@@ -565,7 +595,15 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
 });
 
 test('Elimination shows intermission and deposits the round ticket before continuing', async () => {
-  const { start, window, elements, storage } = await loadMenu('elimination');
+  const {
+    start,
+    window,
+    elements,
+    storage,
+    status,
+    drawEffectFrame,
+    finishReveal,
+  } = await loadMenu('elimination');
   start();
   const rows = () =>
     elements['#match-standings'].children.map(row =>
@@ -587,6 +625,12 @@ test('Elimination shows intermission and deposits the round ticket before contin
     ['P2 · Strategist', '95', '0'],
     ['P3 · Strategist', '91', '0'],
   ]);
+  expect(status.textContent).toBe('Player 1 wins the round!');
+  expect(window.game.effectMessages.has('PLAYER 1 WINS!')).toBe(true);
+  drawEffectFrame(0);
+  drawEffectFrame(3499);
+  expect(elements['#match-results'].open).toBeFalsy();
+  drawEffectFrame(3500);
   expect(elements['#match-results'].open).toBe(true);
   expect(elements['#results-title'].textContent).toBe(
     'Round 1 · Player 1 wins'
@@ -605,6 +649,7 @@ test('Elimination shows intermission and deposits the round ticket before contin
   expect(window.game.roundId).toBe(2);
   expect(elements['#round-label'].textContent).toBe('Round 2');
   window.game.win(0, 'echo-bomb');
+  finishReveal();
   expect(rows()[0]).toEqual(['Player 1', '100', '7']);
   expect(elements['#results-title'].textContent).toBe(
     'Echo Bomb Victory · Player 1'
