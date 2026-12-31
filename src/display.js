@@ -1,5 +1,5 @@
 import { degToRads, interpolationFuncs } from './utils.js';
-import { COLOR_MARKS, colorblindMode } from './components/colorblind-mode.js';
+import { colorblindMode } from './components/colorblind-mode.js';
 
 const TURN_GLOW_COLOR = '#66d4c4';
 const GLOW_PULSE_MS = 2400;
@@ -54,17 +54,25 @@ var CARD_SYMBOLS = [
 ];
 
 var SPRITE_MAP;
+let colorblindCardSheet;
 let mimicTiles;
 let BG_IMG;
 
 export async function loadGameArt() {
   const cards = new URL('./assets/echo-cards.png', import.meta.url);
+  const alternateCards = new Image();
+  alternateCards.src = new URL(
+    './assets/echo-cards-color-blind.png',
+    import.meta.url
+  ).href;
   const board = new URL('./assets/echo-bg.png', import.meta.url);
   await Promise.all([
     loadSpriteBoard(cards.href, CARD_COLORS.length + 1, CARD_SYMBOLS.length),
+    alternateCards.decode(),
     loadBoardBg(board.href),
     document.fonts?.load?.(`700 60px ${DISPLAY_FONT}`).catch(() => {}),
   ]);
+  colorblindCardSheet = alternateCards;
 }
 
 export const loadBoardBg = async bgImgPath => {
@@ -193,21 +201,6 @@ export function drawWildColorGlow(ctx, pos, color, now = performance.now()) {
   ctx.fillStyle = glow;
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
-
-  if (colorblindMode) {
-    const label = COLOR_MARKS[color] + ' ' + color.toUpperCase();
-    ctx.save();
-    ctx.font = `700 13px ${DISPLAY_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const width = Math.ceil(ctx.measureText(label).width) + 14;
-    const y = pos.y - spriteHeight / 2 - 13;
-    ctx.fillStyle = '#10151e';
-    ctx.fillRect(pos.x - width / 2, y - 9, width, 18);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(label, pos.x, y);
-    ctx.restore();
-  }
 }
 
 export class TurnGlow {
@@ -380,7 +373,6 @@ export function drawCard(
   } else {
     drawCardFace(ctx, Card, key);
   }
-  if (faceUp) drawCardColorMark(ctx, Card.color);
   ctx.restore();
 }
 
@@ -393,7 +385,6 @@ export function drawCardFaceAt(ctx, card, { x, y, theta }) {
   ctx.translate(x, y);
   ctx.rotate(degToRads(theta));
   drawCardFace(ctx, card, cardFaceKey(card));
-  drawCardColorMark(ctx, card.color);
   ctx.restore();
 }
 
@@ -406,22 +397,7 @@ export function drawCardPreview(ctx, card) {
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
   drawCardFace(ctx, card, cardFaceKey(card));
-  drawCardColorMark(ctx, card.color);
   ctx.restore();
-}
-
-function drawCardColorMark(ctx, color) {
-  if (!colorblindMode || !COLOR_MARKS[color]) return;
-  const { spriteWidth, spriteHeight } = SPRITE_MAP.back2;
-  const x = -spriteWidth / 2 + 3;
-  const y = -spriteHeight / 2 + 19;
-  ctx.fillStyle = '#10151e';
-  ctx.fillRect(x, y, 14, 15);
-  ctx.fillStyle = '#fff';
-  ctx.font = '700 12px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(COLOR_MARKS[color], x + 7, y + 7.5);
 }
 
 function drawMimicFace(ctx, card, originalKey, { rank, progress }) {
@@ -474,7 +450,7 @@ function drawCardFace(ctx, Card, key) {
     return;
   }
   ctx.drawImage(
-    sprite.spriteBoard,
+    (colorblindMode && colorblindCardSheet) || sprite.spriteBoard,
     sprite.x,
     sprite.y,
     sprite.spriteWidth,

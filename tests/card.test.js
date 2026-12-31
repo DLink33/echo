@@ -5,11 +5,7 @@ import { Deck } from '../src/components/deck.js';
 import { EchoBombEffect } from '../src/components/echo-bomb-effect.js';
 import { Game } from '../src/components/game.js';
 import { loadColorblindMode } from '../src/components/colorblind-mode.js';
-import {
-  drawCardPreview,
-  drawWildColorGlow,
-  loadGameArt,
-} from '../src/display.js';
+import { drawCardPreview, loadGameArt } from '../src/display.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -177,7 +173,6 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     fill: vi.fn(),
     stroke: vi.fn(),
     fillText: vi.fn(),
-    measureText: () => ({ width: 50 }),
   };
   vi.stubGlobal('document', {
     getElementById: () => ({ getContext: () => ctx }),
@@ -280,29 +275,23 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
   vi.stubGlobal('localStorage', { getItem: () => 'true' });
   loadColorblindMode();
   try {
+    ctx.drawImage.mockClear();
     ctx.fillText.mockClear();
     mimic.draw(false);
-    expect(ctx.fillText).not.toHaveBeenCalled();
     mimic.draw(true, 0, 0, { rank: 7, progress: 0.5 });
-    expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(['◆']);
-
-    ctx.fillText.mockClear();
-    for (const color of ['red', 'blue', 'yellow', 'green']) {
-      drawCardPreview(
-        ctx,
-        cards.find(card => card.color === color)
-      );
-    }
-    drawWildColorGlow(ctx, { x: 310, y: 250 }, 'green');
-    expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual([
-      '●',
-      '◆',
-      '▲',
-      '■',
-      '■ GREEN',
-    ]);
+    drawCardPreview(
+      ctx,
+      cards.find(card => card.color === 'red')
+    );
+    effect.draw(ctx, effect.startedAt);
+    expect(ctx.drawImage).toHaveBeenCalledTimes(5);
+    for (const [image] of ctx.drawImage.mock.calls)
+      expect(image.src).toMatch(/\/echo-cards-color-blind\.png$/);
+    expect(ctx.fillText).not.toHaveBeenCalled();
   } finally {
     vi.stubGlobal('localStorage', undefined);
     loadColorblindMode();
   }
+  mimic.draw(true);
+  expect(ctx.drawImage.mock.lastCall[0].src).toMatch(/\/echo-cards\.png$/);
 });

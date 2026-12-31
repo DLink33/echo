@@ -1,7 +1,11 @@
-import { COLOR_MARKS, colorblindMode } from './colorblind-mode.js';
+import { colorblindMode } from './colorblind-mode.js';
 
 const COLOR_SELECTOR = new URL(
   '../assets/echo-color-select.png',
+  import.meta.url
+);
+const COLORBLIND_SELECTOR = new URL(
+  '../assets/echo-color-select-color-blind.png',
   import.meta.url
 );
 const COLORS = ['Red', 'Blue', 'Yellow', 'Green'];
@@ -17,7 +21,7 @@ export async function chooseWildColor(
   dialog.setAttribute('aria-label', 'Choose a color');
 
   const image = document.createElement('img');
-  image.src = COLOR_SELECTOR.href;
+  image.src = (colorblindMode ? COLORBLIND_SELECTOR : COLOR_SELECTOR).href;
   image.alt = '';
   image.width = 234;
   image.height = 75;
@@ -29,12 +33,6 @@ export async function chooseWildColor(
     button.type = 'submit';
     button.value = color.toLowerCase();
     button.setAttribute('aria-label', color);
-    if (colorblindMode) {
-      const label = document.createElement('span');
-      label.className = 'wild-color-label';
-      label.textContent = COLOR_MARKS[button.value] + ' ' + color;
-      button.append(label);
-    }
     form.append(button);
   }
 

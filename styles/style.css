@@ -520,11 +520,6 @@ body .companion-picker {
   outline-offset: -2px;
 }
 
-[data-colorblind] .move-card[data-color-mark]::after {
-  content: ' ' attr(data-color-mark);
-  color: #fff;
-}
-
 .colorblind-toggle::after {
   content: ' · Off';
 }

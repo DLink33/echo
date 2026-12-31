@@ -1,5 +1,4 @@
 import { element } from './match-ui.js';
-import { COLOR_MARKS } from './colorblind-mode.js';
 
 export function createMoveLog() {
   const node = element('details', undefined, 'move-log');
@@ -53,11 +52,7 @@ function renderMove(move) {
   if (move.card) {
     const card = element('strong', ' ' + move.card, 'move-card');
     if (move.special) card.className += ' move-card-special';
-    else if (move.color) {
-      card.setAttribute('data-color', move.color);
-      if (COLOR_MARKS[move.color])
-        card.setAttribute('data-color-mark', COLOR_MARKS[move.color]);
-    }
+    else if (move.color) card.setAttribute('data-color', move.color);
     text.append(card);
   }
   row.append(element('span', 'Round ' + move.round, 'move-round'), text);
