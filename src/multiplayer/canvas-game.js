@@ -4,28 +4,16 @@ import { Card } from '../components/card.js';
 import { EchoBombEffect } from '../components/echo-bomb-effect.js';
 import { PERSONALITIES } from '../components/personalities.js';
 
-// Positions in server turn order, starting with the viewer. Every pair
-// shares an edge in both views, even when the roster skips lobby rows.
+// Keep server seat order as each viewer rotates to the bottom. The next
+// seat is on the left, so the previous seat is on the right.
 const bottom = 0,
   right = 1,
   top = 2,
   left = 3;
-const viewpoints = {
-  2: [
-    [bottom, top],
-    [bottom, top],
-  ],
-  3: [
-    [bottom, left, right],
-    [bottom, top, left],
-    [bottom, right, top],
-  ],
-  4: [
-    [bottom, left, top, right],
-    [bottom, right, top, left],
-    [bottom, left, top, right],
-    [bottom, right, top, left],
-  ],
+const boardSeatsByCount = {
+  2: [bottom, top],
+  3: [bottom, left, right],
+  4: [bottom, left, top, right],
 };
 
 const bombPhases = {
@@ -51,9 +39,8 @@ export class CanvasGame extends Game {
   constructor(room, command) {
     const seats = room.table.seats;
     const local = seats.findIndex(seat => seat.row === room.you);
-    const boardSeats = viewpoints[seats.length][local];
+    const boardSeats = boardSeatsByCount[seats.length];
     super(false, { numPlayers: seats.length, boardSeats, startingCards: [] });
-    this.mirrored = boardSeats[1] === left;
     this.command = command;
     this.autoPlayOpponents = false;
     this.roundController = new AbortController();
@@ -164,11 +151,11 @@ export class CanvasGame extends Game {
     this.playInProgress =
       Boolean(this.submitted) ||
       !['turn', 'follow-up', 'bomb'].includes(pending?.kind);
-    // Mirroring changes the glow's travel direction, never the turn order.
+    // With side seats, increasing seat indices travel clockwise on the canvas.
     this.turnGlow.moveTo(
       this.activePlayer,
       undefined,
-      table.direction !== this.mirrored
+      this.rows.length === 2 ? table.direction : !table.direction
     );
 
     const animation = table.animation;

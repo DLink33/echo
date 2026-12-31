@@ -62,8 +62,11 @@ test.each([2, 3, 4])(
         const seat = table.seats[(start + i) % count];
         expect(player.name).toBe(seat.name);
         expect(solo.echo.players.map(p => p.pos)).toContainEqual(player.pos);
-        const reciprocal = views[(start + i) % count].playerAt(you);
-        expect(player.pos).toEqual(reciprocal.pos);
+        const fromOpponent = views[(start + i) % count].playerAt(you);
+        const angle = player.pos.theta;
+        expect(fromOpponent.pos.theta).toBe(
+          Math.abs(angle) === 90 ? -angle : angle
+        );
         expect(player.hand.cards).toHaveLength(seat.count);
         expect(player.hand.cards.map(c => c.pos)).toEqual(
           player.calculateCardPositions()
@@ -80,16 +83,16 @@ test.each([2, 3, 4])(
   }
 );
 
-test('host and guest see each other on the left with a CPU in a sparse lobby', async () => {
+test('the guest sees the host on the right when the host sees the guest on the left', async () => {
   const t = await arrange(begin({ cpus: ['ethical'] }), {
     hands: [[red, blue], [blue], [red]],
     discard,
   });
   const [host, guest] = t.humans.map(h => connect(h).game);
   expect(host.playerAt(1).pos.theta).toBe(90);
-  expect(guest.playerAt(0).pos.theta).toBe(90);
+  expect(guest.playerAt(0).pos.theta).toBe(-90);
   expect(host.playerAt(3).pos.theta).toBe(-90);
-  expect(guest.playerAt(3).pos.theta).toBe(180);
+  expect(guest.playerAt(3).pos.theta).toBe(90);
   expect(guest.playerAt(3).name).toBe('CPU · Ethical');
 });
 

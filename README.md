@@ -46,7 +46,7 @@ The default address is `http://127.0.0.1:8080/echo/`. Set `ECHO_PORT` to use a d
 
 The LAN command requires an HTTPS origin, certificate and key. If certificate setup fails, the server stops. The local certificate directory is ignored by Git.
 
-Multiplayer deals automatically on the Solo canvas. Your hand is always at the bottom. Opponents have face-down hands with names along their edges. Each pair sees one another on the same side. For example, in a four-player game, the first two players see each other on the left. With two players, the opponent sits at the top.
+Multiplayer deals automatically on the Solo canvas. Your hand is always at the bottom. Opponents have face-down hands with names along their edges. If a player is on your left, you appear on their right. Across the table, both players see each other at the top.
 
 Click a playable card, or tap it and then tap the discard pile. Confirm a Sequence or Bomb on the discard pile. Click or tap the draw pile to draw or pass. Hold **H** while hovering over a face-up card, or press and hold it on a touch screen, to read its rules.
 
