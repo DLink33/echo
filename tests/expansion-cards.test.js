@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
-import * as cardChoice from '../src/components/card-choice.js';
+import * as mimicNumberPad from '../src/components/mimic-number-pad.js';
 import * as shieldResponse from '../src/components/shield-response.js';
 import * as wildColorPicker from '../src/components/wild-color-picker.js';
 import * as display from '../src/display.js';
@@ -694,7 +694,7 @@ test.each(['finish', 'reset'])(
   async outcome => {
     vi.useFakeTimers();
     vi.restoreAllMocks();
-    const choice = vi.spyOn(cardChoice, 'chooseCardOption');
+    const choice = vi.spyOn(mimicNumberPad, 'chooseMimicRank');
     const actionCard = action('draw2', 'blue');
     const copy = action('echo', 'red');
     const opening = number('red', 9);
@@ -955,7 +955,7 @@ test('MIMIC finishes before the chosen number is revealed and Undo reverses it',
   game.isRunning = true;
   const frame = drawEffectFrames(game);
   const message = vi.spyOn(game.effectMessages, 'show');
-  vi.spyOn(cardChoice, 'chooseCardOption').mockResolvedValue('5');
+  vi.spyOn(mimicNumberPad, 'chooseMimicRank').mockResolvedValue(5);
   const play = user.playCard(mimic);
   await vi.advanceTimersByTimeAsync(300);
   expect(message).toHaveBeenCalledExactlyOnceWith('MIMIC', {
@@ -1045,8 +1045,8 @@ test.each(['blue', 'all'])(
     game.isRunning = true;
     const message = vi.spyOn(game.effectMessages, 'show');
     const choice = vi
-      .spyOn(cardChoice, 'chooseCardOption')
-      .mockResolvedValue('3');
+      .spyOn(mimicNumberPad, 'chooseMimicRank')
+      .mockResolvedValue(3);
     const play = user.playCard(sequence, undefined, [four, mimic]);
     await vi.runAllTimersAsync();
     expect(message).toHaveBeenCalledExactlyOnceWith('MIMIC', {
@@ -1058,7 +1058,7 @@ test.each(['blue', 'all'])(
     expect(game.mimicTransform).toMatchObject({ card: mimic, rank: 3 });
     await vi.runAllTimersAsync();
     expect(await play).toBe(true);
-    expect(choice.mock.calls[0][1]).toEqual(['5', '3']);
+    expect(choice.mock.calls[0][0]).toEqual([5, 3]);
     expect(game.matchSymbol).toBe('3');
     expect(game.activeColor).toBe('green');
     expect(game.mimicFaces.get(mimic)).toBe(3);
@@ -2045,7 +2045,7 @@ test.each([
   const prompt = vi
     .spyOn(shieldResponse, 'showShieldResponse')
     .mockReturnValue({ card: shield, choice, dismiss: () => pick(null) });
-  const modal = vi.spyOn(cardChoice, 'chooseCardOption');
+  const modal = vi.spyOn(mimicNumberPad, 'chooseMimicRank');
   let chooseColor;
   const colorChoice = vi
     .spyOn(wildColorPicker, 'chooseWildColor')
@@ -4031,8 +4031,8 @@ test.each([
       .spyOn(wildColorPicker, 'chooseWildColor')
       .mockResolvedValue('blue');
     const chooseRank = vi
-      .spyOn(cardChoice, 'chooseCardOption')
-      .mockResolvedValue('5');
+      .spyOn(mimicNumberPad, 'chooseMimicRank')
+      .mockResolvedValue(5);
     const tryShield = vi.spyOn(game, 'tryShield');
 
     expect(await user.playCard(lastCard)).toBe(true);
@@ -4262,11 +4262,11 @@ test('a Shield drawn from a Bomb penalty can cover the countering Bomb to defuse
 });
 
 test.each([true, false])(
-  'offers the human a Shield counter before anyone draws (accepted: %s)',
+  'offers the human a different-colored Shield counter before anyone draws (accepted: %s)',
   async accept => {
     vi.useFakeTimers();
     const attack = action('draw2', 'red');
-    const counter = action('shield', 'red');
+    const counter = action('shield', 'blue');
     const shield = action('shield', 'red');
     const stock = [number('blue', 6), number('blue', 7)];
     const {
@@ -4375,7 +4375,7 @@ test('a three-Shield chain checks for victory after the boosted draw and Trap', 
 });
 
 test.each(['red', 'blue'])(
-  'an Echo Shield sets the color for the next Shield (%s)',
+  'an Echo Shield can be countered regardless of the color it chose (%s)',
   async color => {
     const attack = action('draw2', 'red');
     const first = action('shield', 'all');
@@ -4393,19 +4393,17 @@ test.each(['red', 'blue'])(
     );
 
     expect(await attacker.playCard(attack)).toBe(true);
-    expect(deck.discardPile.cards.at(-1)).toBe(
-      color === 'blue' ? reply : first
-    );
-    expect(defender.hand.cards).toHaveLength(color === 'blue' ? 3 : 1);
-    expect(game.activeColor).toBe('blue');
+    expect(deck.discardPile.cards.slice(-2)).toEqual([first, reply]);
+    expect(defender.hand.cards).toHaveLength(3);
+    expect(game.activeColor).toBe(color);
   }
 );
 
-test('countering a delayed Skip block keeps the original skip in effect', async () => {
+test('countering a delayed Skip block with a different color keeps the original skip in effect', async () => {
   vi.useFakeTimers();
   const skip = action('skip', 'red');
   const first = action('shield', 'red');
-  const counter = action('shield', 'red');
+  const counter = action('shield', 'blue');
   const drawn = number('yellow', 1);
   const {
     game,

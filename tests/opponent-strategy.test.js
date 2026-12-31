@@ -442,3 +442,65 @@ test('Strategist keeps a defensive Shield when it can play a matching number', (
     number
   );
 });
+
+test('Demolition Expert sheds points when every copy of a needed Bomb is discarded', () => {
+  const high = num('yellow', 9);
+  const low = num('yellow', 2);
+  const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+  const needed = ['yellow', 'yellow'].map(color => action('bomb', color));
+  const game = table([...bombs, low, high], undefined, num('yellow', 0), [
+    ...needed,
+    ...stock(12),
+  ]);
+  game.roundSetup = new Match({ opponents: 2 }).roundSetup;
+  const { deck } = game.echo;
+  const choose = () =>
+    chooseOpponentMove(game, game.activePlayer, 'demolition');
+
+  deck.drawPile.cards.splice(deck.drawPile.cards.indexOf(needed[0]), 1);
+  deck.discardPile.cards.unshift(needed[0]);
+  expect(choose().card).toBeNull();
+
+  deck.drawPile.cards.splice(deck.drawPile.cards.indexOf(needed[1]), 1);
+  deck.discardPile.cards.unshift(needed[1]);
+  expect(choose().card).toBe(high);
+});
+
+test('Bomb counts recognize a refill and keep the exposed discard unavailable', async () => {
+  const recycled = action('bomb', 'yellow');
+  const top = action('bomb', 'yellow');
+  const game = table([num('red', 9)], [stock(5)], top, [
+    recycled,
+    ...stock(14),
+  ]);
+  const { deck } = game.echo;
+  const memory = (game.opponentMemory = new OpponentMemory(game.startingCards));
+  deck.discardPile.cards.unshift(...deck.drawPile.cards);
+  deck.drawPile.cards.length = 0;
+  const outlook = () =>
+    memory.bombOutlook(game.activePlayer.hand.cards, deck.publicDiscards, {
+      stockSize: deck.drawPile.cards.length,
+      opponentSize: 5,
+      recyclable: deck.drawableCount - deck.drawPile.cards.length,
+      top,
+    })('yellow');
+  expect(outlook()).toMatchObject({ stockChance: 1, blocked: false });
+  await deck.refillDrawPile(game.roundController.signal);
+  expect(outlook()).toMatchObject({ stockChance: 1, opponentChance: 0 });
+  deck.drawPile.cards.splice(deck.drawPile.cards.indexOf(recycled), 1);
+  game.activePlayer.hand.cards.push(recycled);
+  expect(outlook()).toMatchObject({ stockChance: 0, blocked: true });
+});
+
+test('Demolition Expert unloads penalty points when the current hand could eliminate it', () => {
+  const high = num('yellow', 9);
+  const game = table(
+    [num('yellow', 2), high, num('blue', 8)],
+    undefined,
+    num('yellow', 0)
+  );
+  game.roundSetup = new Match({ opponents: 2, startingPoints: 12 }).roundSetup;
+  expect(chooseOpponentMove(game, game.activePlayer, 'demolition').card).toBe(
+    high
+  );
+});

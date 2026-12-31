@@ -101,7 +101,7 @@ test('timer Off stays unlimited after a draw that enables a discard run or Echo 
 test('Shield and nested counters are private, with independent timers and one forced draw', async () => {
   const game = await arrange(begin({ settings: off }), {
     hands: [
-      ['draw2:red', 'shield:red', blue],
+      ['draw2:red', 'shield:blue', 'shield:green', blue],
       ['shield:red', yellow],
     ],
     discard: [red],
@@ -117,10 +117,18 @@ test('Shield and nested counters are private, with independent timers and one fo
   await clock.advance(0);
   expect(table.pending.kind).toBe('shield');
   expect(table.pending.seat).toBe(0);
-  act(game, 'respond', { card: host.view.room.table.pending.cards[0] });
+  const counterCards = host.view.room.table.pending.cards;
+  expect(counterCards).toHaveLength(2);
+  const blueShield = host.view.room.table.hand.find(
+    card => card.type === 'shield' && card.color === 'blue'
+  );
+  expect(counterCards).toContain(blueShield.id);
+  expect(humans[1].view.room.table.pending).toBeNull();
+  act(game, 'respond', { card: blueShield.id });
   await clock.advance(0);
   expect(table.pending.kind).toBe('forced-draw');
   expect(table.pending.seat).toBe(1);
+  expect(table.game.activeColor).toBe('blue');
   const player = table.game.echo.players[1];
   const before = player.hand.cards.length;
   const stale = table.pending.id;

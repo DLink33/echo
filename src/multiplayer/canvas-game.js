@@ -490,7 +490,7 @@ export class CanvasGame extends Game {
     if (plan.mimicRanks.length > 1) {
       const rank = await this.pickMimicRank(plan.mimicRanks, signal);
       if (signal.aborted || rank === null) return false;
-      data.rank = Number(rank);
+      data.rank = rank;
     }
     if (plan.isWild && !plan.chooseAfterRefresh) {
       this.setHoveredCard(null);

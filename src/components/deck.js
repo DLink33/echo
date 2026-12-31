@@ -25,6 +25,7 @@ export class Deck extends Actor {
     this.discardPile = { cards: [], pos: pos, parent: this };
     this.buried = new Set();
     this.onCardTransferred = null;
+    this.onRefill = null;
     this.animateRefill = null;
     this.createDeck();
   }
@@ -319,6 +320,10 @@ export class Deck extends Actor {
     const { cards } = this.drawPile;
     const recycled = discards.splice(0, Math.max(0, discards.length - 1));
     cards.push(...recycled);
+    this.onRefill?.(
+      recycled.filter(card => !this.buried.has(card)),
+      cards.length
+    );
     for (const card of recycled) this.buried.delete(card);
     this.shuffleCards(cards);
     for (const card of cards) {

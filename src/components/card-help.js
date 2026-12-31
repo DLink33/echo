@@ -20,7 +20,7 @@ const FINISH =
 const SHIELD_EFFECT = [
   'Block Skip, a Reverse that grants another turn, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a Reverse that grants another turn, respond before the next card is played.',
   'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws the cards you would have drawn, including any Power Surge boost. If the blocked effect did not require you to draw, the attacker draws one. Opening attacks have no attacker.',
-  'To counter a block, use a Shield matching the active color, or use an Echo Shield. Each counter sends the same draw penalty back. If the penalty returns to the original defender, the original attack’s turn order applies. Check for a winner after all responses and required draws.',
+  'To counter a block, use a Shield of any color or an Echo Shield. Each counter sends the same draw penalty back. If the penalty returns to the original defender, the original attack’s turn order applies. Check for a winner after all responses and required draws.',
   'Playing a Shield on your turn defuses the Trap at one. When you block, the attacker’s draw can trip the Trap.',
 ];
 

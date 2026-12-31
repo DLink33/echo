@@ -25,7 +25,7 @@ import {
   chooseOpponentMove,
 } from './opponent-strategy.js';
 import { personalityId } from './personalities.js';
-import { chooseCardOption } from './card-choice.js';
+import { chooseMimicRank } from './mimic-number-pad.js';
 import { showShieldResponse } from './shield-response.js';
 import {
   EXPANSION_CARD_NAMES,
@@ -169,6 +169,8 @@ export class Game {
       random,
     });
     this.actors = [];
+    this.echo.deck.onRefill = (cards, count) =>
+      this.opponentMemory.observeRefill(cards, count);
     if (!headless) {
       this.echo.deck.onCardTransferred = (card, before) =>
         this.moveActorInDrawOrder(card, before);
@@ -1004,6 +1006,7 @@ export class Game {
     this.computerActions = 0;
     this.roundSetup = setup;
     this.opponentMemory.weakness.clear();
+    this.opponentMemory.refill = null;
     this.debugHistory?.clear();
     this.dealFinished = null;
     this.wildColor = null;
@@ -1665,7 +1668,7 @@ export class Game {
       if (player.isUser && this.isRunning && mimicRanks.length > 1) {
         const picked = await this.pickMimicRank(mimicRanks, signal);
         if (picked === null || signal.aborted) return false;
-        mimicRank = Number(picked);
+        mimicRank = picked;
       }
       const assignedRanks =
         mimicRank === null
@@ -1939,11 +1942,7 @@ export class Game {
     );
   }
   pickMimicRank(ranks, signal) {
-    return chooseCardOption(
-      'Choose a number for Mimic',
-      ranks.map(String),
-      signal
-    );
+    return chooseMimicRank(ranks, signal);
   }
   async pickWildColor(signal, options) {
     if (this.effectMessages?.isPlaying)
@@ -2087,7 +2086,13 @@ export class Game {
     if (defender.departed) return false;
     const color = this.activeColor;
     const shields = candidates.filter(card => card.type === 'shield');
-    const coloredShield = shields.find(card => card.color === color);
+    const shieldColors =
+      attack === SHIELD_COUNTER
+        ? [color, ...COLORS.filter(other => other !== color)]
+        : [color];
+    const coloredShields = shieldColors.map(shieldColor =>
+      shields.find(card => card.color === shieldColor)
+    );
     const echoShield = shields.find(card => card.color === 'all');
     const matchingEcho = candidates.find(
       card => card.type === 'echo' && card.color === color
@@ -2101,7 +2106,7 @@ export class Game {
       (echoSource.color === color || echoSource.color === 'all')
         ? matchingEcho
         : null;
-    const cards = [coloredShield, echoShield, echo].filter(Boolean);
+    const cards = [...coloredShields, echoShield, echo].filter(Boolean);
     let [shield] = cards;
     if (!shield) return false;
     if (!this.isHuman(defender)) {

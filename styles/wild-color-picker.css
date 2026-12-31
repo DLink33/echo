@@ -95,3 +95,35 @@
 .companion-picker button:disabled {
   opacity: 0.45;
 }
+
+body .companion-picker.mimic-number-pad {
+  width: min(18rem, 100% - 2rem);
+}
+
+.mimic-number-pad form {
+  display: grid;
+  justify-content: stretch;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.mimic-number-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  width: min(100%, 13rem);
+}
+
+.mimic-number-keys button {
+  flex: 0 0 calc((100% - 1rem) / 3);
+  min-height: 44px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mimic-number-pad button:focus-visible {
+  outline: 2px solid #eef2f7;
+  outline-offset: 2px;
+}

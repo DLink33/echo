@@ -532,25 +532,71 @@ function responseScore(game, context, move) {
 
 const DEADLOCK_ACTIONS = 300;
 
+function chooseSurvivalMove(context, moves, points) {
+  const { match } = context;
+  const keepLimit =
+    match?.carryover === 'all' ? Infinity : (match?.carryover ?? 0);
+  return bestChoice(moves, move => {
+    const restPoints = penalty(move.rest, match?.rules);
+    const refresh = move.effect === 'refresh';
+    // Prefer shedding known points over exchanging a hand when elimination is close.
+    const risk = restPoints >= points ? 12 + restPoints - points : 0;
+    const retained = refresh
+      ? 0
+      : Math.min(keepLimit, bombColors(move.rest).size);
+    return move.score - restPoints * 0.65 - risk - (refresh ? 3 : 0) + retained;
+  });
+}
+
 function chooseBombHuntMove(game, context, moves) {
-  const { hand, player, nextSize, multiplier } = context;
-  const colors = bombColors(hand).size;
+  const { hand, player, nextSize, multiplier, match } = context;
+  const held = bombColors(hand);
+  const preserving = moves.filter(
+    move =>
+      move.rest.length &&
+      (move.effect === 'refresh'
+        ? held.size === 0
+        : bombColors(move.rest).size === held.size)
+  );
+  if (game.isBombFinishPending) return preserving[0] ?? moves[0];
+
+  const { deck, players, currentPlayer } = game.echo;
+  const stockSize = deck.drawPile.cards.length;
+  const opponents = players.filter(
+    other => other !== player && !other.departed
+  );
+  const outlook = game.opponentMemory.bombOutlook(hand, deck.publicDiscards, {
+    stockSize,
+    opponentSize: opponents.reduce(
+      (count, other) => count + other.hand.cards.length,
+      0
+    ),
+    recyclable: deck.drawableCount - stockSize,
+    top: deck.discardPile.cards.at(-1),
+  });
+  const missing = COLORS.filter(color => !held.has(color)).map(outlook);
+  const blocked = missing.some(color => color.blocked);
+  const closeToGoingOut = opponents.some(
+    other => other.hand.cards.length > 0 && other.hand.cards.length <= 2
+  );
+  // There is little time to wait for another player to discard a missing Bomb.
+  const unlikely =
+    closeToGoingOut &&
+    missing.some(
+      ({ stockChance, opponentChance }) =>
+        stockChance <= 0.15 && opponentChance > stockChance
+    );
+  const points = match?.standings[currentPlayer].points ?? Infinity;
+  if (blocked || unlikely || penalty(hand, match?.rules) >= points)
+    return chooseSurvivalMove(context, moves, points);
+
   // Break a deadlock when rival collectors have locked up missing colors.
-  if (game.computerActions >= DEADLOCK_ACTIONS && !game.isBombFinishPending) {
+  if (game.computerActions >= DEADLOCK_ACTIONS) {
     const exchange = moves.find(
       move => move.effect === 'refresh' && move.rest.length
     );
     if (exchange) return exchange;
   }
-  const preserving = moves.filter(
-    move =>
-      move.rest.length &&
-      (move.effect === 'refresh'
-        ? colors === 0
-        : bombColors(move.rest).size === colors)
-  );
-  if (game.isBombFinishPending)
-    return preserving[0] ?? moves.find(move => move.rest.length);
   if (!game.canDraw(player))
     return preserving[0] ?? moves.find(move => move.rest.length) ?? moves[0];
 

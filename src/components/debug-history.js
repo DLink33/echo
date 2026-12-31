@@ -36,6 +36,7 @@ export class DebugHistory {
       round: { currentPlayer, direction, winner, gameOver },
       // Evidence records are replaced rather than mutated by OpponentMemory.
       weakness: new Map(game.opponentMemory.weakness),
+      refill: game.opponentMemory.refill,
       game: {
         echoBombWon: game.echoBombWon,
         computerActions: game.computerActions,
@@ -85,6 +86,7 @@ export class DebugHistory {
   restore(game, snapshot) {
     game.dismissShieldResponse();
     game.opponentMemory.weakness = new Map(snapshot.weakness);
+    game.opponentMemory.refill = snapshot.refill;
     Object.assign(game.echo, snapshot.round);
     Object.assign(game, snapshot.game);
     for (const { pile, cards } of snapshot.piles) pile.cards = cards;
