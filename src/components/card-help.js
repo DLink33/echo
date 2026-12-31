@@ -94,7 +94,10 @@ const EFFECTS = {
   ],
 };
 
-export function describeCard(card, { genericColor = false } = {}) {
+export function describeCard(
+  card,
+  { genericColor = false, showSurgeTable = false } = {}
+) {
   const { type, color, symbol } = card;
   const wild = color === 'all';
   const colorName = color[0].toUpperCase() + color.slice(1);
@@ -151,6 +154,13 @@ export function describeCard(card, { genericColor = false } = {}) {
   const play = ['refresh', 'mimic'].includes(type)
     ? []
     : [wild ? PLAY_WILD : MATCH_ACTION];
+  if (type === 'powerSurge' && showSurgeTable) {
+    return help(name, [
+      ...play,
+      'Power Surge starts at ×2. Stacking restarts its duration. ' +
+        EFFECTS.powerSurge[1],
+    ]);
+  }
   return help(name, [...play, ...EFFECTS[type]]);
 }
 

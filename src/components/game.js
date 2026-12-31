@@ -2152,8 +2152,7 @@ export class Game {
     defender,
     attack,
     signal,
-    attacker = null,
-    candidates = defender.hand.cards
+    { attacker = null, candidates = defender.hand.cards, defer = false } = {}
   ) {
     if (defender.departed) return false;
     const color = this.activeColor;
@@ -2217,7 +2216,7 @@ export class Game {
         cards,
         echoSource,
       };
-      if (attack === 'Skip' || attack === 'Reverse') {
+      if (defer) {
         this.offerShieldResponse(offer, signal);
         return false;
       }
@@ -2286,7 +2285,11 @@ export class Game {
   async resolveShieldChain(attacker, defender, signal, drawCount = 1) {
     let recipient = attacker;
     let blocker = defender;
-    while (await this.tryShield(recipient, SHIELD_COUNTER, signal, blocker)) {
+    while (
+      await this.tryShield(recipient, SHIELD_COUNTER, signal, {
+        attacker: blocker,
+      })
+    ) {
       [recipient, blocker] = [blocker, recipient];
     }
     await this.drawShieldRetaliation(recipient, signal, drawCount);
@@ -2345,7 +2348,10 @@ export class Game {
         if (
           target &&
           target !== player &&
-          (await this.tryShield(target, 'Reverse', signal, player))
+          (await this.tryShield(target, 'Reverse', signal, {
+            attacker: player,
+            defer: true,
+          }))
         )
           return { blockedBy: target };
       }
@@ -2356,9 +2362,20 @@ export class Game {
       for (let skipped = 0; skipped < multiplier; skipped++) {
         const target = players[seat];
         if (!target || target === player) break;
-        if (await this.tryShield(target, 'Skip', signal, player))
+        const following = this.echo.nextSeat(seat);
+        // An open Shield prompt can only outlive the Skip if no target follows it.
+        const lastTarget =
+          skipped + 1 === multiplier ||
+          following === null ||
+          following === this.echo.currentPlayer;
+        if (
+          await this.tryShield(target, 'Skip', signal, {
+            attacker: player,
+            defer: lastTarget,
+          })
+        )
           return { blockedBy: target };
-        seat = this.echo.nextSeat(seat);
+        seat = following;
       }
       if (!this.shieldResponse && next !== this.echo.currentPlayer)
         await this.showEffect('SKIPPED', { motion: 'skip' }, signal, false);
@@ -2766,7 +2783,9 @@ export class Game {
     const shields = drawnCards.filter(card => card.type === 'shield');
     if (
       shields.length &&
-      (await this.tryShield(player, TRAP_ATTACK, signal, null, shields))
+      (await this.tryShield(player, TRAP_ATTACK, signal, {
+        candidates: shields,
+      }))
     ) {
       this.armedBomb = null;
       this.onEvent?.({ type: 'trap', outcome: 'defused' });

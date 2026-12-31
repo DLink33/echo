@@ -8,8 +8,7 @@
 - [ ] Verify the power surge skip and reverse mechanics (I feel like the skip X4 doesn't work right)
 - [ ] Remove the shield or echo shield defuse of the trap on the last turn (when the countdown reaches 1) because it is useless If the card is playable then it will "disarm" automatically. Instead, allow for the shield card to "disarm" the trap at any point in the trap's lifecycle
 - [ ] Add the sequence cards back to the list of action cards the echo card can replay from the discard pile. If a player echo's a sequence card back to the top of the discard pile, they should be able to play a sequence from their hand if it is available to them.
-- [ ] Let's remove the restriction of exposed sequence cards on top of the discard pile.  Instead of the sequence having to be all of the same color, have the behavior be the same as if playing a colored sequence card from the hand. That being, the first number card has to be the same color, but after that, any color card can be played in sequential order either incrementing or decrementing in value.  
-- [x] Add a collapsable and scrollable move log below the player summary table that can be referenced for prior moves made in the game
+- [ ] Let's remove the restriction of exposed sequence cards on top of the discard pile. Instead of the sequence having to be all of the same color, have the behavior be the same as if playing a colored sequence card from the hand. That being, the first number card has to be the same color, but after that, any color card can be played in sequential order either incrementing or decrementing in value.
 
 ### CPU Players
 
@@ -25,6 +24,7 @@
 - [ ] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal. Display lifetime tickets with a small number just above the upper right corner of the canvas instead of the menu screen. Have it only display once entered into the Solo Play menu.
 - [ ] There are still visual bugs when clicking the menu during card play. Clicking teh menus should not attempt to stop the animations and instead only block the move of the current player from happening. This is ofourse for solo play again the computer. IT will be different for multipler where the menu shouldn;t block anything.
 - [ ] Make a better indicator for whose turn it is
+- [x] Add a collapsable and scrollable move log below the player summary table that can be referenced for prior moves made in the game
 
 ### Networking / Multiplayer
 

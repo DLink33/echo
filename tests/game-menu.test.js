@@ -679,8 +679,41 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   ).toBe(true);
   for (const row of guide.children) {
     for (const text of row.children[1].children)
-      expect(text.textContent).not.toMatch(/\b(red|blue|green|yellow)\b/i);
+      expect(text.textContent ?? '').not.toMatch(
+        /\b(red|blue|green|yellow)\b/i
+      );
   }
+  const surgeHelp = guide.children[names.indexOf('Power Surge')].children[1];
+  const [surgeTable] = surgeHelp.children.at(-2).children;
+  const [caption, head, body] = surgeTable.children;
+  expect(caption.textContent).toBe('Power Surge effects');
+  expect(head.children[0].children.map(cell => cell.textContent)).toEqual([
+    'Action',
+    '×2',
+    '×4',
+    '×8',
+    '×16',
+    '×32',
+  ]);
+  const valuesFor = label =>
+    body.children
+      .find(row => row.children[0].textContent === label)
+      .children.slice(1)
+      .map(cell => cell.textContent);
+  expect(valuesFor('Skip (opponents)')).toEqual([
+    'Up to 2',
+    'All',
+    'All',
+    'All',
+    'All',
+  ]);
+  expect(valuesFor('Reverse')).toEqual([
+    'Reverse direction and take one extra turn',
+  ]);
+  expect(valuesFor('Draw Two')).toEqual(['4', '8', '16', '32', '64']);
+  expect(valuesFor('Bomb detonation').at(-1)).toBe('64 / 128 / 192');
+  expect(surgeHelp.children[2].textContent).toContain('expires');
+  expect(surgeHelp.children[2].textContent).not.toContain('Multiply');
 
   const previews = () =>
     setup.drawCardPreview.mock.calls.map(([, card]) => card);

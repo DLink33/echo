@@ -2,6 +2,7 @@ import { drawCardPreview } from '../display.js';
 import { describeCard } from './card-help.js';
 import { Deck } from './deck.js';
 import { ECHO_BOMB_FACE } from './echo-bomb-effect.js';
+import { powerSurgeTable } from './power-surge-table.js';
 
 export function populateCardGuide(list) {
   const examples = new Map();
@@ -22,7 +23,11 @@ export function populateCardGuide(list) {
   const previews = [];
   for (const variants of groups) {
     const [card] = variants;
-    const { name, description } = describeCard(card, { genericColor: true });
+    const showSurgeTable = card.type === 'powerSurge';
+    const { name, description } = describeCard(card, {
+      genericColor: true,
+      showSurgeTable,
+    });
     const row = document.createElement('li');
     const image = document.createElement('canvas');
     image.width = 72;
@@ -42,6 +47,7 @@ export function populateCardGuide(list) {
       rules.textContent = paragraph;
       text.append(rules);
     }
+    if (showSurgeTable) text.append(...powerSurgeTable());
     row.append(image, text);
     list.append(row);
   }

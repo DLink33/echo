@@ -276,7 +276,7 @@ body {
 
 #help-cards li {
   display: grid;
-  grid-template-columns: clamp(28px, 10vmin, 48px) 1fr;
+  grid-template-columns: clamp(28px, 10vmin, 48px) minmax(0, 1fr);
   gap: 0.65rem;
   padding: 0.65rem 0;
   border-top: 1px solid #344153;
@@ -289,6 +289,52 @@ body {
 
 #help-cards p {
   margin: 0.35rem 0 0;
+}
+
+.surge-table-scroll {
+  margin-top: 0.65rem;
+  overflow-x: auto;
+  border: 1px solid #49566b;
+  border-radius: 6px;
+}
+
+.surge-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.surge-table caption {
+  padding: 0.45rem 0.55rem;
+  color: #f8d47f;
+  font-weight: 700;
+  text-align: left;
+}
+
+.surge-table :is(th, td) {
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid #344153;
+  text-align: left;
+}
+
+.surge-table thead th,
+.surge-table td:not([colspan]) {
+  white-space: nowrap;
+}
+
+.surge-table tbody th {
+  min-inline-size: 7rem;
+}
+
+.surge-table thead,
+.surge-table tbody tr:nth-child(even) {
+  background: #1d2938;
+}
+
+.surge-table-notes {
+  font-size: 0.8rem;
+  color: #bfcbd9;
 }
 
 body:has(dialog[open]) .game-board::after {

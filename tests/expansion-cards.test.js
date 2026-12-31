@@ -1988,6 +1988,64 @@ test.each([
   expect(defender.hand.cards).toHaveLength(4);
 });
 
+test.each([true, false])(
+  '×4 Skip lets the human decide before the next CPU can block (human blocks: %s)',
+  async useShield => {
+    vi.useFakeTimers();
+    const skip = action('skip', 'red');
+    const humanShield = action('shield', 'red');
+    const cpuShield = action('shield', 'red');
+    const drawn = number('green', 1);
+    const {
+      game,
+      deck,
+      players: [human, cpu, attacker],
+    } = setupRound(
+      [
+        [humanShield, number('red', 2)],
+        [cpuShield, number('red', 3)],
+        [skip, number('red', 4)],
+        [number('red', 5)],
+      ],
+      [drawn]
+    );
+    let choose;
+    const choice = new Promise(resolve => {
+      choose = resolve;
+    });
+    const dismiss = vi.fn(() => choose(null));
+    vi.spyOn(shieldResponse, 'showShieldResponse').mockReturnValue({
+      card: humanShield,
+      choice,
+      dismiss,
+    });
+    game.isRunning = true;
+    game.canvas = {};
+    game.advanceTurn(game.roundController.signal, 2);
+    game.powerSurge = { owner: attacker, multiplier: 4, turnsRemaining: null };
+
+    const play = attacker.playCard(skip);
+    await vi.runAllTimersAsync();
+    expect(game.shieldResponse.offer.defender).toBe(human);
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(deck.discardPile.cards.at(-1)).toBe(skip);
+    expect(cpu.hand.cards).toContain(cpuShield);
+
+    choose(useShield ? humanShield : null);
+    await finishAnimatedPlay(game);
+    expect(await play).toBe(true);
+    expect(game.activePlayer).toBe(useShield ? human : cpu);
+    expect(deck.discardPile.cards.at(-1)).toBe(
+      useShield ? humanShield : cpuShield
+    );
+    expect((useShield ? cpu : human).hand.cards).toContain(
+      useShield ? cpuShield : humanShield
+    );
+    expect(attacker.hand.cards).toContain(drawn);
+    expect(game.shieldResponse).toBeNull();
+  }
+);
+
 test('Shield against a multi-skip shows +1 during the draw and fades it afterward', async () => {
   vi.useFakeTimers();
   const skip = action('skip', 'red');
