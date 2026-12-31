@@ -110,6 +110,10 @@ export function createLobbyService({
       this.seats = [{ session, key: randomUUID() }, null, null, null];
       this.timers = new Set();
       this.cooldown = new WeakMap();
+      // Human totals follow the session across seats and name changes.
+      // A CPU belongs to its lobby entry until that entry is removed.
+      this.tickets = new WeakMap();
+      this.lastGame = null;
       this.cpuOrder = 0;
       session.room = this;
     }
@@ -120,6 +124,12 @@ export function createLobbyService({
 
     seatOf(session) {
       return this.seats.findIndex(seat => seat?.session === session);
+    }
+
+    award(row, amount) {
+      const entry = this.seats[row];
+      const player = entry.session ?? entry;
+      this.tickets.set(player, (this.tickets.get(player) ?? 0) + amount);
     }
 
     later(fn, delay) {
@@ -163,12 +173,15 @@ export function createLobbyService({
         settings: this.settings,
         expires: this.expires,
         table: this.table?.view(session),
+        lastGame: this.lastGame,
         seats: this.seats.map((entry, seat) => {
           if (!entry) return null;
-          if (!entry.session) return { cpu: entry.cpu, key: entry.key };
+          const tickets = this.tickets.get(entry.session ?? entry) ?? 0;
+          if (!entry.session) return { cpu: entry.cpu, key: entry.key, tickets };
           return {
             name: entry.session.name,
             key: entry.key,
+            tickets,
             host: seat === 0,
             reconnectBy: entry.reconnectBy ?? null,
           };
@@ -266,6 +279,8 @@ export function createLobbyService({
       if (!room || room.id !== id)
         throw new RequestError('That lobby is no longer available.');
       if (room.table) return room.table.command(session, command);
+      if (command.match !== undefined)
+        throw new RequestError('That match has ended.');
       if (room.phase !== 'waiting')
         throw new RequestError('The game has already started.');
       if (type === 'leave') {
@@ -291,6 +306,7 @@ export function createLobbyService({
             throw new RequestError('At least two seats are required.');
           room.clear(room.warning);
           room.clear(room.expiration);
+          room.lastGame = null;
           room.table = new Table(room, {
             clock,
             random,
@@ -325,10 +341,11 @@ export function createLobbyService({
             throw new RequestError(
               'That CPU seat changed. Check the lobby and try again.'
             );
-          room.seats[seat] = {
+          if (target) target.cpu = cpu;
+          else room.seats[seat] = {
             cpu,
-            key: target?.key ?? randomUUID(),
-            added: target?.added ?? ++room.cpuOrder,
+            key: randomUUID(),
+            added: ++room.cpuOrder,
           };
         } else if (type === 'remove') {
           if (!Number.isInteger(seat) || seat < 1 || seat > 3 || !target)

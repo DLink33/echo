@@ -98,16 +98,20 @@ test('plays multiple Elimination rounds through rematch with private carryover a
   });
   play(game, 0);
   await clock.advance(0);
-  expect(room.phase).toBe('results');
   expect(table.match.champion).toBe(0);
-  for (const human of humans)
-    human.send('return', {}, room.id, { match: table.version });
+  for (const human of humans) {
+    expect(human.view.room.phase).toBe('waiting');
+    expect(human.view.room.seats[0].tickets).toBe(7);
+    expect(human.view.room.lastGame.standings[0].tickets).toBe(7);
+  }
   expect(room.phase).toBe('waiting');
   expect(host.view.room.seats[3].cpu).toBe('random');
   expect(lark.view.room.you).toBe(1);
   expect(nova.view.room.you).toBe(2);
   host.send('start');
   expect(room.table.version).toBe(table.version + 1);
+  expect(host.view.room.seats[0].tickets).toBe(7);
+  expect(host.view.room.lastGame).toBeNull();
   expect(room.table.roster[3].personality).not.toBe(random);
   expect(room.table.roster.every(entry => entry.misses === 0)).toBe(true);
   expect(
@@ -176,7 +180,7 @@ test('an eliminated host can review a miss without seeing any private hand', asy
   );
   act(game, 'remove-player');
   expect(table.winner).toBe(2);
-  expect(game.room.phase).toBe('results');
+  expect(game.room.phase).toBe('waiting');
 });
 
 test('the last active participant wins when a survivor leaves an unlimited intermission', async () => {
@@ -193,9 +197,8 @@ test('the last active participant wins when a survivor leaves an unlimited inter
   expect(game.host.view.room.table.deadline).toBeNull();
   game.humans[1].send('leave', {}, game.room.id, { match: game.table.version });
   expect(game.table.winner).toBe(0);
-  expect(game.room.phase).toBe('results');
-  await game.clock.advance(30_000);
-  expect(game.host.view.room.phase).toBe('waiting');
+  expect(game.room.phase).toBe('waiting');
+  expect(game.host.view.room.seats[0].tickets).toBe(6);
   expect(game.host.view.room.seats[1]).toBeNull();
 });
 
@@ -213,10 +216,11 @@ test('a human spectator can remain for a fast CPU-only finish and return', async
     }
   );
   await playAutomatically(game);
-  expect(game.room.phase).toBe('results');
+  expect(game.room.phase).toBe('waiting');
   expect(game.table.winner).not.toBe(0);
-  expect(game.host.view.room.table.hand).toEqual([]);
-  expect(game.host.view.room.table.pending).toBeNull();
-  game.host.send('return', {}, game.room.id, { match: game.table.version });
+  expect(game.host.view.room.table).toBeUndefined();
+  expect(game.host.view.room.seats[0].tickets).toBe(0);
+  const winner = game.host.view.room.lastGame.winner;
+  expect(game.host.view.room.seats[winner].tickets).toBeGreaterThanOrEqual(6);
   expect(game.host.view.room.phase).toBe('waiting');
 });

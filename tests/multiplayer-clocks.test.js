@@ -173,7 +173,7 @@ test.each(['none', 'timeout', 'accept'])(
     play(game, 0, { companions: [1] });
     await game.clock.advance(0);
     if (reaction === 'none') {
-      expect(game.room.phase).toBe('results');
+      expect(game.room.phase).toBe('waiting');
       expect(game.table.winner).toBe(0);
       return;
     }
@@ -190,7 +190,7 @@ test.each(['none', 'timeout', 'accept'])(
       await game.clock.advance(0);
       expect(game.table.winner).toBe(1);
     }
-    expect(game.room.phase).toBe('results');
+    expect(game.room.phase).toBe('waiting');
     expect(game.table.roster.every(entry => entry.misses === 0)).toBe(true);
   }
 );
@@ -365,7 +365,7 @@ test.each([false, true])(
   }
 );
 
-test('host forfeiture settles an open forced draw, then closes after results', async () => {
+test('host forfeiture settles an open forced draw, then closes the lobby', async () => {
   const game = await arrange(begin({ settings: off }), {
     hands: [[blue], ['draw2:red', yellow]],
     discard: [red],
@@ -376,12 +376,12 @@ test('host forfeiture settles an open forced draw, then closes after results', a
   expect(game.table.pending.kind).toBe('forced-draw');
   game.host.send('leave', {}, game.room.id, { match: game.table.version });
   await game.clock.advance(0);
-  expect(game.room.phase).toBe('results');
   expect(game.table.winner).toBe(1);
   expect(game.table.game.echo.deck.buried.size).toBe(3);
-  game.humans[1].send('return', {}, game.room.id, {
-    match: game.table.version,
-  });
+  expect(game.humans[1].view.room).toBeNull();
+  expect(game.humans[1].messages).toContainEqual(
+    expect.objectContaining({type:'notice', message:expect.stringContaining('Lark wins!')})
+  );
   expect(game.room.phase).toBe('closed');
 });
 

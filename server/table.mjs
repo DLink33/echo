@@ -55,7 +55,7 @@ export class Table {
     this.presentationId = 0;
     this.ready = new Set();
     this.readiness = new Map();
-    this.returning = new Set();
+    this.stopped = false;
     this.roster = room.seats.flatMap((entry, row) =>
       entry
         ? [
@@ -74,7 +74,7 @@ export class Table {
     );
     this.match = new Match(
       { ...room.settings, opponents: this.roster.length - 1 },
-      { random, rules: { roundTickets: 0, matchTickets: 0 } }
+      { random }
     );
     this.game = new Game(false, {
       numPlayers: this.roster.length,
@@ -142,7 +142,7 @@ export class Table {
   }
 
   async present(type, ms, signal, detail) {
-    if (this.fast) return;
+    if (this.stopped || this.fast) return;
     this.presentation = type;
     this.animation = { id: ++this.presentationId, type, ms };
     if (Array.isArray(detail)) this.animation.cards = detail.map(face);
@@ -192,9 +192,11 @@ export class Table {
     this.busy = true;
     this.publish();
     Promise.resolve()
-      .then(action)
       .then(() => {
-        if (this.room.phase !== 'playing') return;
+        if (!this.stopped) return action();
+      })
+      .then(() => {
+        if (this.stopped || this.room.phase !== 'playing') return;
         this.busy = false;
         this.roster.forEach((entry, seat) => {
           if (entry.departed) this.bury(this.game.echo.players[seat]);
@@ -202,7 +204,7 @@ export class Table {
         this.advance();
       })
       .catch(() => {
-        if (this.room.phase === 'closed') return;
+        if (this.stopped) return;
         console.error('Unexpected ECHO engine failure');
         this.closeRoom(
           'The game could not continue. Create a new lobby to play again.'
@@ -211,15 +213,17 @@ export class Table {
   }
 
   advance() {
-    if (this.room.phase !== 'playing') return;
+    if (this.stopped || this.room.phase !== 'playing') return;
     if (this.match.activeSeats.length === 1)
       return this.finish(this.match.activeSeats[0], 'forfeit');
     if (this.outcome && !this.roster[this.outcome.winnerSeat].departed) {
       const result = this.match.settle(this.outcome);
-      if (result)
+      if (result) {
+        this.room.award(this.roster[result.winnerSeat].row, result.award);
         return result.finished
           ? this.finish(result.winnerSeat, result.reason)
           : this.intermission(result);
+      }
     }
     if (this.reviewSeat !== undefined) {
       const seat = this.reviewSeat;
@@ -331,6 +335,7 @@ export class Table {
     const seat = this.game.echo.players.indexOf(player);
     const fallback = kind === 'color' ? mostHeldColor(player) : undefined;
     if (
+      this.stopped ||
       signal.aborted ||
       this.roster[seat].departed ||
       this.match.activeSeats.length <= 1
@@ -493,14 +498,15 @@ export class Table {
 
   command(session, { type, match, decision, data = {} }) {
     const seat = this.seatOf(session);
-    if (seat < 0 || match !== this.version)
+    if (this.stopped || seat < 0 || match !== this.version)
       throw new RequestError(
         'That match has changed. Check the current table.'
       );
     if (type === 'leave') return this.depart(session);
-    if (type === 'return' && this.room.phase === 'results') {
-      this.returning.add(seat);
-      return this.checkReturn();
+    if (type === 'end-game') {
+      if (session !== this.room.host)
+        throw new RequestError('Only the host can end the game.');
+      return this.returnToLobby(null, 'ended');
     }
     if (type === 'ready' && this.room.phase === 'intermission') {
       const choice = this.readiness.get(seat);
@@ -622,7 +628,6 @@ export class Table {
     this.snapshot(session);
     if (!this.roster.some(entry => entry.session && !entry.departed))
       return this.closeRoom();
-    if (this.room.phase === 'results') return this.checkReturn();
     if (this.room.phase === 'intermission') {
       this.bury(player);
       this.room.clear(this.readiness.get(seat)?.timer);
@@ -675,34 +680,39 @@ export class Table {
   }
 
   finish(seat, reason) {
-    this.clearDecision();
-    this.clearReadiness();
-    this.match.champion = seat;
-    this.match.phase = 'finished';
-    this.game.cancelRound();
-    this.room.phase = 'results';
+    if (this.stopped) return;
+    // A departure can decide the game without a normal round settlement.
+    if (this.match.phase !== 'finished') {
+      const { roundTickets, matchTickets } = this.match.rules;
+      const award = this.match.elimination
+        ? matchTickets + (reason === 'forfeit' ? 0 : roundTickets)
+        : roundTickets;
+      this.match.participants[seat].tickets += award;
+      this.room.award(this.roster[seat].row, award);
+      this.match.champion = seat;
+      this.match.phase = 'finished';
+    }
     this.winner = seat;
     this.reason = reason;
-    this.returnBy = this.clock.now() + RECOVERY_MS;
-    this.returnTimer = this.room.later(() => this.returnToLobby(), RECOVERY_MS);
-    this.publish();
+    this.returnToLobby(seat, reason);
   }
 
-  checkReturn() {
-    if (
-      this.roster.every(
-        (entry, seat) =>
-          !entry.session || entry.departed || this.returning.has(seat)
-      )
-    )
-      return this.returnToLobby();
-    this.publish();
-  }
-
-  returnToLobby() {
-    this.room.clear(this.returnTimer);
+  returnToLobby(seat, reason) {
+    const name = this.match.participants[seat]?.name;
     if (!this.room.seats[0]?.session)
-      return this.closeRoom('The host left. This table is closed.');
+      return this.closeRoom(name + ' wins! The host left. This table is closed.');
+    this.stop();
+    this.room.lastGame = {
+      reason,
+      winner: this.roster[seat]?.row ?? null,
+      name,
+      standings: this.match.participants.map((player, index) => ({
+        name: player.name,
+        points: player.points,
+        tickets: player.tickets,
+        departed: this.roster[index].departed,
+      })),
+    };
     this.room.table = null;
     this.room.phase = 'waiting';
     this.room.renew();
@@ -710,6 +720,9 @@ export class Table {
   }
 
   stop() {
+    this.stopped = true;
+    this.clearDecision();
+    this.clearReadiness();
     this.game.cancelRound();
   }
 
@@ -753,10 +766,7 @@ export class Table {
         points: this.match.participants[index].points,
         eliminated: this.match.participants[index].eliminated,
         ready: intermission && this.ready.has(index),
-        penalty:
-          intermission || this.room.phase === 'results'
-            ? (this.match.lastResult?.rows[index]?.penalty ?? 0)
-            : undefined,
+        penalty: intermission ? this.match.lastResult.rows[index].penalty : undefined,
       })),
       top: face(top),
       rank: this.game.mimicRank,
@@ -830,10 +840,6 @@ export class Table {
         ? this.roster[this.match.lastResult.winnerSeat].row
         : undefined,
       pausedAt: pending?.paused?.since ?? null,
-      winner: this.roster[this.winner]?.row ?? null,
-      reason: this.reason,
-      returnBy: this.returnBy,
-      returned: this.returning.has(seat),
     };
   }
 }

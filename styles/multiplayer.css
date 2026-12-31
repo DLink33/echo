@@ -105,6 +105,34 @@
   color: #8ba5bb;
 }
 
+.online-last-game {
+  background: #1c2c39;
+  padding: 0 0.75rem;
+  margin: 0.75rem 0;
+  border-radius: 4px;
+}
+
+.online-last-game summary {
+  padding: 0.75rem 0;
+  cursor: pointer;
+  color: #80e8d5;
+}
+
+.online-last-game summary span {
+  margin-inline-start: 0.75rem;
+  color: #c4d1e1;
+  font-size: 0.85rem;
+}
+
+.online-last-game .online-list li {
+  min-height: 2rem;
+  grid-template-columns: 1fr 1fr;
+}
+
+.online-last-game li span {
+  text-align: right;
+}
+
 .cpu-options {
   inset: auto;
   box-sizing: border-box;
@@ -255,6 +283,18 @@
 
 .online-clock {
   color: #ffd184;
+}
+
+.wild-color-choices {
+  position: relative;
+}
+
+.wild-color-picker .wild-end-game {
+  width: 100%;
+  min-height: 44px;
+  background: #233347;
+  color: #eef2f7;
+  font: 700 1rem var(--display-font);
 }
 
 @media (prefers-reduced-motion: reduce) {

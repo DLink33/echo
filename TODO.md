@@ -1,15 +1,41 @@
 # TODO
 
-[] Come up with more special Echo cards and their effects
-[] Make game hostable on https.primitia.net/echo
-[] Add the ability for multiple human players
-[] Check to see if making it so you don't have to have one of each color but simply 4 of a kind to make the special echo cards instead of 1 of each color
-[] Colorblind mode
-[] Add a "Tap to Play" under the discard pile for touch screens, so when a card is selected, there is an indication that the discard pile must be tapped again
-[] Make it so the winner of a battle gets to determine the color. A tie picks a random color with an effect message stating as much.
-[] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal.
-[] Hand refresh should not reveal the discarded cards to anyone.
-[] There are still visual bugs when clicking teh menu during card play. Clicking teh menus should not attempt to stop the animations and instead only block the move of the current player from happening. This is ofourse for solo play again the computer. IT will be different for multipler where the menu shouldn;t block anything.
-[] Verify the power surge skip and reference mechanics (I feel like the skip X4 doesn't work right)
-[] Remove the shield defuse of the trap on the last turn (when the countdown reaches 1) because it is useless. Instead, allow for the shield card to "disarm" the trap at any point in the trap's lifecycle
-[] Remove the "Keep None" button. It is useless.
+### Gameplay
+
+- [x] Come up with more special Echo cards and their effects
+
+- [ ] Perform a study to see if making it so you don't have to have one of each color but simply 4 of a kind to make the special echo cards instead of 1 of each color. Or having 3 of different colors of the same kind. Create a probabiliy study for the bomb cards with and without the demolition expert to test this.
+- [ ] Verify the power surge skip and reverse mechanics (I feel like the skip X4 doesn't work right)
+- [ ] Remove the shield or echo shield defuse of the trap on the last turn (when the countdown reaches 1) because it is useless If the card is playable then it will "disarm" automatically. Instead, allow for the shield card to "disarm" the trap at any point in the trap's lifecycle
+- [ ] Add the sequence cards back to the list of action cards the echo card can replay from the discard pile
+- [ ] Add a collapsable and scrollable move log below the player summary table that can be referenced for prior moves made in the game
+
+### CPU Players
+
+- [ ] Make the demolition expert smarter when it comes to tracking bomb cards in the discard pile and in the draw pile/player's hands. If the demolition expert konws all of the types of bombs it needs are in the discard pile then it should try to survive to the nextround.
+
+### UI
+
+- [ ] Implement Colorblind mode with the requisite assests marked as such. It should be a toggle in the menu during the game.
+- [ ] Hand refresh should not reveal the discarded cards to anyone. Just ensure this is the case.
+- [ ] Remove the "Keep None" button. It is useless.
+- [ ] Make the "Defuse" for the trap "Disarm" instead.
+- [ ] Add a "Tap to Play" under the discard pile for touch screens, so when a card is selected, there is an indication that the discard pile must be tapped again. This should obviously apply to both the single player and the multiplayer.
+- [ ] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal. Display lifetime tickets with a small number just above the upper right corner of the canvas instead of the menu screen. Have it only display once entered into the Solo Play menu.
+- [ ] There are still visual bugs when clicking the menu during card play. Clicking teh menus should not attempt to stop the animations and instead only block the move of the current player from happening. This is ofourse for solo play again the computer. IT will be different for multipler where the menu shouldn;t block anything.
+
+### Networking / Multiplayer
+
+- [ ] The host of a game should have the ability to end the game in their menu and bring the players back to the lobby.
+- [ ] The way the draw animation works is different now. It use to go into the hand before then sorting. But in the multiplayer it seems to have changed. To going to the appropriate parts of the hand first. I would like this sorting animation implemented for the single player as well if it isnt already. They should reference the same method in the code. Please don't make redundant methods for this.
+- [ ] Remove the Sort button from the side menu for non-mobile user. Only mobile users should see that option.
+- [ ] Where the players are drawn are not correct. If we are from the persepctive of player 1, and player 2 is on the left side of the canvas, then from the perspective of player 2, player 1 should be on the right side of the canvas. Right now it is opposite.
+- [ ] Lobbies that are in the middle of a match should still be viewable from the list of lobbies. Instead of labeling all of the lobbies as "Open Lobbies" just have a table of lobbies, where there is a status of number of players. If the lobby is full, then it is full and not joinable, if it is in a match it is not joinable.
+- [ ] After a player wins a round, the "PLAYER X WINS!" effect message should be displayed just like in the single player mode.
+- [ ] The lobby UI doesn't appear to be centered in the middle of the browser doc. please center it. Similarily, align the table summary with the top of the canvas when it is draw next to it on the left side.
+- [ ] The mimic animation for the mimic card from the single player doesn't work in the multiplayer. It should be using the same methods as the single player.
+
+### Publishing
+
+- [ ] An audit of the npm packages needs to be performed by a highend model with the lastest news and information pertaining to the integrity of said packages
+- [ ] Make game hostable on https.primitia.net/echo

@@ -385,7 +385,10 @@ export class CanvasGame extends Game {
         confirm: () => respond(),
       };
     } else if (pending.kind === 'color') {
-      const color = await this.pickWildColor(signal, { required: true });
+      const color = await this.pickWildColor(signal, {
+        required: true,
+        endGame: this.endGame,
+      });
       if (color) respond({ color });
     } else if (pending.kind === 'detonate') {
       this.echoBombEffect.release = () => respond();

@@ -497,6 +497,34 @@ export function setupMultiplayer(root, exit) {
     ];
   }
 
+  function ticketCount(count) {
+    return count + (count === 1 ? ' ticket' : ' tickets');
+  }
+
+  function lastGame(result) {
+    const summary = element('details', undefined, 'online-last-game');
+    const heading = element('summary');
+    heading.append(
+      element('strong', result.winner === null
+        ? 'The host ended the game.'
+        : result.name + ' wins' + (result.reason === 'forfeit' ? ' by forfeit!' : '!')),
+      element('span', 'Last game')
+    );
+    const scores = element('ul', undefined, 'online-list');
+    for (const player of result.standings) {
+      const row = element('li');
+      const stats = [
+        player.departed && 'Left',
+        player.points != null && player.points + ' pts',
+        '+' + ticketCount(player.tickets),
+      ].filter(Boolean);
+      row.append(element('strong', player.name), element('span', stats.join(' · ')));
+      scores.append(row);
+    }
+    summary.append(heading, scores);
+    return summary;
+  }
+
   function waiting(room) {
     const host = room.you === 0;
     const actions = element('div', undefined, 'online-actions');
@@ -523,6 +551,7 @@ export function setupMultiplayer(root, exit) {
         entry?.host && 'Host',
         seat === room.you && 'You',
         CPUs[entry?.cpu],
+        entry && ticketCount(entry.tickets),
       ].filter(Boolean);
       if (roles.length) text.append(element('small', roles.join(' · ')));
       if (entry?.reconnectBy) {
@@ -557,6 +586,7 @@ export function setupMultiplayer(root, exit) {
     const remaining = room.expires - serverNow();
     return [
       element('h1', room.title),
+      ...(room.lastGame ? [lastGame(room.lastGame)] : []),
       element('p', settingsText(room.settings)),
       button('Settings', () => editSettings(room)),
       seats,

@@ -4,7 +4,7 @@ const COLOR_SELECTOR = new URL(
 );
 const COLORS = ['Red', 'Blue', 'Yellow', 'Green'];
 
-export async function chooseWildColor(signal, { required = false } = {}) {
+export async function chooseWildColor(signal, { required = false, endGame } = {}) {
   signal.throwIfAborted();
   const canvas = document.getElementById('display');
   const dialog = document.createElement('dialog');
@@ -34,7 +34,18 @@ export async function chooseWildColor(signal, { required = false } = {}) {
       if (event.target === dialog) dialog.close();
     });
   }
-  dialog.append(image, form);
+  if (endGame) {
+    // A required color cannot be dismissed to reach the host's table menu.
+    const choices = document.createElement('div');
+    choices.className = 'wild-color-choices';
+    choices.append(image, form);
+    const end = document.createElement('button');
+    end.type = 'button';
+    end.className = 'wild-end-game';
+    end.textContent = 'End Game';
+    end.onclick = endGame;
+    dialog.append(choices, end);
+  } else dialog.append(image, form);
   document.body.append(dialog);
 
   const position = () => {

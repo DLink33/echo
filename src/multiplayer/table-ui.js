@@ -11,6 +11,7 @@ export function createTableUI({
   leave,
   send,
   preference,
+  confirm,
 }) {
   let room;
   let connected;
@@ -37,6 +38,7 @@ export function createTableUI({
     if (newRound) {
       stop();
       game = new CanvasGame(room, command);
+      if (room.you === 0) game.endGame = endGame;
       gameKey = key;
       game.local.sortByValue = sort;
       game.onHandSortChange = value => {
@@ -119,6 +121,16 @@ export function createTableUI({
     return node;
   }
 
+  function endGame() {
+    const { id, table } = room;
+    confirm(
+      'End game for everyone?',
+      'Everyone will return to this lobby. Tickets from completed rounds are kept. This ends the match without awarding a winner.',
+      'End Game',
+      () => send('end-game', {}, id, table.match)
+    );
+  }
+
   function menu() {
     const controls = element('div', undefined, 'online-actions');
     controls.append(
@@ -130,6 +142,7 @@ export function createTableUI({
         }
         controls.closest('dialog').close();
       }),
+      ...(room.you === 0 ? [button('End Game', endGame, !connected)] : []),
       button('Leave Table', leave)
     );
     open(
@@ -245,27 +258,6 @@ export function createTableUI({
           : []),
       ];
     }
-    if (room.phase === 'results') {
-      const winner = table.seats.find(seat => seat.row === table.winner);
-      const title = seatName(winner);
-      const actions = element('div', undefined, 'online-actions');
-      actions.append(
-        button(
-          table.returned ? 'Waiting for players…' : 'Return to Lobby',
-          () => command('return'),
-          !connected || table.returned
-        ),
-        button('Leave Table', leave, !connected)
-      );
-      return [
-        header,
-        element('h2', title + ' wins!'),
-        clock(table.returnBy),
-        standings(table),
-        actions,
-      ];
-    }
-
     const current = element('p', tableStatus(table), 'online-turn');
     current.setAttribute('role', 'status');
     current.append(clock(table.deadline, table.pausedAt));
@@ -338,17 +330,9 @@ export function createTableUI({
           'span',
           seat.departed
             ? 'Left'
-            : seat.points == null
-              ? seat.count + ' cards'
-              : seat.eliminated
-                ? 'Out'
-                : seat.points +
-                  ' pts' +
-                  (room.phase === 'intermission'
-                    ? seat.ready
-                      ? ' · Ready'
-                      : ' · Waiting'
-                    : '')
+            : seat.eliminated
+              ? 'Out'
+              : seat.points + ' pts' + (seat.ready ? ' · Ready' : ' · Waiting')
         )
       );
       list.append(line);
