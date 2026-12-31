@@ -327,12 +327,14 @@ body .companion-picker {
 @media (min-width: 48rem) {
   .game-shell:has(.match-hud:not([hidden])) {
     --board-limit: min(100vw - 19rem, 100dvh - 32px);
+    --hud-top-offset: var(--label-space);
     grid-template-columns: var(--board-frame) 16rem;
   }
 }
 
 .match-hud {
   min-width: 0;
+  margin-block-start: var(--hud-top-offset, 0px);
   padding: 0.85rem;
   border: 1px solid #344153;
   border-radius: 6px;

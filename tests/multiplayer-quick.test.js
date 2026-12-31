@@ -14,7 +14,7 @@ test.each([
     expect(humans.every(player => player.view.room.table.hand.length > 0)).toBe(
       true
     );
-    expect(host.view.directory).toEqual([]);
+    expect(host.view.directory[0].status).toBe('in-match');
     const ids = humans.flatMap(player =>
       player.view.room.table.hand.map(card => card.id)
     );

@@ -443,48 +443,53 @@ export function setupMultiplayer(root, exit) {
     );
     if (!client.enabled && !connected)
       actions.append(button('Reconnect', () => client.open()));
-    const list = element('ul', undefined, 'online-list');
-    for (const lobby of packet?.directory ?? []) {
-      const row = element('li');
-      const text = element('div');
-      text.append(
-        element('strong', lobby.title),
+    const rows = (packet?.directory ?? []).map(lobby => {
+      const { status, humans, cpus, capacity } = lobby;
+      const label =
+        status === 'in-match'
+          ? 'In match'
+          : status === 'full'
+            ? 'Full'
+            : 'Waiting';
+      const row = standingsRow([
+        lobby.title,
+        `${humans + cpus} / ${capacity}`,
+        label,
+      ]);
+      const [title, players, availability] = row.children;
+      title.append(
         element(
-          'div',
+          'small',
           [
             modeName(lobby.mode),
             lobby.timer ? lobby.timer + 's' : 'Timer off',
           ].join(' · ')
-        ),
-        element(
-          'div',
-          lobby.humans +
-            ' ' +
-            (lobby.humans === 1 ? 'player' : 'players') +
-            ' · ' +
-            lobby.cpus +
-            ' CPU · ' +
-            lobby.open +
-            ' open'
         )
       );
-      if (!lobby.open) text.append(element('small', 'Joining replaces a CPU'));
-      const join = button(
-        'Join',
-        () => enterRoom('join', lobby.id),
-        !connected
-      );
-      join.setAttribute('aria-label', 'Join ' + lobby.title);
-      buttonKey(join, lobby.id);
-      row.append(text, join);
-      list.append(row);
-    }
+      if (cpus) players.append(element('small', cpus + ' CPU'));
+      if (status === 'waiting') {
+        const join = button(
+          'Join',
+          () => enterRoom('join', lobby.id),
+          !connected
+        );
+        join.setAttribute('aria-label', 'Join ' + lobby.title);
+        buttonKey(join, lobby.id);
+        availability.append(join);
+      }
+      return row;
+    });
+    const table = standingsTable(['Lobby', 'Players', 'Status'], rows);
+    table.className = 'lobby-directory';
+    table.setAttribute('aria-labelledby', 'lobbies-heading');
+    const directoryHeading = element('h2', 'Lobbies');
+    directoryHeading.id = 'lobbies-heading';
     return [
       heading,
       element('p', name ? 'Playing as ' + name : 'Browsing as a guest'),
       actions,
-      element('h2', 'Open lobbies'),
-      list.childElementCount ? list : element('p', 'No open lobbies.'),
+      directoryHeading,
+      rows.length ? table : element('p', 'No lobbies yet.'),
     ];
   }
 

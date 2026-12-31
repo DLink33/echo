@@ -18,7 +18,7 @@ After the first install, run `npm start` to launch the server again. If port 800
 
 ### Local multiplayer
 
-Use Node.js 22 and run `npm ci` from the project directory. Choose **Start → Multiplayer** to create a public lobby on your local server. A lobby seats two to four players including the host. Add CPUs, have other humans join, or mix both. A full lobby with a CPU accepts a human by replacing the CPU most recently added. The host chooses Quick Game or Elimination, sets the turn clock, and starts the game.
+Use Node.js 22 and run `npm ci` from the project directory. Choose **Start → Multiplayer** to create a public lobby on your local server. A lobby seats two to four players including the host. Add CPUs, have other humans join, or mix both. The lobby list shows the player count and status of every active lobby. A lobby can be joined while it is waiting and has an empty seat. CPUs occupy seats. The host chooses Quick Game or Elimination, sets the turn clock, and starts the game.
 
 For play on one computer, run the loopback server and open the link it prints. Use another browser profile, browser, or private window for the second player. Tabs in one profile share a session and opening Multiplayer in a second tab can replace the first connection.
 

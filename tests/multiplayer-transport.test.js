@@ -82,7 +82,8 @@ test('isolates lobby snapshots and safely replaces the prior connection', async 
     timer: 60,
     humans: 1,
     cpus: 0,
-    open: 3,
+    capacity: 4,
+    status: 'waiting',
   });
   b.command('leave', 'intrusion', room.id);
   expect((await b.next('error')).id).toBe('intrusion');
@@ -219,7 +220,7 @@ test('wire snapshots contain only recipient cards and prompts through reconnecti
   outsider.command('sync', 'sync');
   const directory = await outsider.next(
     'snapshot',
-    packet => !packet.directory.length
+    packet => packet.directory[0]?.status === 'in-match'
   );
   expect(directory.room).toBeNull();
 
@@ -282,5 +283,5 @@ test('accepts one of two real socket joins racing for the last seat', async () =
   const state = await host.next('snapshot', packet =>
     packet.room?.seats.every(Boolean)
   );
-  expect(state.directory).toEqual([]);
+  expect(state.directory[0]).toMatchObject({ status: 'full', humans: 4 });
 });

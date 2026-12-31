@@ -1,3 +1,9 @@
+.game-shell:has(.online-screen:not([hidden])) {
+  width: min(640px, calc(100vw - 32px));
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .game-shell:has(.online-screen:not([hidden])) .game-board {
   display: none;
 }
@@ -11,7 +17,6 @@
 
 .online-screen {
   box-sizing: border-box;
-  width: min(640px, calc(100vw - 32px));
   padding: clamp(0.75rem, 3vw, 1.5rem);
   border: 2px solid #56657a;
 }
@@ -95,6 +100,36 @@
 .online-list small {
   display: block;
   color: #c4d1e1;
+}
+
+.lobby-directory {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.lobby-directory :is(th, td) {
+  padding: 0.45rem 0.35rem;
+  border-bottom: 1px solid #3b4a5e;
+  text-align: left;
+}
+
+.lobby-directory tbody th {
+  overflow-wrap: anywhere;
+}
+
+.lobby-directory small {
+  display: block;
+  color: #c4d1e1;
+  font-weight: 400;
+}
+
+.lobby-directory td {
+  white-space: nowrap;
+}
+
+.lobby-directory button {
+  display: block;
+  margin-top: 0.25rem;
 }
 
 .online-seats li {

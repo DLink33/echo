@@ -163,12 +163,13 @@
   @media (orientation: landscape) and (min-width: 550px) {
     .game-shell:has(.match-hud:not([hidden])) {
       --board-limit: min(100vw - 2 * var(--safe-x) - 218px, var(--available));
+      --hud-top-offset: var(--label-space);
       grid-template-columns: var(--board-frame) minmax(212px, 16rem);
     }
 
     .match-hud {
       box-sizing: border-box;
-      max-height: var(--available);
+      max-height: calc(var(--available) - var(--hud-top-offset, 0px));
       overflow: auto;
     }
   }

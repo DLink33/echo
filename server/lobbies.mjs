@@ -42,6 +42,7 @@ export function createLobbyService({
   function listing(room) {
     const humans = room.seats.filter(seat => seat?.session).length;
     const cpus = room.seats.filter(seat => seat && !seat.session).length;
+    const open = room.seats.length - humans - cpus;
     return {
       id: room.id,
       title: room.title,
@@ -49,17 +50,13 @@ export function createLobbyService({
       timer: room.settings.timer,
       humans,
       cpus,
-      open: 4 - humans - cpus,
+      capacity: room.seats.length,
+      status: room.phase !== 'waiting' ? 'in-match' : open ? 'waiting' : 'full',
     };
   }
 
   function directory() {
-    return [...rooms.values()]
-      .filter(
-        room =>
-          room.phase === 'waiting' && room.seats.some(seat => !seat?.session)
-      )
-      .map(listing);
+    return [...rooms.values()].map(listing);
   }
 
   function snapshot(session, list = directory()) {
@@ -74,13 +71,16 @@ export function createLobbyService({
   }
 
   function publish(room, scoped = false) {
+    const occupied = room?.seats.filter(Boolean).length;
     if (room) room.revision++;
-    if (scoped) {
+    // A departure from a match changes the public player count.
+    if (scoped && occupied === room.listedSeatCount) {
       const list = directory();
       for (const entry of room.seats)
         if (entry?.session) snapshot(entry.session, list);
       return;
     }
+    if (room) room.listedSeatCount = occupied;
     directoryRevision++;
     const list = directory();
     for (const session of sessions.values()) snapshot(session, list);
@@ -114,7 +114,6 @@ export function createLobbyService({
       // A CPU belongs to its lobby entry until that entry is removed.
       this.tickets = new WeakMap();
       this.lastGame = null;
-      this.cpuOrder = 0;
       session.room = this;
     }
 
@@ -249,23 +248,15 @@ export function createLobbyService({
       if (type === 'join') {
         if (room) throw new RequestError('Leave your current lobby first.');
         const target = rooms.get(id);
-        if (!target || target.phase !== 'waiting')
-          throw new RequestError('That lobby is no longer open.');
+        if (!target)
+          throw new RequestError('That lobby is no longer available.');
+        if (target.phase !== 'waiting')
+          throw new RequestError('That lobby is in a match.');
         if (target.cooldown.get(session) > clock.now())
           throw new RequestError(
             'Wait 10 seconds after removal before rejoining this lobby.'
           );
-        let seat = target.seats.indexOf(null);
-        if (seat === -1) {
-          seat = target.seats.reduce(
-            (latest, entry, index) =>
-              !entry.session &&
-              (latest < 0 || entry.added > target.seats[latest].added)
-                ? index
-                : latest,
-            -1
-          );
-        }
+        const seat = target.seats.indexOf(null);
         if (seat === -1) throw new RequestError('That lobby is full.');
         session.name = acceptedName(data.name, target, session);
         target.seats[seat] = { session, key: randomUUID() };
@@ -347,7 +338,6 @@ export function createLobbyService({
             room.seats[seat] = {
               cpu,
               key: randomUUID(),
-              added: ++room.cpuOrder,
             };
         } else if (type === 'remove') {
           if (!Number.isInteger(seat) || seat < 1 || seat > 3 || !target)

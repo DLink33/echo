@@ -25,7 +25,7 @@ test('validates names on the browser and server with the same normalization', ()
     expect(checkName(input).name).toBe(input);
 });
 
-test('keeps sparse rows stable and replaces the most recently added CPU', () => {
+test('keeps sparse rows stable and counts CPU seats toward capacity', () => {
   const { player } = fixture();
   const host = player('Rook');
   const guest = player('Nova');
@@ -46,18 +46,23 @@ test('keeps sparse rows stable and replaces the most recently added CPU', () => 
   expect(() => guest.send('cpu', { seat: 3, cpu: 'dumb' })).toThrow(
     /only the host/i
   );
+  expect(() => third.join(id)).toThrow(/full/i);
+  expect(late.view.directory[0]).toMatchObject({
+    status: 'full',
+    humans: 2,
+    cpus: 2,
+    capacity: 4,
+  });
+  host.send('remove', { seat: 2, key: host.view.room.seats[2].key });
   expect(() => third.send('join', { name: 'nOvA' }, id)).toThrow(
     /already used/i
   );
   third.join(id);
   expect(third.view.room.you).toBe(2);
-  fourth.join(id);
-  expect(fourth.view.room.you).toBe(3);
-  expect(() => late.join(id)).toThrow(/full/i);
-  expect(late.view.directory).toEqual([]);
+  expect(() => fourth.join(id)).toThrow(/full/i);
+  expect(host.view.room.seats[3].cpu).toBe('ethical');
   third.send('leave');
-  expect(fourth.view.room.you).toBe(3);
-  expect(host.view.room.seats[2]).toBeNull();
+  expect(late.view.directory[0].status).toBe('waiting');
   late.join(id);
   expect(late.view.room.you).toBe(2);
 });
@@ -120,4 +125,38 @@ test('recovers the host and warns or expires independently of passive syncs', as
   host.disconnect();
   await clock.advance(RECOVERY_MS);
   expect(b.view.room).toBeNull();
+});
+
+test('the directory updates during a match as players leave and reopens when the host ends it', () => {
+  const { player } = fixture({ pacing: false });
+  const host = player('Rook');
+  const first = player('Lark');
+  const second = player('Sparrow');
+  const visitor = player('Jay');
+  host.create();
+  const { id } = host.view.room;
+  first.join(id);
+  second.join(id);
+  host.send('start');
+  expect(visitor.view.directory[0]).toMatchObject({
+    status: 'in-match',
+    humans: 3,
+  });
+  expect(() => visitor.join(id)).toThrow(/in a match/i);
+
+  const match = host.view.room.table.match;
+  second.send('leave', {}, id, { match });
+  expect(visitor.view.directory[0]).toMatchObject({
+    status: 'in-match',
+    humans: 2,
+  });
+  expect(visitor.view.room).toBeNull();
+
+  host.send('end-game', {}, id, { match });
+  expect(visitor.view.directory[0]).toMatchObject({
+    status: 'waiting',
+    humans: 2,
+  });
+  visitor.join(id);
+  expect(visitor.view.room.id).toBe(id);
 });
