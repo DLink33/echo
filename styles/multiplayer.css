@@ -124,13 +124,8 @@
   font-size: 0.85rem;
 }
 
-.online-last-game .online-list li {
-  min-height: 2rem;
-  grid-template-columns: 1fr 1fr;
-}
-
-.online-last-game li span {
-  text-align: right;
+.online-last-game .match-standings {
+  font: 0.875rem var(--mono-font);
 }
 
 .cpu-options {

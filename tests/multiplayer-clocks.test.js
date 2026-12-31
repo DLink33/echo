@@ -380,7 +380,10 @@ test('host forfeiture settles an open forced draw, then closes the lobby', async
   expect(game.table.game.echo.deck.buried.size).toBe(3);
   expect(game.humans[1].view.room).toBeNull();
   expect(game.humans[1].messages).toContainEqual(
-    expect.objectContaining({type:'notice', message:expect.stringContaining('Lark wins!')})
+    expect.objectContaining({
+      type: 'notice',
+      message: expect.stringContaining('Lark wins!'),
+    })
   );
   expect(game.room.phase).toBe('closed');
 });

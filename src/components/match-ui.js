@@ -14,12 +14,12 @@ export function button(text, run, disabled = false) {
 }
 
 export function standingsRow([name, ...values]) {
-    const row = element('tr');
-    const player = element('th', name);
-    player.scope = 'row';
-    row.append(player, ...values.map(value => element('td', String(value))));
-    return row;
-  }
+  const row = element('tr');
+  const player = element('th', name);
+  player.scope = 'row';
+  row.append(player, ...values.map(value => element('td', String(value))));
+  return row;
+}
 
 export function standingsTable(labels, rows) {
   const table = element('table');

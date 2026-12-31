@@ -177,7 +177,8 @@ export function createLobbyService({
         seats: this.seats.map((entry, seat) => {
           if (!entry) return null;
           const tickets = this.tickets.get(entry.session ?? entry) ?? 0;
-          if (!entry.session) return { cpu: entry.cpu, key: entry.key, tickets };
+          if (!entry.session)
+            return { cpu: entry.cpu, key: entry.key, tickets };
           return {
             name: entry.session.name,
             key: entry.key,
@@ -342,11 +343,12 @@ export function createLobbyService({
               'That CPU seat changed. Check the lobby and try again.'
             );
           if (target) target.cpu = cpu;
-          else room.seats[seat] = {
-            cpu,
-            key: randomUUID(),
-            added: ++room.cpuOrder,
-          };
+          else
+            room.seats[seat] = {
+              cpu,
+              key: randomUUID(),
+              added: ++room.cpuOrder,
+            };
         } else if (type === 'remove') {
           if (!Number.isInteger(seat) || seat < 1 || seat > 3 || !target)
             throw new RequestError('That seat is empty.');

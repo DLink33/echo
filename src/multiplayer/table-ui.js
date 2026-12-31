@@ -1,18 +1,16 @@
+import {
+  button,
+  element,
+  standingsRow,
+  standingsTable,
+} from '../components/match-ui.js';
 import { clearCanvas, drawBg, drawCardPreview } from '../display.js';
 import { currentTurnMessage } from '../turn-message.js';
 import { describeCard } from '../components/card-help.js';
 import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
 
-export function createTableUI({
-  element,
-  button,
-  open,
-  leave,
-  send,
-  preference,
-  confirm,
-}) {
+export function createTableUI({ open, leave, send, preference, confirm }) {
   let room;
   let connected;
   let game;
@@ -270,37 +268,29 @@ export function createTableUI({
         button('Keep Player', () => command('keep-player'), !connected),
         button('Remove Player', () => command('remove-player'), !connected)
       );
-    const players = element('table', undefined, 'match-standings');
-    const heading = element('tr');
     const labels = ['Player', 'Cards'];
-    if (room.settings.mode === 'elimination') labels.push('Points');
-    for (const label of labels) {
-      const cell = element('th', label);
-      cell.scope = 'col';
-      heading.append(cell);
-    }
-    players.createTHead().append(heading);
-    const body = element('tbody');
-    for (const seat of table.seats) {
-      const row = element('tr');
-      const name = element('th', seatName(seat));
-      name.scope = 'row';
-      if (seat.reconnectBy) {
-        const recovery = element('small');
-        recovery.dataset.recovery = seat.reconnectBy;
-        name.append(recovery);
-      }
-      const info = seat.departed
-        ? 'Left'
-        : seat.eliminated
-          ? 'Out'
-          : String(seat.count);
-      row.append(name, element('td', info));
-      if (room.settings.mode === 'elimination')
-        row.append(element('td', String(seat.points)));
-      body.append(row);
-    }
-    players.append(body);
+    const elimination = room.settings.mode === 'elimination';
+    if (elimination) labels.push('Points');
+    const players = standingsTable(
+      labels,
+      table.seats.map(seat => {
+        const info = seat.departed
+          ? 'Left'
+          : seat.eliminated
+            ? 'Out'
+            : seat.count;
+        const cells = [seatName(seat), info];
+        if (elimination) cells.push(seat.points);
+        const row = standingsRow(cells);
+        if (seat.reconnectBy) {
+          const recovery = element('small');
+          recovery.dataset.recovery = seat.reconnectBy;
+          row.firstElementChild.append(recovery);
+        }
+        return row;
+      })
+    );
+    players.className = 'match-standings';
     return [
       element(
         'h2',

@@ -1,3 +1,11 @@
+import {
+  button,
+  element,
+  scoreCells,
+  standingsRow,
+  standingsTable,
+  ticketCount,
+} from '../components/match-ui.js';
 import { MultiplayerClient } from './client.js';
 import { createTableUI } from './table-ui.js';
 import {
@@ -7,21 +15,6 @@ import {
   validSettings,
 } from './settings.js';
 import { IDLE_WARNING_MS, modeName } from './protocol.js';
-
-export function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-export function button(text, run, disabled = false) {
-  const node = element('button', text);
-  node.type = 'button';
-  node.disabled = disabled;
-  node.addEventListener('click', run);
-  return node;
-}
 
 export function preference(key, value) {
   try {
@@ -109,8 +102,6 @@ export function setupMultiplayer(root, exit) {
   const modal = element('dialog', undefined, 'online-modal');
   root.append(statusLine, content, modal);
   const table = createTableUI({
-    element,
-    button,
     open,
     leave,
     send,
@@ -497,30 +488,32 @@ export function setupMultiplayer(root, exit) {
     ];
   }
 
-  function ticketCount(count) {
-    return count + (count === 1 ? ' ticket' : ' tickets');
-  }
-
   function lastGame(result) {
     const summary = element('details', undefined, 'online-last-game');
     const heading = element('summary');
     heading.append(
-      element('strong', result.winner === null
-        ? 'The host ended the game.'
-        : result.name + ' wins' + (result.reason === 'forfeit' ? ' by forfeit!' : '!')),
+      element(
+        'strong',
+        result.winner === null
+          ? 'The host ended the game.'
+          : result.name +
+              ' wins' +
+              (result.reason === 'forfeit' ? ' by forfeit!' : '!')
+      ),
       element('span', 'Last game')
     );
-    const scores = element('ul', undefined, 'online-list');
-    for (const player of result.standings) {
-      const row = element('li');
-      const stats = [
-        player.departed && 'Left',
-        player.points != null && player.points + ' pts',
-        '+' + ticketCount(player.tickets),
-      ].filter(Boolean);
-      row.append(element('strong', player.name), element('span', stats.join(' · ')));
-      scores.append(row);
-    }
+    const labels = ['Player'];
+    if (result.standings[0].points != null) labels.push('Points');
+    labels.push('Tickets');
+    const scores = standingsTable(
+      labels,
+      result.standings.map(player => {
+        const cells = scoreCells(player);
+        if (player.departed) cells[0] += ' · Left';
+        return standingsRow(cells);
+      })
+    );
+    scores.className = 'match-standings';
     summary.append(heading, scores);
     return summary;
   }

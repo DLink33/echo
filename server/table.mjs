@@ -683,14 +683,11 @@ export class Table {
     if (this.stopped) return;
     // A departure can decide the game without a normal round settlement.
     if (this.match.phase !== 'finished') {
-      const { roundTickets, matchTickets } = this.match.rules;
-      const award = this.match.elimination
-        ? matchTickets + (reason === 'forfeit' ? 0 : roundTickets)
-        : roundTickets;
-      this.match.participants[seat].tickets += award;
+      const award = this.match.awardWin(seat, {
+        finished: true,
+        roundWon: !this.match.elimination || reason !== 'forfeit',
+      });
       this.room.award(this.roster[seat].row, award);
-      this.match.champion = seat;
-      this.match.phase = 'finished';
     }
     this.winner = seat;
     this.reason = reason;
@@ -700,17 +697,17 @@ export class Table {
   returnToLobby(seat, reason) {
     const name = this.match.participants[seat]?.name;
     if (!this.room.seats[0]?.session)
-      return this.closeRoom(name + ' wins! The host left. This table is closed.');
+      return this.closeRoom(
+        name + ' wins! The host left. This table is closed.'
+      );
     this.stop();
     this.room.lastGame = {
       reason,
       winner: this.roster[seat]?.row ?? null,
       name,
-      standings: this.match.participants.map((player, index) => ({
-        name: player.name,
-        points: player.points,
-        tickets: player.tickets,
-        departed: this.roster[index].departed,
+      standings: this.match.standings().map(player => ({
+        ...player,
+        departed: this.roster[player.seat].departed,
       })),
     };
     this.room.table = null;
@@ -766,7 +763,9 @@ export class Table {
         points: this.match.participants[index].points,
         eliminated: this.match.participants[index].eliminated,
         ready: intermission && this.ready.has(index),
-        penalty: intermission ? this.match.lastResult.rows[index].penalty : undefined,
+        penalty: intermission
+          ? this.match.lastResult.rows[index].penalty
+          : undefined,
       })),
       top: face(top),
       rank: this.game.mimicRank,

@@ -1,3 +1,11 @@
+import {
+  button,
+  element,
+  scoreCells,
+  standingsRow,
+  standingsTable,
+  ticketCount,
+} from './components/match-ui.js';
 import { Game, boardPoint } from './components/game.js';
 import { showSeatLabels } from './components/seat-labels.js';
 import {
@@ -57,18 +65,10 @@ const pauseButton = query('pause-button');
 const showHands = query('show-hands');
 const skipButton = query('skip-match');
 
-function element(tag, text) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 function action(label, run, style) {
-  const button = element('button', label);
-  button.type = 'button';
-  if (style) button.className = style;
-  button.addEventListener('click', run);
-  return button;
+  const node = button(label, run);
+  if (style) node.className = style;
+  return node;
 }
 
 function frame() {
@@ -204,11 +204,7 @@ try {
         .standings()
         .map(player =>
           match.elimination
-            ? standingsRow([
-                player.name,
-                player.eliminated ? 'Out' : player.points,
-                player.tickets,
-              ])
+            ? standingsRow(scoreCells(player))
             : standingsRow([player.name])
         )
     );
@@ -217,34 +213,8 @@ try {
     skipButton.hidden = !spectating || skipping;
   }
 
-  function standingsRow([name, ...values]) {
-    const row = element('tr');
-    const player = element('th', name);
-    player.scope = 'row';
-    row.append(player, ...values.map(value => element('td', String(value))));
-    return row;
-  }
-
   function renderStandings(result) {
-    const table = element('table');
-    const heading = element('tr');
-    for (const label of [
-      'Player',
-      'Cards',
-      'Penalty',
-      'Points',
-      'Kept',
-      'Tickets',
-    ]) {
-      const cell = element('th', label);
-      cell.scope = 'col';
-      heading.append(cell);
-    }
-    const head = element('thead');
-    const body = element('tbody');
-    head.append(heading);
-    table.append(head, body);
-    for (const row of result.rows) {
+    const rows = result.rows.map(row => {
       const player = result.standings[row.seat];
       const name =
         player.name + (row.seat === result.winnerSeat ? ' · Won' : '');
@@ -258,9 +228,12 @@ try {
           : match.kept[row.seat].length,
         player.tickets,
       ];
-      body.append(standingsRow(cells));
-    }
-    return table;
+      return standingsRow(cells);
+    });
+    return standingsTable(
+      ['Player', 'Cards', 'Penalty', 'Points', 'Kept', 'Tickets'],
+      rows
+    );
   }
 
   function pickBotCards() {
@@ -328,7 +301,7 @@ try {
         : 'Round ' + result.roundId + ' · ' + name + ' wins';
     const standings = match.elimination
       ? renderStandings(result)
-      : element('p', '1 ticket earned by ' + name + '.');
+      : element('p', ticketCount(result.award) + ' earned by ' + name + '.');
     content.replaceChildren(standings);
     actions.replaceChildren();
 

@@ -98,6 +98,18 @@ export class Match {
     return this.participants.map(player => ({ ...player }));
   }
 
+  // A forfeit can decide the championship between rounds.
+  awardWin(winnerSeat, { finished, roundWon = true }) {
+    if (this.phase === 'finished') return 0;
+    if (finished) this.champion = winnerSeat;
+    const award =
+      (roundWon ? this.rules.roundTickets : 0) +
+      (this.elimination && finished ? this.rules.matchTickets : 0);
+    this.participants[winnerSeat].tickets += award;
+    this.phase = finished ? 'finished' : 'intermission';
+    return award;
+  }
+
   settle({ roundId, winnerSeat, reason, hands }) {
     if (
       this.phase !== 'round' ||
@@ -132,12 +144,7 @@ export class Match {
 
     const finished =
       !this.elimination || echoBomb || this.activeSeats.length === 1;
-    if (finished) this.champion = winnerSeat;
-    const award =
-      this.rules.roundTickets +
-      (this.elimination && finished ? this.rules.matchTickets : 0);
-    this.participants[winnerSeat].tickets += award;
-    this.phase = finished ? 'finished' : 'intermission';
+    const award = this.awardWin(winnerSeat, { finished });
     const result = {
       roundId,
       winnerSeat,

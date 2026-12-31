@@ -5,32 +5,37 @@ test.each([
   { guests: ['Lark'], cpus: [] },
   { guests: [], cpus: ['ethical'] },
   { guests: ['Lark', 'Nova'], cpus: ['strategist'] },
-])('automatically returns to the lobby after a Quick Game with $guests and $cpus', async roster => {
-  const game = begin(roster);
-  const { host, room, clock, humans } = game;
-  await clock.advance(0);
-  expect(humans.every(player => player.view.room.table.hand.length > 0)).toBe(
-    true
-  );
-  expect(host.view.directory).toEqual([]);
-  const ids = humans.flatMap(player =>
-    player.view.room.table.hand.map(card => card.id)
-  );
-  expect(new Set(ids).size).toBe(ids.length);
-  expect(
-    host.view.room.table.seats.every(seat => !Object.hasOwn(seat, 'hand'))
-  ).toBe(true);
-  await playAutomatically(game);
-  expect(room.phase).toBe('waiting');
-  for (const player of humans) {
-    const lobby = player.view.room;
-    expect(lobby.id).toBe(room.id);
-    expect(lobby.table).toBeUndefined();
-    expect(lobby.lastGame.winner).not.toBeNull();
-    expect(lobby.seats[lobby.lastGame.winner].tickets).toBe(1);
-    expect(lobby.seats.reduce((sum, seat) => sum + (seat?.tickets ?? 0),0)).toBe(1);
+])(
+  'automatically returns to the lobby after a Quick Game with $guests and $cpus',
+  async roster => {
+    const game = begin(roster);
+    const { host, room, clock, humans } = game;
+    await clock.advance(0);
+    expect(humans.every(player => player.view.room.table.hand.length > 0)).toBe(
+      true
+    );
+    expect(host.view.directory).toEqual([]);
+    const ids = humans.flatMap(player =>
+      player.view.room.table.hand.map(card => card.id)
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(
+      host.view.room.table.seats.every(seat => !Object.hasOwn(seat, 'hand'))
+    ).toBe(true);
+    await playAutomatically(game);
+    expect(room.phase).toBe('waiting');
+    for (const player of humans) {
+      const lobby = player.view.room;
+      expect(lobby.id).toBe(room.id);
+      expect(lobby.table).toBeUndefined();
+      expect(lobby.lastGame.winner).not.toBeNull();
+      expect(lobby.seats[lobby.lastGame.winner].tickets).toBe(1);
+      expect(
+        lobby.seats.reduce((sum, seat) => sum + (seat?.tickets ?? 0), 0)
+      ).toBe(1);
+    }
   }
-});
+);
 
 test('rejects out-of-turn actions and restores a private snapshot on reconnect', async () => {
   const game = begin({ guests: ['Lark', 'Nova'], cpus: ['random'] });

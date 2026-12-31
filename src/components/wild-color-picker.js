@@ -4,7 +4,10 @@ const COLOR_SELECTOR = new URL(
 );
 const COLORS = ['Red', 'Blue', 'Yellow', 'Green'];
 
-export async function chooseWildColor(signal, { required = false, endGame } = {}) {
+export async function chooseWildColor(
+  signal,
+  { required = false, endGame } = {}
+) {
   signal.throwIfAborted();
   const canvas = document.getElementById('display');
   const dialog = document.createElement('dialog');
