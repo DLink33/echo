@@ -159,7 +159,10 @@ export class Table {
     this.animation = { id: ++this.presentationId, type, ms };
     const row = player =>
       this.roster[this.game.echo.players.indexOf(player)]?.row ?? null;
-    if (Array.isArray(detail)) this.animation.cards = detail.map(face);
+    if (type === 'fusion') {
+      this.animation.cards = detail.cards.map(face);
+      this.animation.discardIndex = detail.discardIndex;
+    } else if (Array.isArray(detail)) this.animation.cards = detail.map(face);
     else if (type === 'banner') this.animation.effect = detail;
     else if (type === 'mimic') this.animation.rank = detail.rank;
     else if (type === 'shuffle' || type === 'refill')
@@ -647,13 +650,15 @@ export class Table {
       execute = () =>
         this.game.playCard(player, card, data.color, companions, data.rank);
     } else if (type === 'echo-bomb' && this.game.canPlayEchoBomb(player)) {
-      if (!Array.isArray(data.cards) || data.cards.length !== COLORS.length)
+      const fromDiscard = data.discard === true;
+      if (
+        !Array.isArray(data.cards) ||
+        data.cards.length !== COLORS.length - Number(fromDiscard)
+      )
         throw new RequestError('Select one Bomb of each color.');
       const bombs = data.cards.map(id => this.card(seat, id));
-      if (
-        bombs.some(card => !card || !this.game.isEligibleEchoBomb(card)) ||
-        new Set(bombs.map(card => card.color)).size !== COLORS.length
-      )
+      if (fromDiscard) bombs.push(this.game.exposedEchoBomb);
+      if (!this.game.isEchoBombSelection(player, bombs))
         throw new RequestError('Select one legal Bomb of each color.');
       execute = () => this.game.playEchoBomb(player, bombs);
     } else {

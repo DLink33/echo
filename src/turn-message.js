@@ -56,13 +56,27 @@ export function currentTurnMessage(game) {
     if (bombs.length === 4)
       return 'All four colors are ready. Click the discard pile to fuse them, or click a selected Bomb to take it back.';
     const lead = bombs[0];
+    const exposed = game.exposedEchoBomb;
+    const discardOption =
+      exposed &&
+      !bombs.some(card => card.color === exposed.color) &&
+      game.echoBombCards(player, { fromDiscard: true });
     let ordinary = '';
-    if (bombs.length === 1 && game.canPlayCard(player, lead)) {
+    if (
+      bombs.length === 1 &&
+      lead !== exposed &&
+      game.canPlayCard(player, lead)
+    ) {
       ordinary = game.canCounterBomb(player)
         ? ' Or click the discard pile now to counter with this Bomb alone.'
         : ` Or select ${lead.color} or wild fuel to play this Bomb normally.`;
     }
-    return `Selected ${bombs.map(card => card.color).join(', ')}. Choose a Bomb of each missing color.${ordinary} Press Esc to cancel.`;
+    const useDiscard = discardOption
+      ? game.comboReady
+        ? ` To use the exposed ${exposed.color} Bomb, select it after another hand Bomb.`
+        : ` You can select the exposed ${exposed.color} Bomb on the discard pile.`
+      : '';
+    return `Selected ${bombs.map(card => card.color).join(', ')}. Choose a Bomb of each missing color.${useDiscard}${ordinary} Press Esc to cancel.`;
   }
 
   if (player.isUser && game.comboSelection) {
@@ -105,8 +119,11 @@ export function currentTurnMessage(game) {
       : `${player.name} can counter the final Bomb.`;
   }
 
-  if (player.isUser && game.canPlayEchoBomb(player))
+  if (player.isUser && game.canPlayEchoBomb(player)) {
+    if (game.echoBombCards(player, { fromDiscard: true }))
+      return 'Select the exposed Bomb and a Bomb of each other color from your hand. Click the discard pile again to fuse them.';
     return 'You hold all four Bomb colors. Select one of each, then click the discard pile to fuse an Echo Bomb.';
+  }
 
   if (player.isUser && game.discardRun(player))
     return 'Click the Sequence on the discard pile to build a run, or take your turn as usual.';

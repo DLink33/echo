@@ -122,6 +122,9 @@ export class CanvasGame extends Game {
 
   apply(table, connected) {
     const previous = this.table;
+    const { deck, players } = this.echo;
+    const priorDiscard = deck.discardPile.cards.at(-1);
+    const discardLift = priorDiscard ? this.cardLiftFor(priorDiscard, 0) : 0;
     const pending = connected ? table.pending : null;
     const changed = pending?.id !== this.pending?.id;
     if (changed) {
@@ -135,7 +138,6 @@ export class CanvasGame extends Game {
     }
     this.table = table;
     this.pending = pending;
-    const { deck, players } = this.echo;
     this.echo.currentPlayer =
       table.active === null ? null : this.rows.indexOf(table.active);
     this.echo.direction = table.direction;
@@ -233,7 +235,12 @@ export class CanvasGame extends Game {
       ...deck.discardPile.cards,
       ...(this.echoRevealCard ? [this.echoRevealCard] : []),
     ];
-    this.present(animate ? animation : null, removed);
+    this.present(
+      animate ? animation : null,
+      removed,
+      priorDiscard,
+      discardLift
+    );
     if (changed && pending) this.prompt(pending, this.decision.signal);
   }
 
@@ -344,7 +351,7 @@ export class CanvasGame extends Game {
     this.lastEvent = events.at(-1)?.id ?? 0;
   }
 
-  present(animation, removed) {
+  present(animation, removed, priorDiscard, discardLift) {
     const { table } = this;
     if (!table.animation) {
       this.battleReveal = null;
@@ -360,7 +367,7 @@ export class CanvasGame extends Game {
     }
     if (!animation) return;
     this.battleReveal = null;
-    const { type, cards, effect, ms } = animation;
+    const { type, cards, effect, ms, discardIndex } = animation;
     if (type === 'shuffle')
       this.washShuffle(this.roundController.signal, {
         startStacked: true,
@@ -383,18 +390,20 @@ export class CanvasGame extends Game {
     const phase = bombPhases[type];
     if (phase) {
       const outgoing = removed.get(table.active) ?? [];
-      const starts = cards.map(face =>
-        (
-          outgoing.find(card => sameFace(card, face)) ??
-          outgoing.shift() ??
-          this.activePlayer
-        ).getPosition()
-      );
-      this.echoBombEffect = new EchoBombEffect(
-        cards,
-        starts,
-        this.echo.deck.discardPile.pos
-      );
+      const pile = this.echo.deck.discardPile;
+      const bombs = [...cards];
+      const starts = cards.map((face, index) => {
+        if (index === discardIndex) {
+          if (!sameFace(priorDiscard, face)) return pile.pos;
+          bombs[index] = priorDiscard;
+          const start = priorDiscard.getPosition();
+          return { ...start, y: start.y - discardLift };
+        }
+        const exact = outgoing.findIndex(card => sameFace(card, face));
+        const [card] = outgoing.splice(Math.max(exact, 0), 1);
+        return (card ?? this.activePlayer).getPosition();
+      });
+      this.echoBombEffect = new EchoBombEffect(bombs, starts, pile.pos);
       if (phase !== 'fusion') this.echoBombEffect.setPhase(phase);
     }
     if (effect) this.showEffect(effect.text, { duration: ms, ...effect.style });
@@ -474,8 +483,14 @@ export class CanvasGame extends Game {
   }
 
   async playEchoBomb() {
-    const cards = this.comboSelection.bombs.map(card => card.id);
-    return this.submit('echo-bomb', { cards });
+    const bombs = this.comboSelection?.bombs;
+    if (!this.isEchoBombSelection(this.local, bombs)) return false;
+    const exposed = this.exposedEchoBomb;
+    const cards = bombs.filter(card => card !== exposed).map(card => card.id);
+    return this.submit('echo-bomb', {
+      cards,
+      discard: bombs.includes(exposed),
+    });
   }
 
   async playCard(player, card, color, companions) {

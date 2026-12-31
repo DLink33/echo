@@ -17,6 +17,10 @@ const BLOCKED_DRAW =
   'A matching Shield cancels the skip and sends the draw penalty back to you, including any Power Surge boost. The defender takes their turn if the penalty stays with you.';
 const FINISH =
   'If this is your only card, a legal play wins without resolving its effect.';
+const ECHO_BOMB_FUSION =
+  'On your turn, select one Bomb of each color from your hand. If the top discard is a Bomb, you can select it as one of the four and select one Bomb of each other color from your hand. Click or tap the discard pile once all four are selected to fuse them.';
+const ECHO_BOMB_DETONATION =
+  'Click or tap the hovering Echo Bomb to detonate it and win immediately. Discard the rest of your hand without triggering its effects. In Elimination, everyone keeps their current points. No opponent can block or counter the Echo Bomb.';
 const SHIELD_EFFECT = [
   'Block Skip, a Reverse that grants another turn, Draw Two, Echo Draw Four, Draw to Seven, Echo Battle, or a Bomb detonation. Click ✓ to block, × to take the effect, or ↔ to switch Shields. For Skip or a Reverse that grants another turn, respond before the next card is played.',
   'Your Shield becomes the top discard. You recover any turn the attack would skip. The attacker draws the cards you would have drawn, including any Power Surge boost. If the blocked effect did not require you to draw, the attacker draws one. Opening attacks have no attacker.',
@@ -52,7 +56,8 @@ const EFFECTS = {
     'Select one to three fuel cards of this color or any wilds, then click the discard pile. Fuel goes under the Bomb without taking effect.',
     'Counter an exposed Bomb with any single Bomb, without fuel. The previous bomber draws two per fuel card, or two for an unfueled Bomb. Power Surge multiplies the draw. A Shield matching the counter’s color or an Echo Shield ends the chain and sends the draw penalty to the countering player.',
     'If arming a Bomb with fuel empties your hand, you win unless the next player counters. They may click the draw pile to concede. A counter with your last card resolves the detonation, any Shield and all draws before checking for a winner. If you counter your own Bomb, you take the detonation penalty.',
-    'On your regular turn, select one Bomb of each color, click the discard pile, then click the hovering Echo Bomb. Discard the rest of your hand without triggering its effects and win the game. In Elimination, everyone keeps their current points. This needs no match or fuel, and no opponent can block or counter it.',
+    ECHO_BOMB_FUSION,
+    ECHO_BOMB_DETONATION,
   ],
   echo: [
     'Replay the most recent action in the discard pile. Skip numbers, Mimics, colored Echoes, Bombs, and Sequences. Eligible Bomb fuel counts.',
@@ -102,9 +107,7 @@ export function describeCard(card, { genericColor = false } = {}) {
   });
 
   if (type === 'echoBomb') {
-    return help(name, [
-      'Click to release the Echo Bomb. Discard the rest of your hand without triggering its effects and win the game immediately. In Elimination, all players keep their points. No player can block or counter it.',
-    ]);
+    return help(name, [ECHO_BOMB_DETONATION, ECHO_BOMB_FUSION]);
   }
   if (type === 'sequence') {
     const sequenceName = wild

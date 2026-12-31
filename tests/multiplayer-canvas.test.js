@@ -238,6 +238,65 @@ test('a remote Mimic uses the shared dissolve and retains its assigned rank', as
   expect(game.mimicFaces.get(mimic)).toBe(7);
 });
 
+test('the multiplayer canvas requires selecting the exposed Bomb and fuses it from the pile', async () => {
+  const t = await arrange(begin(), {
+    hands: [['bomb:yellow', 'bomb:blue', 'bomb:green', red], [blue]],
+    discard: ['bomb:red'],
+  });
+  const { table, clock, host } = t;
+  const { game, send } = connect(host);
+  const guest = t.humans[1];
+  const remote = connect(guest).game;
+  const exposed = remote.exposedEchoBomb;
+  const remoteStart = { ...exposed.pos };
+  const discardCenter = game.echo.deck.discardPile.pos;
+  const bombs = game.local.hand.cards.filter(card => card.type === 'bomb');
+  game.handleBoardTarget(null, discardCenter, true);
+  expect(game.comboSelection.bombs).toEqual([game.exposedEchoBomb]);
+  game.handleBoardTarget(null, discardCenter, true);
+  expect(game.comboSelection).toBeNull();
+
+  for (const bomb of bombs) game.handleBoardTarget(bomb, null, true);
+  game.handleBoardTarget(null, discardCenter, true);
+  expect(send).not.toHaveBeenCalled();
+  expect(game.comboSelection.bombs).toEqual([...bombs, game.exposedEchoBomb]);
+  game.handleBoardTarget(null, discardCenter, true);
+  const request = { cards: bombs.map(card => card.id), discard: true };
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    'echo-bomb',
+    request,
+    table.pending.id
+  );
+
+  expect(() => act(t, 'echo-bomb', { cards: request.cards })).toThrow(
+    /one Bomb of each color/
+  );
+  expect(() =>
+    act(t, 'echo-bomb', {
+      cards: [request.cards[0], request.cards[0], request.cards[2]],
+      discard: true,
+    })
+  ).toThrow(/one legal Bomb of each color/);
+  table.pacing = true;
+  table.game.onPresentation = (...args) => table.present(...args);
+  act(t, 'echo-bomb', request);
+  await clock.advance(0);
+  const fusion = guest.view.room.table;
+  expect(fusion.animation).toMatchObject({ type: 'fusion', discardIndex: 3 });
+  remote.apply(fusion, true);
+  expect(remote.echoBombEffect.bombs[3]).toBe(exposed);
+  expect(remote.echoBombEffect.starts[3]).toEqual(remoteStart);
+
+  await clock.advance(fusion.animation.ms);
+  expect(host.view.room.table.pending.kind).toBe('detonate');
+  act(t, 'respond');
+  await clock.advance(10_000);
+  expect(table.reason).toBe('echo-bomb');
+  expect(table.game.echo.deck.discardPile.cards.map(card => card.type)).toEqual(
+    ['bomb', 'bomb', 'bomb', 'bomb', 'number']
+  );
+});
+
 test('an opponent refresh discards their backs before drawing new ones', async () => {
   const t = await arrange(begin(), {
     hands: [['refresh', red, blue], [blue]],

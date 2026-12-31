@@ -74,7 +74,9 @@ To preview the production build locally, run `npm run build`, then `npx vite pre
 
 On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap the same card again to deselect it, or tap another card to change your choice. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Menu lets you restart.
 
-For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+
+For an Echo Bomb, tap one Bomb of each color in your hand, or tap the top discard if it’s a Bomb and then tap one Bomb of each other color in your hand. Once all four are selected, tap the discard pile to fuse them, then tap the hovering Echo Bomb to detonate it.
 
 ### Playing a round
 
@@ -181,7 +183,7 @@ To use a Sequence already on top of the pile, click **that discard**, select a r
 - **Arming.** Play a Bomb on its color. Select one to three fuel cards of its color or any wilds, then click the discard pile. Fuel goes underneath without triggering its effects. Click selected fuel to remove it or press **Esc** to cancel.
 - **Countering.** While the Bomb stays on top, any single Bomb can counter it without fuel. The previous bomber draws two cards per fuel card, or two for an unfueled Bomb. Intervening draws and passes leave the target unchanged. The countering Bomb can itself be countered. If the previous bomber blocks, their Shield covers the Bomb and ends the chain.
 - **Finishing.** If you empty your hand by arming a Bomb with fuel, you win unless the next player counters. They may click the draw pile to concede. A last-card counter settles the detonation, eligible Shields and any Power Surge or Trap draws before checking for victory. If you counter your own Bomb, you draw the penalty.
-- **Echo Bomb.** On your turn, select one Bomb of each color, click the discard pile to fuse them, then click the hovering Echo Bomb. Your remaining cards discard without taking effect and you win the game immediately. In Elimination, all players keep their current points. The combo needs no match or fuel and opponents cannot block or counter it. A forced draw or an opponent’s final Bomb prevents this play. To make a normal counter while holding all four colors, select just one Bomb and click the discard pile.
+- **Echo Bomb.** On your turn, select one Bomb of each color from your hand. If the top discard is a Bomb, you can select it as one of the four and select one Bomb of each other color from your hand. Once all four are selected, click the discard pile to fuse them, then click the hovering Echo Bomb to detonate it. Your remaining cards discard without taking effect and you win the game immediately. In Elimination, all players keep their current points. The combo needs no match or fuel and opponents cannot block or counter it. A forced draw or an opponent’s final Bomb prevents this play. To make a normal counter when an Echo Bomb is available, select just one Bomb from your hand and click the discard pile.
 
 #### Replays and hand effects
 

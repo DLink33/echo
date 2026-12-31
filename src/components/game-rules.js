@@ -6,6 +6,7 @@ export const STANDARD_RULES = Object.freeze({
   battlePenalty: 4,
   fullSequencePenalty: 4,
   bombPerFuel: 2,
+  echoBombFromDiscard: true,
   drawTarget: 7,
   trapPenalty: TRAP_PENALTY,
   trapCountdown: 5,
