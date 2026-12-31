@@ -36,7 +36,7 @@ export class Actor {
       });
     }
   }
-  async moveTo(destination, duration, interpolation) {
+  async moveTo(destination, duration, interpolation, startDelay = 0) {
     const interpolMethod = interpolationFuncs[interpolation];
     if (!interpolMethod) {
       throw new Error(`Unknown interpolation method: ${interpolation}`);
@@ -47,6 +47,7 @@ export class Actor {
       duration,
       interpolMethod
     );
-    await delay(duration);
+    this.transform.startTime += startDelay;
+    await delay(duration + startDelay);
   }
 }

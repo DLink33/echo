@@ -91,30 +91,44 @@ export class Player extends Actor {
     }
     return cardPositions;
   }
-  async adjustCardPositions(sort = this.isUser, waitForLayout = false) {
-    if (this.headless) return;
+  async adjustCardPositions(
+    sort = this.isUser,
+    waitForLayout = false,
+    { arrivals = [], interval = 0, animate = true, signal } = {}
+  ) {
+    if (this.headless || signal?.aborted) return;
     if (sort) {
-      if (this.sortByValue) {
-        this.sortHandByValue(false);
+      if (this.sortByValue) this.sortHandByValue(false);
+      else this.sortHandByColor(false);
+    }
+
+    const positions = this.calculateCardPositions();
+    const arrivalOrder = new Map(arrivals.map((card, index) => [card, index]));
+    const flights = [];
+    const layout = [];
+    const reflow = arrivals.length
+      ? Math.min(350, interval * arrivals.length)
+      : 350;
+    this.hand.cards.forEach((card, index) => {
+      if (this.isUser) card.faceUp = true;
+      const position = positions[index];
+      const arrival = arrivalOrder.get(card);
+      if (!animate) {
+        card.transform.resetMove();
+        card.setPosition(position);
+      } else if (arrival !== undefined) {
+        flights.push(
+          card.moveTo(position, interval, 'easeOutCubic', arrival * interval)
+        );
       } else {
-        this.sortHandByColor(false);
+        layout.push(card.moveTo(position, reflow, 'easeInOutExp'));
       }
-    }
-    let cardPositions = this.calculateCardPositions();
-    const moves = [];
-    for (const card of this.hand.cards) {
-      moves.push(card.moveTo(cardPositions.shift(), 350, 'easeInOutExp'));
-      if (this.isUser) {
-        // if the card's belong to the User, flip them over
-        for (const card of this.hand.cards) {
-          if (!card.faceUp) {
-            card.flip();
-          }
-        }
-      }
-    }
-    this.onHandLayout?.(this.hand.cards);
-    if (waitForLayout) await Promise.all(moves);
+    });
+
+    // Incoming cards stay above the hand until they reach their slots.
+    if (flights.length) await Promise.all(flights);
+    if (!signal?.aborted) this.onHandLayout?.(this.hand.cards);
+    if (waitForLayout) await Promise.all(layout);
   }
   toggleHandSort() {
     this.sortByValue = !this.sortByValue;

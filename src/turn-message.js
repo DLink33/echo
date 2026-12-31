@@ -1,5 +1,10 @@
 export function turnMessage(game) {
-  const message = currentTurnMessage(game);
+  return [...effectMessages(game), currentTurnMessage(game)]
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function effectMessages(game) {
   const activeEffects = [];
   if (game.activePlayer) {
     const top = game.echo.deck.discardPile.cards.at(-1);
@@ -9,17 +14,23 @@ export function turnMessage(game) {
     if (game.powerSurge) {
       const { multiplier, owner, turnsRemaining } = game.powerSurge;
       const duration =
-        turnsRemaining === null
-          ? `The final two turns start with ${owner.name}’s next turn.`
-          : `${turnsRemaining} ${turnsRemaining === 1 ? 'turn' : 'turns'} left, including this one.`;
-      activeEffects.push(`Power Surge ×${multiplier} is active. ${duration}`);
+        turnsRemaining === undefined || !owner
+          ? ''
+          : turnsRemaining === null
+            ? `The final two turns start with ${owner.name}’s next turn.`
+            : `${turnsRemaining} ${turnsRemaining === 1 ? 'turn' : 'turns'} left, including this one.`;
+      activeEffects.push(
+        [`Power Surge ×${multiplier} is active.`, duration]
+          .filter(Boolean)
+          .join(' ')
+      );
     }
   }
-  return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');
+  return [game.turnEffect, ...activeEffects].filter(Boolean);
 }
 
 export function currentTurnMessage(game) {
-  const { winner, deck } = game.echo;
+  const { winner } = game.echo;
   if (winner) return winner.isUser ? 'You win!' : `${winner.name} wins!`;
   if (game.forcedDraw) {
     const { count } = game.forcedDraw;
@@ -119,12 +130,12 @@ export function currentTurnMessage(game) {
         ? 'Your turn. Play a matching card or click the draw pile to draw one.'
         : 'Your turn. Match the color, number, or symbol.';
     }
-    if (!deck.drawableCount)
+    if (!game.drawableCount)
       return 'No cards available. Click the draw pile to pass.';
     return 'No matching card. Click the draw pile to draw a card.';
   }
 
   return count
-    ? `${player.name} must ${deck.drawableCount ? `draw ${count}` : 'pass'}.`
+    ? `${player.name} must ${game.drawableCount ? `draw ${count}` : 'pass'}.`
     : `${player.name} is taking a turn.`;
 }

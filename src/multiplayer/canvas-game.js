@@ -3,7 +3,6 @@ import { describeCard } from '../components/card-help.js';
 import { Card } from '../components/card.js';
 import { EchoBombEffect } from '../components/echo-bomb-effect.js';
 import { PERSONALITIES } from '../components/personalities.js';
-import { WILD_COLOR_SWATCHES } from '../display.js';
 
 // Positions in server turn order, starting with the viewer. Every pair
 // shares an edge in both views, even when the roster skips lobby rows.
@@ -29,15 +28,6 @@ const viewpoints = {
   ],
 };
 
-const banners = {
-  skipped: ['SKIPPED', 'skip'],
-  reversed: ['REVERSED', 'reverse'],
-  shield: ['BLOCKED', 'impact'],
-  battle: ['BATTLE', 'battle'],
-  refresh: ['HAND REFRESH', 'refresh'],
-  'echo-reveal': ['ECHO', 'echo'],
-  'echo-bomb-victory': ['ECHO BOMB', 'victory'],
-};
 const bombPhases = {
   fusion: 'fusion',
   'echo-bomb-hover': 'hover',
@@ -134,6 +124,15 @@ export class CanvasGame extends Game {
     super.stop();
   }
 
+  // The server opens the decision when the required presentations are complete.
+  get blocksBoardInput() {
+    return false;
+  }
+
+  get drawableCount() {
+    return this.table?.stock ?? super.drawableCount;
+  }
+
   apply(table, connected) {
     const previous = this.table;
     const pending = connected ? table.pending : null;
@@ -156,7 +155,12 @@ export class CanvasGame extends Game {
     this.wildColor = table.top?.color === 'all' ? table.color : null;
     this.mimicRank = table.rank;
     this.trap = table.trap;
-    this.powerSurge = table.surge ? { multiplier: table.surge } : null;
+    this.turnEffect = table.effect;
+    this.powerSurge = table.surge && {
+      multiplier: table.surge,
+      turnsRemaining: table.surgeStatus?.turnsRemaining,
+      owner: this.playerAt(table.surgeStatus?.owner),
+    };
     this.playInProgress =
       Boolean(this.submitted) ||
       !['turn', 'follow-up', 'bomb'].includes(pending?.kind);
@@ -175,6 +179,7 @@ export class CanvasGame extends Game {
       animation &&
       animation.id !== this.lastAnimation &&
       (this.lastAnimation == null || animation.id === this.lastAnimation + 1);
+    this.playEffects(table.events, previous && connected && this.connected);
     this.connected = connected;
     if (animation) this.lastAnimation = animation.id;
     const removed = new Map();
@@ -206,15 +211,40 @@ export class CanvasGame extends Game {
 
     // Only the visible layers of the stock need actors. Every back is blank.
     const stock = deck.drawPile.cards;
-    const depth = Math.min(5, table.stock);
+    const shuffling = ['shuffle', 'refill'].includes(animation?.type);
+    const depth =
+      shuffling && (animate || this.shuffling)
+        ? animation.count
+        : Math.min(5, table.stockCards ?? table.stock);
+    this.shuffling = shuffling && (animate || this.shuffling);
     stock.length = Math.min(stock.length, depth);
     while (stock.length < depth)
       stock.push(new Card({ pos: deck.drawPileCardPosition(stock.length) }));
+    if (animate && animation.type === 'refill') {
+      const pile = deck.discardPile;
+      pile.cards = pile.cards.slice(-1);
+      for (const card of stock) card.setPosition(pile.pos);
+    }
     this.syncDiscard(animate ? animation : null, removed);
+    const returning = animation?.type === 'refresh-discard';
+    if (returning && animate) {
+      this.returningCards = removed.get(animation.row) ?? [];
+      deck
+        .animateHandReturn(
+          this.returningCards,
+          animation.ms,
+          this.roundController.signal
+        )
+        .catch(error => {
+          if (error.name !== 'AbortError') console.error(error);
+        });
+    } else if (!returning) this.returningCards = null;
     this.actors = [
       ...stock,
       ...players.flatMap(player => player.hand.cards),
+      ...(this.returningCards ?? []),
       ...deck.discardPile.cards,
+      ...(this.echoRevealCard ? [this.echoRevealCard] : []),
     ];
     this.present(animate ? animation : null, removed);
     if (changed && pending) this.prompt(pending, this.decision.signal);
@@ -239,29 +269,20 @@ export class CanvasGame extends Game {
     if (!removed.length && !added.length) return removed;
 
     player.hand.cards = cards;
-    if (local) {
-      if (player.sortByValue) player.sortHandByValue(false);
-      else player.sortHandByColor(false);
-    }
-    const positions = player.calculateCardPositions();
     const drawing = animation?.type === 'draw';
     const dealing = animation?.type === 'dealing';
+    const arrivals = drawing || dealing ? added : [];
+    for (const card of arrivals) card.setPosition(this.echo.deck.drawPile.pos);
     if (drawing && added.length)
       this.drawCounts.set(player, {
         count: added.length,
         fadeStart: performance.now() + animation.ms,
       });
-    cards.forEach((card, index) => {
-      const target = positions[index];
-      if (!animation) {
-        card.transform.resetMove();
-        card.setPosition(target);
-      } else if ((dealing || drawing) && added.includes(card)) {
-        card.setPosition(this.echo.deck.drawPile.pos);
-        const interval = animation.ms / added.length;
-        card.moveTo(target, interval, 'easeOutCubic');
-        card.transform.startTime += added.indexOf(card) * interval;
-      } else card.moveTo(target, 350, 'easeInOutExp');
+    player.adjustCardPositions(undefined, false, {
+      arrivals,
+      interval: arrivals.length ? animation.ms / arrivals.length : 0,
+      animate: Boolean(animation),
+      signal: this.roundController.signal,
     });
     return removed;
   }
@@ -269,7 +290,7 @@ export class CanvasGame extends Game {
   syncDiscard(animation, removed) {
     const { deck } = this.echo;
     const pile = deck.discardPile;
-    const { top, rank, events } = this.table;
+    const { top, topMimicRank, events } = this.table;
     const prior = pile.cards.at(-1);
     const event = events.at(-1);
     if (animation?.type === 'echo-reveal') {
@@ -278,39 +299,67 @@ export class CanvasGame extends Game {
         pos: pile.pos,
         faceUp: true,
       });
-      const { x, y } = pile.pos;
-      this.echoRevealCard.moveTo(
-        { x: x + 88, y: y - 24, theta: 12 },
-        animation.ms / 2,
-        'easeOutCubic'
-      );
+      this.revealEchoCard(
+        this.echoRevealCard,
+        this.roundController.signal
+      ).catch(error => {
+        if (error.name !== 'AbortError') console.error(error);
+      });
       return;
     }
     if (this.table.animation?.type === 'echo-reveal') return;
+    const replay = animation?.type === 'echo-land' ? this.echoRevealCard : null;
     this.echoRevealCard = null;
-    const landed = ['discard', 'opening', 'shield'].includes(animation?.type);
+    const landed = ['discard', 'opening', 'shield', 'echo-land'].includes(
+      animation?.type
+    );
     if (!top) pile.cards = [];
     else if (landed || !sameFace(top, prior)) {
-      const outgoing = removed.get(event?.row) ?? [];
+      const outgoing = removed.get(animation?.row ?? event?.row) ?? [];
       const source = outgoing.find(card => sameFace(card, top)) ?? outgoing[0];
       const target = deck.discardPosition();
       const card = new Card({ ...top, faceUp: true, pos: target });
       if (landed) {
-        const start = source?.pos ?? deck.drawPile.pos;
+        const start =
+          replay?.transform.dest ??
+          replay?.pos ??
+          source?.pos ??
+          deck.drawPile.pos;
         card.setPosition(start);
-        card.moveTo(target, animation.ms, 'easeOutCubic');
+        card.moveTo(
+          target,
+          animation.flightMs ?? animation.ms,
+          replay ? 'easeInOutSin' : 'easeOutCubic'
+        );
       }
       pile.cards = [...pile.cards.slice(-4), card];
     }
-    this.mimicFaces.clear();
-    if (top?.type === 'mimic' && rank != null)
-      this.mimicFaces.set(pile.cards.at(-1), rank);
+    for (const card of this.mimicFaces.keys())
+      if (!pile.cards.includes(card)) this.mimicFaces.delete(card);
+    const card = pile.cards.at(-1);
+    if (topMimicRank != null) this.mimicFaces.set(card, topMimicRank);
+    if (animation?.type === 'mimic') {
+      this.animateMimic(
+        card,
+        animation.rank,
+        this.roundController.signal
+      ).catch(error => {
+        if (error.name !== 'AbortError') console.error(error);
+      });
+    }
+  }
+
+  playEffects(events, live) {
+    for (const event of events) {
+      if (live && event.id > this.lastEvent && event.type === 'banner')
+        this.showEffect(event.text, event.style);
+    }
+    this.lastEvent = events.at(-1)?.id ?? 0;
   }
 
   present(animation, removed) {
     const { table } = this;
     if (!table.animation) {
-      this.effectMessages.clear();
       this.battleReveal = null;
       if (!table.fusing) this.echoBombEffect = null;
     }
@@ -323,9 +372,18 @@ export class CanvasGame extends Game {
       this.echoBombEffect.setPhase('hover');
     }
     if (!animation) return;
-    this.effectMessages.clear();
     this.battleReveal = null;
-    const { type, cards, color, count, ms } = animation;
+    const { type, cards, effect, ms } = animation;
+    if (type === 'shuffle')
+      this.washShuffle(this.roundController.signal, {
+        startStacked: true,
+      }).catch(error => {
+        if (error.name !== 'AbortError') console.error(error);
+      });
+    if (type === 'refill')
+      this.animateRefill(this.roundController.signal).catch(error => {
+        if (error.name !== 'AbortError') console.error(error);
+      });
     if (type === 'battle-totals') {
       this.battleReveal = {
         totals: animation.totals.map(({ row, total }) => ({
@@ -352,18 +410,7 @@ export class CanvasGame extends Game {
       );
       if (phase !== 'fusion') this.echoBombEffect.setPhase(phase);
     }
-    const banner =
-      type === 'draw-banner'
-        ? ['DRAW ' + count, 'rise']
-        : type === 'color'
-          ? [color.toUpperCase(), 'pulse']
-          : banners[type];
-    if (banner)
-      this.effectMessages.show(banner[0], {
-        motion: banner[1],
-        color: WILD_COLOR_SWATCHES[color],
-        duration: ms,
-      });
+    if (effect) this.showEffect(effect.text, { duration: ms, ...effect.style });
   }
 
   async prompt(pending, signal) {

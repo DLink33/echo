@@ -176,20 +176,36 @@ export class Deck extends Actor {
       console.log('Not enough cards in source to transfer to destination.');
       return;
     }
+    const receivingHand = dest === dest.parent.hand;
     for (let i = 0; i < numCards; i++) {
-      await this.moveCardToPile(src.cards.pop(), dest, ms);
+      await this.moveCardToPile(src.cards.pop(), dest, ms, {
+        signal,
+        waitForLayout: waitForLayout && i === numCards - 1,
+      });
       signal?.throwIfAborted();
     }
     await src.parent.adjustCardPositions();
     signal?.throwIfAborted();
-    await dest.parent.adjustCardPositions(undefined, waitForLayout);
+    if (!receivingHand) await dest.parent.adjustCardPositions();
     return;
   }
-  moveCardToPile(card, pile, ms, easing = 'easeOutCubic', position = pile.pos) {
-    if (pile === pile.parent.hand) card.faceUp = pile.parent.isUser;
+  moveCardToPile(
+    card,
+    pile,
+    ms,
+    { easing = 'easeOutCubic', position = pile.pos, signal, waitForLayout } = {}
+  ) {
+    const receivingHand = pile === pile.parent.hand;
+    if (receivingHand) card.faceUp = pile.parent.isUser;
     pile.cards.push(card);
     this.onCardTransferred?.(card);
     if (this.headless) return;
+    if (receivingHand)
+      return pile.parent.adjustCardPositions(undefined, waitForLayout, {
+        arrivals: [card],
+        interval: ms,
+        signal,
+      });
     return card.moveTo(position, ms, easing);
   }
   async discardCard(source, card, ms, signal, easing) {
@@ -200,7 +216,7 @@ export class Deck extends Actor {
     source.cards.splice(index, 1);
     card.faceUp = true;
     const position = this.discardPosition();
-    await this.moveCardToPile(card, this.discardPile, ms, easing, position);
+    await this.moveCardToPile(card, this.discardPile, ms, { easing, position });
     signal?.throwIfAborted();
 
     card.setPosition(position);
@@ -267,29 +283,37 @@ export class Deck extends Actor {
     }
     return count;
   }
-  async refreshHand(hand, ms, signal, onDrawStart) {
+  async refreshHand(hand, ms, signal, onDrawStart, onReturn) {
     signal?.throwIfAborted();
     const returned = hand.cards.splice(0);
     if (!returned.length) return 0;
 
-    const { cards, pos } = this.discardPile;
+    const { cards } = this.discardPile;
     const previousBottom = cards[0];
     cards.unshift(...returned);
-    await Promise.all(
-      returned.map(card => {
-        card.faceUp = true;
-        this.onCardTransferred?.(card, previousBottom);
-        if (this.headless) return;
-        return card.moveTo(pos, ms, 'easeOutCubic');
-      })
-    );
-    signal?.throwIfAborted();
     for (const card of returned) {
+      card.faceUp = true;
+      this.onCardTransferred?.(card, previousBottom);
+    }
+    await this.animateHandReturn(returned, ms, signal);
+    if (onReturn) await onReturn();
+    signal?.throwIfAborted();
+    return this.drawCards(hand, returned.length, ms, signal, onDrawStart, true);
+  }
+
+  async animateHandReturn(cards, duration, signal) {
+    const { pos } = this.discardPile;
+    if (!this.headless)
+      await Promise.all(
+        cards.map(card => card.moveTo(pos, duration, 'easeOutCubic'))
+      );
+    signal?.throwIfAborted();
+    for (const card of cards) {
       card.setPosition(pos);
       card.transform.resetMove();
     }
-    return this.drawCards(hand, returned.length, ms, signal, onDrawStart, true);
   }
+
   async refillDrawPile(signal) {
     const discards = this.discardPile.cards;
     const { cards } = this.drawPile;

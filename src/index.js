@@ -424,11 +424,7 @@ try {
     updateHud();
     if (!skipping) {
       const winner = 'Player ' + (result.winnerSeat + 1);
-      table.effectMessages?.show((winner + ' wins!').toUpperCase(), {
-        motion: 'victory',
-        color: '#f8d47f',
-        duration: 2750,
-      });
+      table.announceRoundWinner(winner);
       announce(winner + ' wins the round!');
     }
     showResults(table, result);

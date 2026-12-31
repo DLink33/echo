@@ -26,7 +26,7 @@ vi.mock('../src/display.js', async importOriginal => ({
 }));
 
 vi.mock('../src/components/game.js', async importOriginal => {
-  const { boardPoint } = await importOriginal();
+  const { Game, boardPoint } = await importOriginal();
   return {
     boardPoint,
     Game: class {
@@ -42,6 +42,8 @@ vi.mock('../src/components/game.js', async importOriginal => {
         };
       }
       effectMessages = new EffectMessages();
+      announceRoundWinner = Game.prototype.announceRoundWinner;
+      showEffect = Game.prototype.showEffect;
       isPaused = false;
       run = setup.run;
       stop = setup.stop;

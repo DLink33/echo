@@ -47,7 +47,7 @@ test('ending during a presentation cancels the old timers without closing a rema
   const game = begin({ pacing: true });
   const { clock, room, host, table } = game;
   await clock.advance(0);
-  expect(table.presentation).toBe('dealing');
+  expect(table.presentation).toBe('shuffle');
   end(game);
   host.send('start');
   const current = room.table;

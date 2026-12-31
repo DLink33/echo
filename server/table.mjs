@@ -90,6 +90,9 @@ export class Table {
         ? {
             onPresentation: (type, ms, signal, card) =>
               this.present(type, ms, signal, card),
+            onEffect: (text, style) => {
+              if (!this.fast) this.event({ type: 'banner', text, style });
+            },
           }
         : {}),
     });
@@ -110,13 +113,21 @@ export class Table {
   start() {
     this.room.phase = 'playing';
     this.outcome = null;
+    this.completedResult = null;
     this.ready.clear();
     this.clearReadiness();
     this.game.resetDeck(this.match.roundSetup);
     this.tokens = this.roster.map(() => new Map());
+    const controller = new AbortController();
+    this.dealController = controller;
     this.run(async () => {
-      if (this.match.round > 1) await this.game.shuffleDeck();
-      return this.game.deal({ dealMethod: 'round-robin' });
+      if (this.pacing || this.match.round > 1)
+        await this.game.shuffleDeck({
+          signal: controller.signal,
+          reshuffle: this.match.round > 1,
+        });
+      if (!controller.signal.aborted)
+        await this.game.deal({ dealMethod: 'round-robin' });
     });
   }
 
@@ -127,6 +138,8 @@ export class Table {
     if (seat !== -1) publicEvent.row = this.roster[seat].row;
     if (['opening', 'play', 'shield', 'discard', 'echo-reveal'].includes(type))
       publicEvent.card = face(card);
+    if (type === 'banner')
+      Object.assign(publicEvent, { text: event.text, style: event.style });
     if (type === 'draw') publicEvent.count = event.drawn;
     if (type === 'refresh') {
       publicEvent.count = event.cards.length;
@@ -145,12 +158,23 @@ export class Table {
     if (this.stopped || this.fast) return;
     this.presentation = type;
     this.animation = { id: ++this.presentationId, type, ms };
+    const row = player =>
+      this.roster[this.game.echo.players.indexOf(player)]?.row ?? null;
     if (Array.isArray(detail)) this.animation.cards = detail.map(face);
-    else if (type === 'color') this.animation.color = detail;
-    else if (type === 'draw-banner') this.animation.count = detail;
-    else if (type === 'battle-totals') {
-      const row = player =>
-        this.roster[this.game.echo.players.indexOf(player)]?.row ?? null;
+    else if (type === 'banner') this.animation.effect = detail;
+    else if (type === 'mimic') this.animation.rank = detail.rank;
+    else if (type === 'shuffle' || type === 'refill')
+      this.animation.count = detail.count;
+    else if (type === 'echo-land') this.animation.flightMs = detail.flightMs;
+    else if (type === 'refresh-discard' || type === 'shield')
+      this.animation.row = row(detail);
+    else if (type === 'echo-bomb-victory') {
+      this.animation.cards = detail.cards.map(face);
+      this.animation.effect = {
+        text: detail.text,
+        style: { motion: 'impact' },
+      };
+    } else if (type === 'battle-totals') {
       this.animation.totals = detail.totals.map(({ player, total }) => ({
         row: row(player),
         total,
@@ -220,9 +244,26 @@ export class Table {
       const result = this.match.settle(this.outcome);
       if (result) {
         this.room.award(this.roster[result.winnerSeat].row, result.award);
-        return result.finished
-          ? this.finish(result.winnerSeat, result.reason)
-          : this.intermission(result);
+        this.completedResult = result;
+        if (this.fast) return this.completeRound(result);
+        this.busy = true;
+        const { signal } = this.game.roundController;
+        const name = this.match.participants[result.winnerSeat].name;
+        return this.game
+          .announceRoundWinner(name, signal)
+          .then(() => {
+            if (this.stopped) return;
+            this.busy = false;
+            this.completeRound(result);
+          })
+          .catch(error => {
+            if (!signal.aborted) {
+              console.error('Unexpected ECHO presentation failure', error);
+              this.closeRoom(
+                'The game could not continue. Create a new lobby to play again.'
+              );
+            }
+          });
       }
     }
     if (this.reviewSeat !== undefined) {
@@ -267,6 +308,13 @@ export class Table {
               : base;
     this.remainingTurn = null;
     this.openDecision(kind, this.active, duration);
+  }
+
+  completeRound(result) {
+    if (result.finished) return this.finish(result.winnerSeat, result.reason);
+    if (this.match.activeSeats.length === 1)
+      return this.finish(this.match.activeSeats[0], 'forfeit');
+    this.intermission(result);
   }
 
   intermission(result) {
@@ -506,6 +554,8 @@ export class Table {
     if (type === 'end-game') {
       if (session !== this.room.host)
         throw new RequestError('Only the host can end the game.');
+      if (this.completedResult?.finished)
+        return this.completeRound(this.completedResult);
       return this.returnToLobby(null, 'ended');
     }
     if (type === 'ready' && this.room.phase === 'intermission') {
@@ -718,6 +768,7 @@ export class Table {
 
   stop() {
     this.stopped = true;
+    this.dealController?.abort();
     this.clearDecision();
     this.clearReadiness();
     this.game.cancelRound();
@@ -726,6 +777,7 @@ export class Table {
   view(session) {
     const seat = this.seatOf(session);
     const { players, deck } = this.game.echo;
+    const { powerSurge } = this.game;
     const player = players[seat];
     const active = this.active;
     const pending = this.pending;
@@ -769,10 +821,16 @@ export class Table {
       })),
       top: face(top),
       rank: this.game.mimicRank,
+      topMimicRank: this.game.mimicFaces.get(top),
       color: this.game.activeColor,
       stock: deck.drawableCount,
+      stockCards: deck.drawPile.cards.length,
       trap: this.game.trap,
-      surge: this.game.powerSurge?.multiplier ?? null,
+      surge: powerSurge?.multiplier ?? null,
+      surgeStatus: powerSurge && {
+        turnsRemaining: powerSurge.turnsRemaining,
+        owner: this.roster[players.indexOf(powerSurge.owner)].row,
+      },
       armed: Boolean(this.game.pendingBomb),
       fusing: this.pending?.kind === 'detonate',
       events: this.events,

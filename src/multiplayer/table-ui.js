@@ -5,7 +5,7 @@ import {
   standingsTable,
 } from '../components/match-ui.js';
 import { clearCanvas, drawBg, drawCardPreview } from '../display.js';
-import { currentTurnMessage } from '../turn-message.js';
+import { currentTurnMessage, effectMessages } from '../turn-message.js';
 import { describeCard } from '../components/card-help.js';
 import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
@@ -172,17 +172,10 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
     if (table.pending?.kind === 'bomb') return 'Counter the Bomb or concede.';
     if (table.pending?.kind === 'turn') return 'Your turn';
     if (table.presentation === 'dealing') return 'Dealing cards…';
-    const banners = {
-      'draw-banner': 'Forced draw',
-      fusion: 'Echo Bomb fusion',
-      reversed: 'Reversed',
-      skipped: 'Skipped',
-      'echo-reveal': 'Echo replay',
-      battle: 'Battle',
-      shield: 'Blocked',
-    };
+    if (table.presentation === 'shuffle') return 'Shuffling…';
+    if (table.presentation === 'refill') return 'Refilling the draw pile…';
     if (table.resolving)
-      return banners[table.presentation] ?? 'Resolving play…';
+      return table.animation?.effect?.text ?? 'Resolving play…';
     const active = table.seats.find(seat => seat.row === table.active);
     return active ? seatName(active) + '’s turn' : 'Preparing the round…';
   }
@@ -304,7 +297,7 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         game.touchCard || game.comboSelection ? currentTurnMessage(game) : '',
         'online-hint'
       ),
-      ...(table.effect ? [element('p', table.effect)] : []),
+      ...effectMessages(game).map(message => element('p', message)),
     ];
   }
 

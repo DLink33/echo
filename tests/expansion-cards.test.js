@@ -1349,11 +1349,9 @@ test('a forced draw and its Trap penalty finish their banners and flights before
   expect(finalFlight).toHaveBeenCalledOnce();
   expect(glow).not.toHaveBeenCalled();
   expect(game.activePlayer).toBe(attacker);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(finalFlight).toHaveBeenCalledTimes(2);
-  expect(glow).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(350);
+  await vi.runAllTimersAsync();
   expect(await play).toBe(true);
+  expect(finalFlight).toHaveBeenCalledOnce();
   expect(defender.hand.cards).toHaveLength(6);
   expect(game.activePlayer).toBe(next);
   expect(glow).toHaveBeenCalledExactlyOnceWith(next, undefined, false);
@@ -1512,7 +1510,7 @@ test('an unused Power Surge stays active on its owner’s next turn and one turn
   const message = vi.spyOn(game.effectMessages, 'show');
   expect(await other.playCard(drawn)).toBe(true);
   expect(game.powerSurge).toBeNull();
-  expect(message).toHaveBeenCalledExactlyOnceWith('SURGE EXPIRED');
+  expect(message).toHaveBeenCalledExactlyOnceWith('SURGE EXPIRED', undefined);
   expect(game.debugHistory.actions.at(-1).powerSurgeExpired).toBe(true);
 });
 

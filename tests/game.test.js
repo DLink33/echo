@@ -775,7 +775,10 @@ test.each([0, 1])(
     expect(card.faceUp).toBe(false);
 
     const draw = game.drawCards(players[seat]);
-    expect(card.transform.dest).toEqual(players[seat].hand.pos);
+    const player = players[seat];
+    const slot = player.hand.cards.indexOf(card);
+    expect(card.transform.dest).toEqual(player.calculateCardPositions()[slot]);
+    expect(card.transform.dest).not.toEqual(player.hand.pos);
     expect(card.faceUp).toBe(seat === 0);
     expect(deck.drawPile.cards.at(-1).faceUp).toBe(false);
     await vi.runAllTimersAsync();

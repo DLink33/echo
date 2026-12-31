@@ -1,6 +1,6 @@
 import { DISPLAY_FONT } from '../display.js';
 
-const DURATION = 1200;
+export const EFFECT_DURATION = 1200;
 const FADE_START = 0.35;
 const RISE = 52;
 
@@ -159,7 +159,10 @@ export class EffectMessages {
     return this.queue.some(message => message.text === text);
   }
 
-  show(text, { motion = 'rise', color = '#fff', duration = DURATION } = {}) {
+  show(
+    text,
+    { motion = 'rise', color = '#fff', duration = EFFECT_DURATION } = {}
+  ) {
     const message = { text, motion, color, duration };
     this.queue.push(message);
     return message;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CanvasGame } from '../src/multiplayer/canvas-game.js';
 import { loadGameArt } from '../src/display.js';
 import { Game } from '../src/components/game.js';
-import { act, arrange, begin } from './multiplayer-fixture.js';
+import { act, arrange, begin, play } from './multiplayer-fixture.js';
 
 const canvas = { width: 500, height: 500, clientWidth: 500, clientHeight: 500 };
 beforeEach(async () => {
@@ -199,5 +199,86 @@ test('sorting mid-deal still lands every card in the Solo hand', async () => {
   game.local.toggleHandSort();
   for (const card of game.local.hand.cards) {
     expect(card.transform.dest.y).toBe(game.local.pos.y);
+  }
+});
+
+test('a remote Mimic uses the shared dissolve and retains its assigned rank', async () => {
+  const t = await arrange(begin(), {
+    hands: [['mimic:red', blue], [blue]],
+    discard,
+  });
+  const { table, clock } = t;
+  const viewer = t.humans[1];
+  const { game } = connect(viewer);
+  table.pacing = true;
+  table.game.onPresentation = (...args) => table.present(...args);
+  play(t, 0, { rank: 7 });
+  await clock.advance(0);
+  const discarding = viewer.view.room.table;
+  expect(discarding.animation.type).toBe('discard');
+  game.apply(discarding, true);
+  const mimic = game.echo.deck.discardPile.cards.at(-1);
+  expect(game.mimicFaces.get(mimic)).toBeUndefined();
+
+  await clock.advance(discarding.animation.ms);
+  const banner = viewer.view.room.table;
+  expect(banner.animation.effect.text).toBe('MIMIC');
+  game.apply(banner, true);
+  await clock.advance(banner.animation.ms);
+  const dissolving = viewer.view.room.table;
+  expect(dissolving.animation).toMatchObject({ type: 'mimic', rank: 7 });
+  game.apply(dissolving, true);
+  expect(game.mimicTransform).toMatchObject({ card: mimic, rank: 7 });
+
+  await clock.advance(dissolving.animation.ms);
+  game.apply(viewer.view.room.table, true);
+  expect(game.mimicFaces.get(mimic)).toBe(7);
+});
+
+test('an opponent refresh discards their backs before drawing new ones', async () => {
+  const t = await arrange(begin(), {
+    hands: [['refresh', red, blue], [blue]],
+    discard,
+  });
+  const { table, clock } = t;
+  const viewer = t.humans[1];
+  const { game } = connect(viewer);
+  table.pacing = true;
+  table.game.onPresentation = (...args) => table.present(...args);
+  const opponent = game.playerAt(0);
+
+  play(t, 0);
+  await clock.advance(0);
+  game.apply(viewer.view.room.table, true);
+  await clock.advance(table.animation.ms);
+  expect(table.animation.effect.text).toBe('HAND REFRESH');
+  game.apply(viewer.view.room.table, true);
+  const oldHand = [...opponent.hand.cards];
+  await clock.advance(table.animation.ms);
+
+  const returning = viewer.view.room.table;
+  expect(returning.animation).toMatchObject({
+    type: 'refresh-discard',
+    row: 0,
+  });
+  expect(returning.animation.cards).toBeUndefined();
+  game.apply(returning, true);
+  expect(opponent.hand.cards).toEqual([]);
+  for (const card of oldHand) {
+    expect(game.actors).toContain(card);
+    expect(card.faceUp).toBe(false);
+    expect(card.transform.dest).toEqual(game.echo.deck.discardPile.pos);
+  }
+
+  await clock.advance(returning.animation.ms);
+  const drawing = viewer.view.room.table;
+  expect(drawing.animation.type).toBe('draw');
+  game.apply(drawing, true);
+  expect(opponent.hand.cards).toHaveLength(2);
+  const positions = opponent.calculateCardPositions();
+  for (const [index, card] of opponent.hand.cards.entries()) {
+    expect(card.faceUp).toBe(false);
+    expect(card.pos).toEqual(game.echo.deck.drawPile.pos);
+    expect(card.transform.dest).toEqual(positions[index]);
   }
 });
