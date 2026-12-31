@@ -184,6 +184,7 @@ async function loadMenu(mode = 'quick') {
     'ticket-reset-dialog',
     'ticket-reset-error',
     'reset-tickets',
+    'help-colorblind',
     'cancel-ticket-reset',
     'confirm-ticket-reset',
     'round-label',
@@ -327,16 +328,18 @@ test.each([
   );
 });
 
-test('Solo tickets appear when opening setup and reset only after confirmation', async () => {
+test('positive lifetime tickets appear on the menu and reset only after confirmation', async () => {
   const { button, soloPlay, elements, storage } = await loadMenu();
   const badge = elements['#lifetime-tickets'];
   const dialog = elements['#ticket-reset-dialog'];
   const preference = storage.get('echo.preferences');
+  expect(badge.hidden).toBe(true);
   storage.set('echo.tickets.previous-match', '12');
   storage.set('echo.online.name', 'Rook');
 
   button.click();
-  expect(badge.hidden).toBe(true);
+  expect(badge.hidden).toBe(false);
+  expect(badge.textContent).toBe('12');
   soloPlay.click();
   expect(badge.hidden).toBe(false);
   expect(badge.textContent).toBe('12');
@@ -350,6 +353,7 @@ test('Solo tickets appear when opening setup and reset only after confirmation',
   elements['#confirm-ticket-reset'].click();
   expect(dialog.open).toBe(false);
   expect(badge.textContent).toBe('0');
+  expect(badge.hidden).toBe(true);
   expect(storage.has('echo.tickets.previous-match')).toBe(false);
   expect(storage.get('echo.preferences')).toBe(preference);
   expect(storage.get('echo.online.name')).toBe('Rook');
@@ -711,7 +715,8 @@ test('the winner menu starts a fresh configured game or returns to Start', async
 
 test('Help uses color-neutral rules and cycles each colored card preview while open', async () => {
   vi.useFakeTimers();
-  const { button, soloPlay, helpButton, dialog, guide } = await loadMenu();
+  const { button, soloPlay, helpButton, dialog, guide, elements, storage } =
+    await loadMenu();
   button.click();
   soloPlay.click();
   helpButton.click();
@@ -808,6 +813,13 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   expect(previews()).toHaveLength(closedCount);
   helpButton.click();
   expect(guide.children).toHaveLength(19);
+  const [toggle] = elements['#help-colorblind'].children;
+  const currentCards = previews().slice(-19);
+  toggle.click();
+  expect(storage.get('echo.colorblind')).toBe('true');
+  expect(previews()).toHaveLength(closedCount + 38);
+  expect(previews().slice(-19)).toEqual(currentCards);
+  expect(dialog.open).toBe(true);
   dialog.close();
 });
 
@@ -853,6 +865,7 @@ test('Elimination shows intermission and deposits the round ticket before contin
     'Round 1 · Player 1 wins'
   );
   expect(elements['#lifetime-tickets'].textContent).toBe('1');
+  expect(elements['#lifetime-tickets'].hidden).toBe(true);
   expect(
     [...storage]
       .filter(([key]) => key.startsWith('echo.tickets.'))

@@ -21,6 +21,7 @@ export function populateCardGuide(list) {
   });
   groups.push([ECHO_BOMB_FACE]);
   const previews = [];
+  let rotatingIndex = 0;
   for (const variants of groups) {
     const [card] = variants;
     const showSurgeTable = card.type === 'powerSurge';
@@ -34,8 +35,8 @@ export function populateCardGuide(list) {
     image.height = 100;
     image.setAttribute('aria-hidden', 'true');
     const ctx = image.getContext('2d');
-    const index = previews.length % variants.length;
-    if (variants.length > 1) previews.push({ ctx, variants, index });
+    const index = variants.length > 1 ? rotatingIndex++ % variants.length : 0;
+    previews.push({ ctx, variants, index });
     drawCardPreview(ctx, variants[index]);
 
     const text = document.createElement('div');
@@ -51,10 +52,17 @@ export function populateCardGuide(list) {
     row.append(image, text);
     list.append(row);
   }
-  return () => {
-    for (const preview of previews) {
-      preview.index = (preview.index + 1) % preview.variants.length;
-      drawCardPreview(preview.ctx, preview.variants[preview.index]);
-    }
+  return {
+    redraw() {
+      for (const { ctx, variants, index } of previews)
+        drawCardPreview(ctx, variants[index]);
+    },
+    advance() {
+      for (const preview of previews) {
+        if (preview.variants.length === 1) continue;
+        preview.index = (preview.index + 1) % preview.variants.length;
+        drawCardPreview(preview.ctx, preview.variants[preview.index]);
+      }
+    },
   };
 }

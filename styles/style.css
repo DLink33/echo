@@ -265,11 +265,14 @@ body {
 }
 
 .help-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   padding-top: 0.75rem;
   border-top: 1px solid #344153;
 }
 
-.help-footer > button {
+.help-footer button {
   min-height: 44px;
 }
 
@@ -613,15 +616,13 @@ body .companion-picker {
 
 #lifetime-tickets {
   position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: calc(100% + 2px);
+  z-index: 1;
+  inset-inline-end: 0.65rem;
+  inset-block-start: 0.65rem;
+  pointer-events: none;
   color: #f8d47f;
   font: 700 0.75rem/1 var(--mono-font);
   font-variant-numeric: tabular-nums;
-}
-
-.game-board:has(#lifetime-tickets:not([hidden])) {
-  margin-block-start: max(var(--label-space), 0.875rem);
 }
 
 #opponent-personalities,

@@ -103,7 +103,7 @@ try {
   let busy = false;
   let spectating = false;
   let skipping = false;
-  let advanceCardPreviews;
+  let cardGuide;
   let previewTimer;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -200,6 +200,7 @@ try {
 
   function updateLifetimeTickets() {
     const total = profile.lifetimeTickets;
+    lifetimeTickets.hidden = total <= 0 || Boolean(game || menu.hidden);
     lifetimeTickets.textContent = String(total);
     lifetimeTickets.setAttribute('aria-label', 'Lifetime tickets: ' + total);
     lifetimeTickets.title = 'Lifetime tickets: ' + total;
@@ -593,6 +594,7 @@ try {
     });
     game = table;
     window.game = table;
+    updateLifetimeTickets();
     moveHistory.length = 0;
     moveLog.node.open = false;
     moveLog.update(moveHistory);
@@ -658,8 +660,7 @@ try {
 
   function setSetupOpen(open) {
     menuOptions.inert = !open;
-    lifetimeTickets.hidden = !open;
-    if (open) updateLifetimeTickets();
+    updateLifetimeTickets();
     startButton.setAttribute('aria-expanded', String(open));
     announce(
       open
@@ -795,8 +796,8 @@ try {
   query('multiplayer-availability').hidden = Boolean(online);
   function openMultiplayer() {
     announce('');
-    lifetimeTickets.hidden = true;
     menu.hidden = true;
+    updateLifetimeTickets();
     online.open();
   }
   if (online?.resume()) openMultiplayer();
@@ -814,12 +815,14 @@ try {
   helpButton.addEventListener('click', () => {
     if (helpDialog.open) return;
     query('touch-controls-help').hidden = !(navigator.maxTouchPoints > 0);
-    advanceCardPreviews ??= populateCardGuide(
-      document.querySelector('#help-cards')
+    if (cardGuide) cardGuide.redraw();
+    else cardGuide = populateCardGuide(query('help-cards'));
+    query('help-colorblind').replaceChildren(
+      colorblindToggle(cardGuide.redraw)
     );
     helpDialog.showModal();
     previewTimer = setInterval(() => {
-      if (!reducedMotion?.matches) advanceCardPreviews();
+      if (!reducedMotion?.matches) cardGuide.advance();
     }, 1400);
   });
   helpDialog.addEventListener('close', () => {
