@@ -1261,29 +1261,31 @@ export class Game {
     }
 
     const method =
-      dealMethod ??
-      (elimination || randInt(0, 1) === 0 ? 'round-robin' : 'batch');
-    if (method === 'batch') {
-      await this.echo.batchDeal(handSizes, dealDuration, signal);
-    } else {
-      const order = elimination
+      dealMethod ?? (deck.random() < 0.5 ? 'batch' : 'round-robin');
+    await this.echo.dealHands(handSizes, {
+      method,
+      duration: dealDuration,
+      signal,
+      order: elimination
         ? clockwiseDealOrder(setup.dealer, players.length)
-        : undefined;
-      await this.echo.roundRobinDeal(handSizes, dealDuration, signal, order);
-    }
+        : undefined,
+      onArrival: this.onPresentation
+        ? duration => this.onPresentation('dealing', duration, signal)
+        : undefined,
+    });
     signal.throwIfAborted();
 
     if (reservedOpening) deck.drawPile.cards.push(reservedOpening);
     let firstSeat = elimination
-      ? clockwiseSeat(setup.dealer, players.length, setup.activeSeats)
-      : players.findIndex(player => player.hand.cards.length > 0);
+      ? clockwiseSeat(
+          setup.dealer,
+          players.length,
+          setup.activeSeats.filter(seat => !players[seat].departed)
+        )
+      : players.findIndex(
+          player => !player.departed && player.hand.cards.length > 0
+        );
     this.onEvent?.({ type: 'deal', players });
-    if (this.onPresentation)
-      await this.onPresentation(
-        'dealing',
-        Math.max(...handSizes) * DRAW_DURATION,
-        signal
-      );
     const openingCard = this.selectOpeningCard();
     this.onEvent?.({ type: 'opening', card: openingCard });
     if (openingCard) {
@@ -1293,7 +1295,7 @@ export class Game {
     }
     signal.throwIfAborted();
 
-    if (firstSeat !== -1 && openingCard) {
+    if (firstSeat != null && firstSeat !== -1 && openingCard) {
       const firstPlayer = players[firstSeat];
       switch (openingCard.type) {
         case 'skip':

@@ -254,8 +254,11 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
     current.append(clock(table.deadline, table.pausedAt));
     const actions = element('div', undefined, 'match-actions');
     actions.append(menuButton);
-    if (room.table.hand.length)
-      actions.append(button('Sort', () => game.sortHand()));
+    if (room.table.hand.length) {
+      const sortButton = button('Sort', () => game.sortHand());
+      sortButton.classList.add('touch-sort');
+      actions.append(sortButton);
+    }
     if (table.pending?.kind === 'review')
       actions.append(
         button('Keep Player', () => command('keep-player'), !connected),

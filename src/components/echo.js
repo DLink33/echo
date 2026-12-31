@@ -118,34 +118,31 @@ export class Echo {
     // Set the first player as the user
     this.players[0].isUser = !this.headless;
   }
-  async batchDeal(
-    handSizes = this.players.map(() => this.handSize),
-    duration = 150,
-    signal
-  ) {
-    for (const [index, player] of this.players.entries()) {
-      const cardCount = handSizes[index];
-      if (cardCount > 0) {
-        await this.deck.drawCards(player.hand, cardCount, duration, signal);
-      }
+  async dealHands(
+    handSizes,
+    {
+      method,
+      duration = method === 'batch' ? 150 : 165,
+      signal,
+      order = this.players.map((_, seat) => seat),
+      onArrival,
     }
-  }
-  async roundRobinDeal(
-    handSizes = this.players.map(() => this.handSize),
-    duration = 165,
-    signal,
-    order = this.players.map((_, seat) => seat)
   ) {
-    const rounds = Math.max(...handSizes);
-    for (let round = 0; round < rounds; round++) {
+    const batch = method === 'batch';
+    const passes = batch ? 1 : Math.max(...handSizes);
+    for (let pass = 0; pass < passes; pass++) {
       for (const seat of order) {
-        if (round < handSizes[seat]) {
-          await this.deck.drawCards(
-            this.players[seat].hand,
+        const count = batch ? handSizes[seat] : Number(pass < handSizes[seat]);
+        const player = this.players[seat];
+        for (let card = 0; card < count; card++) {
+          if (player.departed) break;
+          const drawn = await this.deck.drawCards(
+            player.hand,
             1,
             duration,
             signal
           );
+          if (drawn && onArrival) await onArrival(duration);
         }
       }
     }

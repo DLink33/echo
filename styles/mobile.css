@@ -5,8 +5,14 @@
   user-select: none;
 }
 
-#sort-button {
+.touch-sort {
   display: none;
+}
+
+@media (pointer: coarse) {
+  .touch-sort:not([hidden]) {
+    display: block;
+  }
 }
 
 .card-preview button {
@@ -73,10 +79,6 @@
 
   .match-hud button {
     flex: 1;
-  }
-
-  #sort-button:not([hidden]) {
-    display: block;
   }
 
   #round-label {

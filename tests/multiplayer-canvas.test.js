@@ -282,3 +282,36 @@ test('an opponent refresh discards their backs before drawing new ones', async (
     expect(card.transform.dest).toEqual(positions[index]);
   }
 });
+
+test.each([
+  [0.25, 150, [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1]],
+  [0.75, 165, Array.from({ length: 14 }, (_, index) => index % 2)],
+])(
+  'multiplayer sends each arrival in the shared deal order for random value %s',
+  async (roll, duration, order) => {
+    const { host, table, clock } = begin({ pacing: true });
+    table.game.echo.deck.random = () => roll;
+    const { game } = connect(host);
+    await clock.advance(1580);
+    const counts = [0, 0];
+    for (const row of order) {
+      const view = host.view.room.table;
+      const player = game.playerAt(row);
+      const before = new Set(player.hand.cards);
+      game.apply(view, true);
+      counts[row]++;
+      expect(view.animation).toMatchObject({ type: 'dealing', ms: duration });
+      expect(view.seats.map(seat => seat.count)).toEqual(counts);
+      expect(view.pending).toBeNull();
+
+      const index = player.hand.cards.findIndex(card => !before.has(card));
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(player.hand.cards[index].transform.dest).toEqual(
+        player.calculateCardPositions()[index]
+      );
+      expect(player.hand.cards[index].faceUp).toBe(row === host.view.room.you);
+      await clock.advance(duration);
+    }
+    expect(host.view.room.table.animation.type).toBe('opening');
+  }
+);

@@ -2,7 +2,7 @@
 
 ### Gameplay
 
-- [x] Come up with more special Echo cards and their effects
+- [ ] Come up with more special Echo cards and their effects
 
 - [ ] Perform a study to see if making it so you don't have to have one of each color but simply 4 of a kind to make the special echo cards instead of 1 of each color. Or having 3 of different colors of the same kind. Create a probabiliy study for the bomb cards with and without the demolition expert to test this.
 - [ ] Verify the power surge skip and reverse mechanics (I feel like the skip X4 doesn't work right)
@@ -26,14 +26,15 @@
 
 ### Networking / Multiplayer
 
-- [ ] The host of a game should have the ability to end the game in their menu and bring the players back to the lobby.
-- [ ] The way the draw animation works is different now. It use to go into the hand before then sorting. But in the multiplayer it seems to have changed. To going to the appropriate parts of the hand first. I would like this sorting animation implemented for the single player as well if it isnt already. They should reference the same method in the code. Please don't make redundant methods for this.
+- [x] The host of a game should have the ability to end the game in their menu and bring the players back to the lobby.
+- [x] The way the draw/deal cards animations work is different in the multiplayer. It use to go into the hand before then sorting. But in the multiplayer it seems to have changed. To going to the appropriate parts of the hand first. I would like this sorting animation implemented for the single player as well if it isnt already. They should reference the same method in the code. Please don't make redundant methods for this.
 - [ ] Remove the Sort button from the side menu for non-mobile user. Only mobile users should see that option.
-- [ ] Where the players are drawn are not correct. If we are from the persepctive of player 1, and player 2 is on the left side of the canvas, then from the perspective of player 2, player 1 should be on the right side of the canvas. Right now it is opposite.
-- [ ] Lobbies that are in the middle of a match should still be viewable from the list of lobbies. Instead of labeling all of the lobbies as "Open Lobbies" just have a table of lobbies, where there is a status of number of players. If the lobby is full, then it is full and not joinable, if it is in a match it is not joinable.
-- [ ] After a player wins a round, the "PLAYER X WINS!" effect message should be displayed just like in the single player mode.
-- [ ] The lobby UI doesn't appear to be centered in the middle of the browser doc. please center it. Similarily, align the table summary with the top of the canvas when it is draw next to it on the left side.
-- [ ] The mimic animation for the mimic card from the single player doesn't work in the multiplayer. It should be using the same methods as the single player.
+- [x] Where the players are placed around the canvas are not correct. If we are from the persepctive of player 1, and player 2 is on the left side of the canvas, then from the perspective of player 2, player 1 should be on the right side of the canvas. Right now it is opposite.
+- [x] Lobbies that are in the middle of a match should still be viewable from the list of lobbies. Instead of labeling all of the lobbies as "Open Lobbies" just have a table of lobbies, where there is a status of number of players. If the lobby is full, then it is full and not joinable, if it is in a match it is not joinable.
+- [x] After a player wins a round, the "PLAYER X WINS!" effect message should be displayed just like in the single player mode.
+- [x] The lobby UI doesn't appear to be centered in the middle of the browser doc. please center it. Similarily, align the table summary with the top of the canvas when it is draw next to it on the left side.
+- [x] The mimic animation for the mimic card from the single player doesn't work in the multiplayer. It should be using the same methods as the single player.
+- [x] I am not seeing the refresh hand discard and draw animation that exists in the single player for the oppenents
 
 ### Publishing
 

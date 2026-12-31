@@ -422,7 +422,8 @@ test.each([
       1
     );
     pile.splice(pile.length - 14, 0, opening);
-    await clock.advance(3035);
+    table.game.echo.deck.random = () => 0.75;
+    await clock.advance(1580 + 14 * 165 + 300);
     await arrange(game, {
       hands: [
         ['sequence:red', 'number:red:7', 'number:blue:8', green],

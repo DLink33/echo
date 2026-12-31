@@ -126,8 +126,7 @@ export class Table {
           signal: controller.signal,
           reshuffle: this.match.round > 1,
         });
-      if (!controller.signal.aborted)
-        await this.game.deal({ dealMethod: 'round-robin' });
+      if (!controller.signal.aborted) await this.game.deal();
     });
   }
 
