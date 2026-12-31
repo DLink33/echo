@@ -3,6 +3,7 @@ import { DEFAULT_MATCH_SETTINGS } from './match.js';
 
 const PREFERENCES_KEY = 'echo.preferences';
 const TICKET_PREFIX = 'echo.tickets.';
+const TICKET_RESET_KEY = 'echo.ticket-reset';
 
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 
@@ -46,6 +47,9 @@ export class EchoPreferences {
     this.warn = warn;
     this.preferences = { ...DEFAULT_MATCH_SETTINGS };
     this.rewards = new Map();
+    this.awardedTotals = new Map();
+    this.resetBaselines = new Map();
+    this.ticketGeneration = '';
     try {
       this.storage = globalThis.localStorage;
       if (!this.storage) throw new Error('Local storage unavailable');
@@ -59,13 +63,50 @@ export class EchoPreferences {
   }
 
   readRewards() {
+    this.useTicketGeneration(this.storage.getItem(TICKET_RESET_KEY) ?? '');
+    const prefix = this.ticketPrefix;
     for (let i = 0; i < this.storage.length; i++) {
       const key = this.storage.key(i);
-      if (!key?.startsWith(TICKET_PREFIX)) continue;
+      if (!key?.startsWith(prefix)) continue;
       const tickets = Number(this.storage.getItem(key));
       if (positiveInteger(tickets))
         this.rewards.set(key, Math.max(tickets, this.rewards.get(key) ?? 0));
     }
+  }
+
+  get ticketPrefix() {
+    return this.ticketGeneration
+      ? 'echo.tickets-generation.' + this.ticketGeneration + '.'
+      : TICKET_PREFIX;
+  }
+
+  useTicketGeneration(generation) {
+    if (generation === this.ticketGeneration) return;
+    this.ticketGeneration = generation;
+    this.rewards.clear();
+    this.resetBaselines = new Map(this.awardedTotals);
+  }
+
+  resetLifetimeTickets() {
+    const generation =
+      globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random();
+    const previousPrefix = this.ticketPrefix;
+    try {
+      this.storage?.setItem(TICKET_RESET_KEY, generation);
+    } catch {
+      this.warn();
+      return false;
+    }
+    this.useTicketGeneration(generation);
+    try {
+      for (let i = (this.storage?.length ?? 0) - 1; i >= 0; i--) {
+        const key = this.storage.key(i);
+        if (key?.startsWith(previousPrefix)) this.storage.removeItem(key);
+      }
+    } catch {
+      this.warn();
+    }
+    return true;
   }
 
   get lifetimeTickets() {
@@ -86,7 +127,18 @@ export class EchoPreferences {
   }
 
   award(matchId, tickets) {
-    const key = TICKET_PREFIX + matchId;
+    try {
+      if (this.storage)
+        this.useTicketGeneration(this.storage.getItem(TICKET_RESET_KEY) ?? '');
+    } catch {
+      this.warn();
+    }
+    this.awardedTotals.set(
+      matchId,
+      Math.max(tickets, this.awardedTotals.get(matchId) ?? 0)
+    );
+    tickets -= this.resetBaselines.get(matchId) ?? 0;
+    const key = this.ticketPrefix + matchId;
     if (tickets <= (this.rewards.get(key) ?? 0)) return;
     this.rewards.set(key, tickets);
     // Each match owns its entry, so simultaneous matches in separate tabs can both pay out.

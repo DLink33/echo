@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { EffectMessages } from '../src/components/effect-messages.js';
-import { normalizePreferences } from '../src/components/echo-preferences.js';
+import {
+  EchoPreferences,
+  normalizePreferences,
+} from '../src/components/echo-preferences.js';
 
 const setup = vi.hoisted(() => ({
   drawBg: vi.fn(),
@@ -178,6 +181,11 @@ async function loadMenu(mode = 'quick') {
     'carryover-setting',
     'restore-defaults',
     'lifetime-tickets',
+    'ticket-reset-dialog',
+    'ticket-reset-error',
+    'reset-tickets',
+    'cancel-ticket-reset',
+    'confirm-ticket-reset',
     'round-label',
     'match-standings',
     'standings-head',
@@ -241,6 +249,7 @@ async function loadMenu(mode = 'quick') {
     key: index => [...storage.keys()][index],
     getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
   });
   vi.stubGlobal('requestAnimationFrame', callback => frames.push(callback));
   let finishShuffle;
@@ -316,6 +325,48 @@ test.each([
   expect(normalizePreferences({ difficulty }).personalities).toEqual(
     Array(3).fill(personality)
   );
+});
+
+test('Solo tickets appear when opening setup and reset only after confirmation', async () => {
+  const { button, soloPlay, elements, storage } = await loadMenu();
+  const badge = elements['#lifetime-tickets'];
+  const dialog = elements['#ticket-reset-dialog'];
+  const preference = storage.get('echo.preferences');
+  storage.set('echo.tickets.previous-match', '12');
+  storage.set('echo.online.name', 'Rook');
+
+  button.click();
+  expect(badge.hidden).toBe(true);
+  soloPlay.click();
+  expect(badge.hidden).toBe(false);
+  expect(badge.textContent).toBe('12');
+  elements['#reset-tickets'].click();
+  expect(dialog.open).toBe(true);
+  elements['#cancel-ticket-reset'].click();
+  expect(dialog.open).toBe(false);
+  expect(badge.textContent).toBe('12');
+
+  elements['#reset-tickets'].click();
+  elements['#confirm-ticket-reset'].click();
+  expect(dialog.open).toBe(false);
+  expect(badge.textContent).toBe('0');
+  expect(storage.has('echo.tickets.previous-match')).toBe(false);
+  expect(storage.get('echo.preferences')).toBe(preference);
+  expect(storage.get('echo.online.name')).toBe('Rook');
+  elements['#solo-back'].click();
+  expect(badge.hidden).toBe(true);
+});
+
+test('an open Solo match credits only newly earned tickets after a reset', async () => {
+  await loadMenu();
+  const firstTab = new EchoPreferences(vi.fn());
+  const otherTab = new EchoPreferences(vi.fn());
+  firstTab.award('existing-match', 3);
+  expect(otherTab.lifetimeTickets).toBe(3);
+  expect(otherTab.resetLifetimeTickets()).toBe(true);
+  expect(firstTab.lifetimeTickets).toBe(0);
+  firstTab.award('existing-match', 4);
+  expect(new EchoPreferences(vi.fn()).lifetimeTickets).toBe(1);
 });
 
 test('Solo move log shows recent moves first and resets for a new match', async () => {
@@ -793,7 +844,7 @@ test('Elimination shows intermission and deposits the round ticket before contin
   expect(elements['#results-title'].textContent).toBe(
     'Round 1 · Player 1 wins'
   );
-  expect(elements['#lifetime-tickets'].textContent).toBe('Lifetime tickets: 1');
+  expect(elements['#lifetime-tickets'].textContent).toBe('1');
   expect(
     [...storage]
       .filter(([key]) => key.startsWith('echo.tickets.'))
@@ -812,5 +863,5 @@ test('Elimination shows intermission and deposits the round ticket before contin
   expect(elements['#results-title'].textContent).toBe(
     'Echo Bomb Victory · Player 1'
   );
-  expect(elements['#lifetime-tickets'].textContent).toBe('Lifetime tickets: 7');
+  expect(elements['#lifetime-tickets'].textContent).toBe('7');
 });

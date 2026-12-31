@@ -22,6 +22,7 @@
         height="500"
         aria-label="Echo card table"
       ></canvas>
+      <output id="lifetime-tickets" aria-label="Lifetime tickets: 0" hidden>0</output>
       <div id="seat-labels" aria-hidden="true"></div>
       <section id="game-menu" class="board-menu" aria-label="Game menu">
         <div class="menu-content">
@@ -39,7 +40,6 @@
           </div>
           <div id="menu-options" inert>
             <div class="menu-option-list">
-              <p id="lifetime-tickets">Lifetime tickets: 0</p>
               <label class="menu-setting">
                 <span>Game Mode</span>
                 <select id="game-mode">
@@ -123,6 +123,18 @@
           </ul>
           <h3>Card guide</h3>
           <ul id="help-cards"></ul>
+          <footer class="help-footer">
+            <button id="reset-tickets" class="action-danger" type="button">Reset Lifetime Tickets</button>
+          </footer>
+        </div>
+      </dialog>
+      <dialog id="ticket-reset-dialog" class="match-dialog" aria-labelledby="ticket-reset-title" aria-describedby="ticket-reset-message">
+        <h2 id="ticket-reset-title">Reset lifetime tickets?</h2>
+        <p id="ticket-reset-message">This sets your Solo Play lifetime tickets to zero. This action cannot be undone.</p>
+        <p id="ticket-reset-error" role="alert" hidden>Lifetime tickets could not be reset. Try again when browser storage is available.</p>
+        <div class="match-actions">
+          <button id="cancel-ticket-reset" type="button" autofocus>Cancel</button>
+          <button id="confirm-ticket-reset" class="action-danger" type="button">Reset Tickets</button>
         </div>
       </dialog>
       <p id="game-status" class="visually-hidden" role="status">

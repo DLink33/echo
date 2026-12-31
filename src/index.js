@@ -48,6 +48,7 @@ const personalityControls = [];
 const opponents = document.querySelector('#opponent-count');
 const helpButton = document.querySelector('#help-button');
 const helpDialog = document.querySelector('#help-dialog');
+const ticketResetDialog = document.querySelector('#ticket-reset-dialog');
 const statusText = document.querySelector('#game-status-text');
 const wildColorStatus = document.querySelector('#wild-color-status');
 
@@ -62,6 +63,7 @@ const carryoverMode = query('carryover-mode');
 const carryoverLimit = query('carryover-limit');
 const hud = query('match-hud');
 const liveMoves = query('match-moves');
+const lifetimeTickets = query('lifetime-tickets');
 const moveLog = createMoveLog();
 const moveHistory = [];
 const results = query('match-results');
@@ -192,8 +194,10 @@ try {
   displayPreferences();
 
   function updateLifetimeTickets() {
-    query('lifetime-tickets').textContent =
-      'Lifetime tickets: ' + profile.lifetimeTickets;
+    const total = profile.lifetimeTickets;
+    lifetimeTickets.textContent = String(total);
+    lifetimeTickets.setAttribute('aria-label', 'Lifetime tickets: ' + total);
+    lifetimeTickets.title = 'Lifetime tickets: ' + total;
   }
   updateLifetimeTickets();
 
@@ -649,6 +653,8 @@ try {
 
   function setSetupOpen(open) {
     menuOptions.inert = !open;
+    lifetimeTickets.hidden = !open;
+    if (open) updateLifetimeTickets();
     startButton.setAttribute('aria-expanded', String(open));
     announce(
       open
@@ -783,6 +789,7 @@ try {
   query('multiplayer-availability').hidden = Boolean(online);
   function openMultiplayer() {
     announce('');
+    lifetimeTickets.hidden = true;
     menu.hidden = true;
     online.open();
   }
@@ -811,6 +818,22 @@ try {
   });
   helpDialog.addEventListener('close', () => {
     clearInterval(previewTimer);
+  });
+  const resetError = query('ticket-reset-error');
+  query('reset-tickets').addEventListener('click', () => {
+    resetError.hidden = true;
+    ticketResetDialog.showModal();
+  });
+  query('cancel-ticket-reset').addEventListener('click', () =>
+    ticketResetDialog.close()
+  );
+  query('confirm-ticket-reset').addEventListener('click', () => {
+    if (!profile.resetLifetimeTickets()) {
+      resetError.hidden = false;
+      return;
+    }
+    updateLifetimeTickets();
+    ticketResetDialog.close();
   });
   startButton.disabled = false;
   helpButton.disabled = false;
