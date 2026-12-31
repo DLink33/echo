@@ -131,15 +131,17 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
 
   function menu() {
     const controls = element('div', undefined, 'online-actions');
+    const sortButton = button(sort ? 'Sort by Color' : 'Sort by Value', () => {
+      if (game) game.sortHand();
+      else {
+        sort = !sort;
+        preference('sort', sort);
+      }
+      controls.closest('dialog').close();
+    });
+    sortButton.classList.add('touch-sort');
     controls.append(
-      button(sort ? 'Sort by Color' : 'Sort by Value', () => {
-        if (game) game.sortHand();
-        else {
-          sort = !sort;
-          preference('sort', sort);
-        }
-        controls.closest('dialog').close();
-      }),
+      sortButton,
       ...(room.you === 0 ? [button('End Game', endGame, !connected)] : []),
       button('Leave Table', leave)
     );

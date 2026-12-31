@@ -23,12 +23,13 @@
 - [ ] Add a "Tap to Play" under the discard pile for touch screens, so when a card is selected, there is an indication that the discard pile must be tapped again. This should obviously apply to both the single player and the multiplayer.
 - [ ] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal. Display lifetime tickets with a small number just above the upper right corner of the canvas instead of the menu screen. Have it only display once entered into the Solo Play menu.
 - [ ] There are still visual bugs when clicking the menu during card play. Clicking teh menus should not attempt to stop the animations and instead only block the move of the current player from happening. This is ofourse for solo play again the computer. IT will be different for multipler where the menu shouldn;t block anything.
+- [ ] Make a better indicator for whose turn it is
 
 ### Networking / Multiplayer
 
 - [x] The host of a game should have the ability to end the game in their menu and bring the players back to the lobby.
 - [x] The way the draw/deal cards animations work is different in the multiplayer. It use to go into the hand before then sorting. But in the multiplayer it seems to have changed. To going to the appropriate parts of the hand first. I would like this sorting animation implemented for the single player as well if it isnt already. They should reference the same method in the code. Please don't make redundant methods for this.
-- [ ] Remove the Sort button from the side menu for non-mobile user. Only mobile users should see that option.
+- [x] Remove the Sort button from the side menu for non-mobile user. Only mobile users should see that option.
 - [x] Where the players are placed around the canvas are not correct. If we are from the persepctive of player 1, and player 2 is on the left side of the canvas, then from the perspective of player 2, player 1 should be on the right side of the canvas. Right now it is opposite.
 - [x] Lobbies that are in the middle of a match should still be viewable from the list of lobbies. Instead of labeling all of the lobbies as "Open Lobbies" just have a table of lobbies, where there is a status of number of players. If the lobby is full, then it is full and not joinable, if it is in a match it is not joinable.
 - [x] After a player wins a round, the "PLAYER X WINS!" effect message should be displayed just like in the single player mode.
