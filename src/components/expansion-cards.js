@@ -40,7 +40,7 @@ function matchesSequenceColor(sequence, card) {
   return sequence.color === 'all' || card.color === sequence.color;
 }
 
-export function canAddCompanion(card, selected, next, fromDiscard = false) {
+export function canAddCompanion(card, selected, next) {
   if (next === card || selected.includes(next)) return false;
   if (card.type === 'bomb') {
     return (
@@ -51,7 +51,7 @@ export function canAddCompanion(card, selected, next, fromDiscard = false) {
 
   if (
     (next.type !== 'number' && next.type !== 'mimic') ||
-    ((fromDiscard || !selected.length) && !matchesSequenceColor(card, next))
+    (!selected.length && !matchesSequenceColor(card, next))
   ) {
     return false;
   }
@@ -63,7 +63,7 @@ export function hasEnoughCompanions(card, selected, fromDiscard = false) {
   return (!fromDiscard && selected.length === 0) || selected.length >= 2;
 }
 
-export function bestCompanions(card, hand, fromDiscard = false) {
+export function bestCompanions(card, hand, { required } = {}) {
   if (card.type === 'bomb') {
     return hand
       .filter(next => canAddCompanion(card, [], next))
@@ -74,15 +74,18 @@ export function bestCompanions(card, hand, fromDiscard = false) {
   const starts = new Map();
   const mimics = [];
   let startingMimic;
+  const remember = (ranks, next) => {
+    if (!required || ranks.get(next.value) !== required)
+      ranks.set(next.value, next);
+  };
   for (const next of hand) {
     const matchesStart = matchesSequenceColor(card, next);
-    if (fromDiscard && !matchesStart) continue;
     if (next.type === 'mimic') {
       mimics.push(next);
       if (matchesStart) startingMimic ??= next;
     } else if (next.type === 'number') {
-      numbers.set(next.value, next);
-      if (matchesStart) starts.set(next.value, next);
+      remember(numbers, next);
+      if (matchesStart) remember(starts, next);
     }
   }
 
@@ -101,6 +104,11 @@ export function bestCompanions(card, hand, fromDiscard = false) {
         const next = numbers.get(rank) ?? availableMimics[mimicIndex++];
         if (!next) break;
         run.push(next);
+      }
+      if (required && !run.includes(required)) {
+        if (required.type !== 'mimic' || run.length < 2) continue;
+        // A Mimic can replace any rank after the color-matched lead.
+        run[1] = required;
       }
       if (run.length > best.length) best = run;
     }

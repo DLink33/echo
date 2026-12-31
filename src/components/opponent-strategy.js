@@ -692,6 +692,7 @@ export function chooseOpponentMove(game, player, personality) {
   const hand = player.hand.cards;
   const playable = hand.filter(card => game.canPlayCard(player, card));
   const discardRun = game.discardRun(player);
+  if (game.echoSequencePending) return discardRun ?? { card: null };
   if (
     (!playable.length && !discardRun) ||
     (game.isBombFinishPending && personality === 'dumb')
@@ -773,7 +774,8 @@ export function chooseOpponentMove(game, player, personality) {
   if (discardRun) {
     const { card, companions } = discardRun;
     moves.push(evaluate(game, context, card, companions));
-    moves.push(evaluate(game, context, card, [...companions].reverse()));
+    if (canAddCompanion(card, [], companions.at(-1)))
+      moves.push(evaluate(game, context, card, [...companions].reverse()));
   }
   const seen = new Set();
   for (const card of playable) {

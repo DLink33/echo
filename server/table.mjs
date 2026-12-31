@@ -294,7 +294,7 @@ export class Table {
       ? 'cpu'
       : bomb
         ? 'bomb'
-        : this.game.drawnCard
+        : this.game.drawnCard || this.game.echoSequencePending
           ? 'follow-up'
           : 'turn';
     const base = this.room.settings.timer * 1000;
@@ -651,6 +651,8 @@ export class Table {
           : !plan.mimicRanks.includes(data.rank)
       )
         throw new RequestError('Choose a legal Mimic rank.');
+      if (plan.echoSource?.type === 'sequence' && pending.deadline !== null)
+        this.remainingTurn = pending.deadline - this.clock.now();
       execute = () =>
         this.game.playCard(player, card, data.color, companions, data.rank);
     } else if (type === 'echo-bomb' && this.game.canPlayEchoBomb(player)) {
@@ -893,6 +895,7 @@ export class Table {
                     .map(card => this.token(seat, card))
                 : [],
               discardRun: turn && Boolean(this.game.discardRun(player)),
+              echoSequence: turn && this.game.echoSequencePending,
               echoBomb: turn && this.game.canPlayEchoBomb(player),
               draw: turn && this.game.canDraw(player),
             }

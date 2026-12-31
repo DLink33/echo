@@ -163,10 +163,25 @@ test('Hand Refresh can refill the draw pile without recycling the top discard', 
   deck.drawPile.cards = [fresh];
   deck.discardPile.cards = [olderDiscard, refresh];
   deck.random = () => 0.99;
+  const observeRefill = vi.fn();
+  deck.onRefill = observeRefill;
+  first.faceUp = second.faceUp = true;
 
-  expect(await deck.refreshHand(hand, 165)).toBe(2);
+  expect(
+    await deck.refreshHand(hand, 165, undefined, undefined, () => {
+      expect(deck.discardPile.cards).toEqual([
+        first,
+        second,
+        olderDiscard,
+        refresh,
+      ]);
+      expect(deck.publicDiscards).toEqual([olderDiscard, refresh]);
+      expect([first, second].every(card => !card.faceUp)).toBe(true);
+    })
+  ).toBe(2);
 
   expect(hand.cards).toEqual([fresh, olderDiscard]);
+  expect(observeRefill).toHaveBeenCalledExactlyOnceWith([olderDiscard], 3);
   expect(deck.discardPile.cards).toEqual([refresh]);
   expect(deck.drawPile.cards).toEqual([first, second]);
   expect(deck.drawPile.cards.every(card => !card.faceUp)).toBe(true);

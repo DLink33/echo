@@ -73,6 +73,7 @@ const STANDARD_ACTION_NAMES = {
 };
 const ECHO_ACTION_TYPES = new Set([
   ...Object.keys(STANDARD_ACTION_NAMES),
+  'sequence',
   'battle',
   'refresh',
   'draw7',
@@ -282,6 +283,7 @@ export class Game {
       !this.roundController ||
       this.playInProgress ||
       this.pendingDraw ||
+      this.echoSequencePending ||
       (this.comboSelection && !this.comboSelection.bombs) ||
       this.isBombFinishPending ||
       this.echo.gameOver
@@ -562,8 +564,7 @@ export class Game {
         canAddCompanion(
           selection.card,
           selection.companions.slice(0, index),
-          card,
-          selection.fromDiscard
+          card
         )
       )
     );
@@ -626,18 +627,13 @@ export class Game {
         )
           return;
         let index = companions.length;
-        if (!canAddCompanion(selection.card, companions, card, fromDiscard)) {
+        if (!canAddCompanion(selection.card, companions, card)) {
           if (!touch || selection.card.type !== 'sequence') return;
           // Restore a missing rank while preserving the order of the other cards.
           index = companions.findIndex((_, position) => {
             const run = companions.toSpliced(position, 0, card);
             return run.every((next, rank) =>
-              canAddCompanion(
-                selection.card,
-                run.slice(0, rank),
-                next,
-                fromDiscard
-              )
+              canAddCompanion(selection.card, run.slice(0, rank), next)
             );
           });
           if (index < 0) return;
@@ -750,11 +746,12 @@ export class Game {
       if (this.echoBombEffect?.bombs.includes(currentActor)) continue;
       const inDiscardPile = visibleDiscards?.has(currentActor);
       const faceUp =
-        revealedHands?.has(currentActor) ||
-        (this.showFaces === false &&
-        (userCards.includes(currentActor) || inDiscardPile)
-          ? true
-          : (this.showFaces ?? currentActor.faceUp));
+        !deck.buried.has(currentActor) &&
+        (revealedHands?.has(currentActor) ||
+          (this.showFaces === false &&
+          (userCards.includes(currentActor) || inDiscardPile)
+            ? true
+            : (this.showFaces ?? currentActor.faceUp)));
       let tilt = 0;
       if (!currentActor.transform.dest) {
         if (currentActor === topDiscard) tilt = surgeTilt;
@@ -880,7 +877,7 @@ export class Game {
         ? `${verb} to draw ${drawCount}`
         : this.isBombFinishPending
           ? 'Let Bomb win'
-          : this.drawnCard || !this.drawableCount
+          : this.drawnCard || this.echoSequencePending || !this.drawableCount
             ? 'Pass turn'
             : `Draw ${drawCount || 1}`;
       const labelOffset = deck.drawPile.cards.length ? 68 : 5;
@@ -1091,6 +1088,7 @@ export class Game {
     this.mimicRank = null;
     this.mimicFaces = new Map();
     this.turnEffect = '';
+    this.echoSequencePending = false;
     this.drawnCard = null;
     this.drawPlayOptions = null;
 
@@ -1459,7 +1457,7 @@ export class Game {
     const hand = this.drawPlayOptions
       ? player.hand.cards.filter(next => this.drawPlayOptions.has(next))
       : player.hand.cards;
-    const companions = bestCompanions(card, hand, true);
+    const companions = bestCompanions(card, hand);
     return companions.length ? { card, companions } : null;
   }
   canPlayCard(player, card) {
@@ -1469,6 +1467,7 @@ export class Game {
       this.activePlayer !== player ||
       this.playInProgress ||
       this.pendingDraw ||
+      this.echoSequencePending ||
       (this.drawPlayOptions && !this.drawPlayOptions.has(card)) ||
       this.echo.gameOver ||
       !player.hand.cards.includes(card)
@@ -1636,7 +1635,7 @@ export class Game {
             (!fromDiscard ||
               !this.drawPlayOptions ||
               this.drawPlayOptions.has(next)) &&
-            canAddCompanion(card, companions.slice(0, index), next, fromDiscard)
+            canAddCompanion(card, companions.slice(0, index), next)
         )
       )
         return null;
@@ -1773,6 +1772,7 @@ export class Game {
       const leadLift = this.cardLiftFor(card, this.getHoverLift());
       this.touchCard = null;
       this.setHoveredCard(null);
+      this.echoSequencePending = false;
       this.drawnCard = null;
       this.drawPlayOptions = null;
       const announceOnFlight = isWild && !chooseAfterRefresh;
@@ -1953,6 +1953,10 @@ export class Game {
     let winner = shieldWinner ?? null;
     if (!winner && !player.hand.cards.length && !canCounterFinish)
       winner = player;
+    this.echoSequencePending =
+      !winner &&
+      echoSource?.type === 'sequence' &&
+      Boolean(this.discardRun(player));
     this.opponentMemory.observePlay(player, bundle, playedWildColor);
     this.debugHistory?.record(before, {
       player: player.name,
@@ -1964,10 +1968,15 @@ export class Game {
       target: resolvedDrawPenalty?.player.name ?? nextPlayer?.name,
       won: winner === player,
       powerSurgeExpired:
-        !winner && Boolean(nextPlayer) && this.powerSurge?.turnsRemaining === 1,
+        !winner &&
+        !this.echoSequencePending &&
+        Boolean(nextPlayer) &&
+        this.powerSurge?.turnsRemaining === 1,
     });
     if (winner) {
       this.finishRound(winner);
+    } else if (this.echoSequencePending) {
+      this.startTurn(signal);
     } else {
       this.echo.direction = direction;
       this.advanceTurn(signal, seat);
@@ -2870,6 +2879,7 @@ export class Game {
       this.activePlayer !== player ||
       this.playInProgress ||
       this.isBombFinishPending ||
+      this.echoSequencePending ||
       this.drawnCard
     )
       return 0;
@@ -2887,6 +2897,7 @@ export class Game {
       !this.playInProgress &&
       !this.comboSelection &&
       (this.isBombFinishPending ||
+        this.echoSequencePending ||
         this.drawnCard ||
         this.echo.deck.drawableCount ||
         this.drawCountFor(player))
@@ -2906,8 +2917,9 @@ export class Game {
     }
 
     const { signal } = this.roundController;
-    if (this.drawnCard) {
-      this.opponentMemory.observePass(player, this.activeColor);
+    if (this.drawnCard || this.echoSequencePending) {
+      if (this.drawnCard)
+        this.opponentMemory.observePass(player, this.activeColor);
       this.onEvent?.({ type: 'pass', player });
       this.debugHistory?.record(before, {
         player: player.name,
@@ -2925,7 +2937,7 @@ export class Game {
     this.turnEffect = '';
 
     let count;
-    let drawnCard = null;
+    let drawnCard;
     let blockedTrap;
     try {
       const drawnCards = await this.drawToHand(player, 1, signal, {
@@ -2975,10 +2987,9 @@ export class Game {
     const drawnRun =
       drawnCard &&
       top?.type === 'sequence' &&
-      canAddCompanion(top, [], drawnCard, true) &&
-      [...originalHand].some(other =>
-        canAddCompanion(top, [drawnCard], other, true)
-      );
+      (drawnCard.type === 'number' || drawnCard.type === 'mimic') &&
+      bestCompanions(top, [...originalHand], { required: drawnCard }).length >
+        0;
     if (
       this.canPlayCard(player, this.drawnCard) ||
       completedEchoBomb ||
@@ -3019,6 +3030,7 @@ export class Game {
 
   advanceTurn(signal, nextSeat = this.echo.nextPlayer) {
     this.touchCard = null;
+    this.echoSequencePending = false;
     this.drawnCard = null;
     this.drawPlayOptions = null;
     this.comboSelection = null;

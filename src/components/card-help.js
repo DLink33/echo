@@ -60,8 +60,9 @@ const EFFECTS = {
     ECHO_BOMB_DETONATION,
   ],
   echo: [
-    'Replay the most recent action in the discard pile. Skip numbers, Mimics, colored Echoes, Bombs, and Sequences. Eligible Bomb fuel counts.',
+    'Replay the most recent action in the discard pile. Skip numbers, Mimics, colored Echoes, and Bombs. Eligible Bomb fuel counts.',
     'The original action moves to the top and follows its usual rules. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, this Echo stays on top.',
+    'If Echo replays a Sequence and you can build a run, select the exposed Sequence and play the run this turn. Click the draw pile to pass.',
     'Use Echo to block an attack of its color if the replay finds a matching Shield or Echo Shield. For this response, look past the incoming attack.',
   ],
   mimic: [
@@ -122,12 +123,12 @@ export function describeCard(
     return help(sequenceName, [
       wild
         ? 'Play on any color. Play alone to choose the active color, or start a run in any mix of colors.'
-        : `Play on ${playColor} or on any exposed Sequence. From your hand, only the first card of your run must ${anchor}. Played alone, this sets the active color to ${playColor}.`,
+        : `Play on ${playColor} or on any exposed Sequence. Only the first card of your run must ${anchor}. Played alone, this sets the active color to ${playColor}.`,
       'For a run, select at least two consecutive ranks going up or down. Mimics fill one rank each. Runs stop at 0 or 9. The final card sets the color and rank to match.',
       'A Full Sequence covers all ten ranks. Every other player in the round draws four cards before play continues or the round ends.',
       wild
         ? 'On the discard pile, click this Sequence, select a run in any colors, then click it again to play.'
-        : `On the discard pile, click this Sequence, select a run entirely in ${playColor} (including Mimics), then click it again to play.`,
+        : `On the discard pile, click this Sequence, start with a ${playColor} number or Mimic, then use any colors to continue the run. Click the Sequence again to play.`,
       'From your hand, click the discard pile to confirm a run or a solo play. Esc cancels selection.' +
         (wild
           ? ''

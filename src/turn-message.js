@@ -84,7 +84,9 @@ export function currentTurnMessage(game) {
     const selected = companions.map(next => next.toString()).join(' → ');
     if (game.comboSelection.fromDiscard) {
       const colors =
-        card.color === 'all' ? 'in any colors' : `all in ${card.color}`;
+        card.color === 'all'
+          ? 'in any colors'
+          : `starting with ${card.color}, then using any colors`;
       return [
         selected,
         game.comboReady
@@ -124,6 +126,9 @@ export function currentTurnMessage(game) {
       return 'Select the exposed Bomb and a Bomb of each other color from your hand. Click the discard pile again to fuse them.';
     return 'You hold all four Bomb colors. Select one of each, then click the discard pile to fuse an Echo Bomb.';
   }
+
+  if (player.isUser && game.echoSequencePending)
+    return 'Click the replayed Sequence to build a run, or click the draw pile to pass.';
 
   if (player.isUser && game.discardRun(player))
     return 'Click the Sequence on the discard pile to build a run, or take your turn as usual.';

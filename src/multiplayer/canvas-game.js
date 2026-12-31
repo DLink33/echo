@@ -187,6 +187,7 @@ export class CanvasGame extends Game {
     this.drawnCard = this.local.hand.cards.find(
       card => card.id === pending?.drawn
     );
+    this.echoSequencePending = Boolean(pending?.echoSequence);
     this.drawPlayOptions =
       pending?.kind === 'follow-up'
         ? new Set(

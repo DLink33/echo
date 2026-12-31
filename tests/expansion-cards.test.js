@@ -895,13 +895,16 @@ test.each([
 );
 
 test.each(['red', 'all'])(
-  'Echo skips a %s Sequence and its numbers to replay an earlier action',
+  'Echo replays a %s Sequence and lets the same player complete a mixed-color run',
   async color => {
     const sequence = action('sequence', color);
     const three = number('red', 3);
     const four = number('red', 4);
     const copy = action('echo', 'red');
     const drawTwo = action('draw2', 'red');
+    const six = number('red', 6);
+    const five = number('green', 5);
+    const spare = number('yellow', 9);
     const {
       game,
       deck,
@@ -909,7 +912,7 @@ test.each(['red', 'all'])(
     } = setupRound(
       [
         [sequence, three, four, number('yellow', 8)],
-        [copy, number('blue', 3)],
+        [copy, six, five, spare],
         [number('red', 9)],
       ],
       [number('green', 1), number('green', 2)],
@@ -918,18 +921,52 @@ test.each(['red', 'all'])(
     expect(await runner.playCard(sequence, undefined, [three, four])).toBe(
       true
     );
-    expect(await copier.playCard(copy)).toBe(true);
+    expect(
+      await copier.playCard(copy, color === 'all' ? 'blue' : undefined)
+    ).toBe(true);
     expect(deck.discardPile.cards).toEqual([
-      sequence,
+      drawTwo,
       three,
       four,
       copy,
-      drawTwo,
+      sequence,
     ]);
-    expect(game.activePlayer).toBe(runner);
-    expect(next.hand.cards).toHaveLength(3);
+    expect(game.activePlayer).toBe(copier);
+    expect(game.echoSequencePending).toBe(true);
+    expect(await copier.playCard(six)).toBe(false);
+    expect(await copier.playCard(sequence, undefined, [six, five])).toBe(true);
+    expect(deck.discardPile.cards.slice(-3)).toEqual([sequence, six, five]);
+    expect(copier.hand.cards).toEqual([spare]);
+    expect(game.echoSequencePending).toBe(false);
+    expect(game.activePlayer).toBe(next);
+    expect(next.hand.cards).toHaveLength(1);
   }
 );
+
+test('Echo exposes the Sequence and ends the turn when the copier has no legal run', async () => {
+  const sequence = action('sequence', 'red');
+  const copy = action('echo', 'red');
+  const lead = number('red', 3);
+  const next = number('green', 4);
+  const {
+    game,
+    deck,
+    players: [user, opponent],
+  } = setupRound(
+    [
+      [copy, number('blue', 8)],
+      [lead, next],
+    ],
+    [],
+    number('red', 6)
+  );
+  deck.discardPile.cards.unshift(sequence);
+  expect(await user.playCard(copy)).toBe(true);
+  expect(deck.discardPile.cards.at(-1)).toBe(sequence);
+  expect(game.activePlayer).toBe(opponent);
+  expect(game.echoSequencePending).toBe(false);
+  expect(game.discardRun(opponent)?.companions).toEqual([lead, next]);
+});
 
 test('Echo stays on top when a played Mimic has no eligible action beneath it', async () => {
   const mimic = action('mimic', 'red');
@@ -3142,12 +3179,12 @@ test('a computer plays the longest available Sequence and can go out with it', a
   expect(deck.discardPile.cards.slice(1)).toEqual([sequence, ...run]);
 });
 
-test('clicking a discarded colored Sequence builds a same-color run and can be undone', async () => {
+test('an exposed Color Sequence needs a matching lead but can continue in other colors', async () => {
   vi.useFakeTimers();
   const sequence = action('sequence', 'red');
   const six = number('red', 6);
-  const mimic = action('mimic', 'red');
-  const four = number('red', 4);
+  const mimic = action('mimic', 'blue');
+  const four = number('green', 4);
   const wrong = number('blue', 5);
   const hand = [six, mimic, four, wrong];
   const {
@@ -3163,11 +3200,12 @@ test('clicking a discarded colored Sequence builds a same-color run and can be u
   expect(await user.playCard(sequence, undefined, [six])).toBe(false);
   click(pile);
   expect(game.comboReady).toBe(false);
+  click(wrong);
+  expect(game.comboSelection.companions).toEqual([]);
+  expect(await user.playCard(sequence, undefined, [wrong, six])).toBe(false);
   click(six);
   click(pile);
-  click(wrong);
   expect(game.comboSelection.companions).toEqual([six]);
-  expect(await user.playCard(sequence, undefined, [six, wrong])).toBe(false);
   click(mimic);
   click(four);
   expect(game.comboReady).toBe(true);
@@ -3189,8 +3227,8 @@ test('clicking a discarded colored Sequence builds a same-color run and can be u
   expect(user.hand.cards).toEqual(hand);
 });
 
-test('a voluntary draw can complete a discard run, but a forced draw cannot be bypassed', async () => {
-  const sequence = action('sequence');
+test('an off-color voluntary draw can complete a discard run, but a forced draw cannot be bypassed', async () => {
+  const sequence = action('sequence', 'red');
   const three = number('red', 3);
   const four = number('blue', 4);
   const {
@@ -3198,7 +3236,6 @@ test('a voluntary draw can complete a discard run, but a forced draw cannot be b
     deck,
     players: [user],
   } = setupRound([[three], [number('yellow', 7)]], [four], sequence);
-  game.wildColor = 'green';
   expect(game.discardRun(user)).toBeNull();
   expect(await game.drawCards(user)).toBe(true);
   expect(game.drawnCard).toBe(four);
@@ -3211,26 +3248,44 @@ test('a voluntary draw can complete a discard run, but a forced draw cannot be b
   expect(game.echo.winner).toBe(user);
 });
 
-test('a computer keeps off-color cards when using a discarded colored Sequence', async () => {
-  const sequence = action('sequence', 'blue');
-  const three = number('blue', 3);
+test('an off-color draw can extend an exposed Color Sequence past two cards', async () => {
+  const sequence = action('sequence', 'red');
+  const three = number('red', 3);
   const four = number('blue', 4);
-  const five = number('red', 5);
-  const six = number('green', 6);
+  const five = number('green', 5);
   const {
     game,
-    deck,
-    players: [, bot],
-  } = setupRound(
-    [[number('yellow', 9)], [three, four, five, six]],
-    [],
-    sequence
-  );
-  game.advanceTurn(game.roundController.signal, 1);
-  expect(await game.playOpponentTurn()).toBe(true);
-  expect(deck.discardPile.cards).toEqual([sequence, three, four]);
-  expect(bot.hand.cards).toEqual([five, six]);
+    players: [user],
+  } = setupRound([[three, four], [number('yellow', 7)]], [five], sequence);
+  expect(await game.drawCards(user)).toBe(true);
+  expect(game.drawnCard).toBe(five);
+  expect(game.discardRun(user)?.companions).toEqual([three, four, five]);
 });
+
+test.each(['ethical', 'strategist'])(
+  '%s computer uses the off-color end of an exposed Sequence',
+  async difficulty => {
+    const sequence = action('sequence', 'blue');
+    const three = number('blue', 3);
+    const four = number('blue', 4);
+    const five = number('red', 5);
+    const six = number('green', 6);
+    const {
+      game,
+      deck,
+      players: [, bot],
+    } = setupRound(
+      [[number('yellow', 9)], [three, four, five, six]],
+      [],
+      sequence
+    );
+    game.setPlayerDifficulty(1, difficulty);
+    game.advanceTurn(game.roundController.signal, 1);
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(deck.discardPile.cards).toEqual([sequence, three, four, five, six]);
+    expect(game.echo.winner).toBe(bot);
+  }
+);
 
 test.each(['ethical', 'bully', 'collector', 'strategist', 'dumb'])(
   '%s computer uses a discarded Echo Sequence across colors',
@@ -3927,6 +3982,36 @@ test('a tied Battle leaves the draw pile alone', async () => {
   expect(deck.drawPile.cards).toEqual(stock);
 });
 
+test('Solo keeps Hand Refresh returns face down even when face-up viewing is enabled', async () => {
+  const returned = action('skip', 'red');
+  const top = action('refresh');
+  const {
+    game,
+    deck,
+    players: [user],
+  } = setupRound([[returned], [number('blue', 9)]], [number('yellow', 4)], top);
+  await deck.refreshHand(user.hand, 0);
+  vi.spyOn(display, 'getCanvasCtx').mockReturnValue({
+    save() {},
+    restore() {},
+    fillText() {},
+  });
+  vi.spyOn(display, 'clearCanvas').mockImplementation(() => {});
+  vi.spyOn(display, 'drawBg').mockImplementation(() => {});
+  vi.spyOn(game.turnGlow, 'draw').mockImplementation(() => {});
+  vi.spyOn(game, 'actorsInDrawOrder').mockReturnValue([returned, top]);
+  const drawReturned = vi.spyOn(returned, 'draw').mockImplementation(() => {});
+  const drawTop = vi.spyOn(top, 'draw').mockImplementation(() => {});
+  game.spectatorHands = true;
+  for (const showFaces of [false, true]) {
+    game.showFaces = showFaces;
+    game.draw();
+    expect(drawReturned.mock.lastCall[0]).toBe(false);
+    expect(drawTop.mock.lastCall[0]).toBe(true);
+  }
+  expect(game.getEchoSource(top)).toBeUndefined();
+});
+
 test.each(['refresh', 'echo'])(
   'playing %s buries the old hand in the discard pile, then asks for a color',
   async type => {
@@ -3999,7 +4084,8 @@ test.each(['refresh', 'echo'])(
         'easeOutCubic'
       );
       expect(card.pos).toEqual(deck.discardPile.pos);
-      expect(card.faceUp).toBe(true);
+      expect(card.faceUp).toBe(false);
+      expect(deck.publicDiscards).not.toContain(card);
       expect(order.indexOf(card)).toBeLessThan(order.indexOf(opening));
     }
     expect(game.wildColor).toBe('yellow');

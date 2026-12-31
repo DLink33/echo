@@ -174,7 +174,7 @@ A run covering every rank from 0 to 9 in either direction displays **FULL SEQUEN
 | Where you start           | Color Sequence                                                                                                             | Echo Sequence                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | **From your hand**        | Play on its color or on any exposed Sequence. Only the **first** card of your run must match the Sequence’s printed color. | Play on any discard. The run can mix colors from the start.                         |
-| **From the discard pile** | **Every** card in the run must match the exposed Sequence’s printed color, including Mimics.                               | Use any mix of colors, regardless of the color chosen when the Sequence was played. |
+| **From the discard pile** | The **first** number or Mimic must match the Sequence’s printed color. The rest of the run can use any colors. | Use any mix of colors, regardless of the color chosen when the Sequence was played. |
 
 From your hand, click the Sequence, select cards in run order, then click the discard pile. To play the Sequence alone, confirm with no companions. A solo Color Sequence sets its printed color and plays immediately if you have no legal run. A solo Echo Sequence lets you choose the color.
 
@@ -189,7 +189,7 @@ To use a Sequence already on top of the pile, click **that discard**, select a r
 
 #### Replays and hand effects
 
-- **Echo (colored).** Replay the most recent eligible action in the discard pile, including an action discarded as Bomb fuel. Skip numbers, Mimics, colored Echoes, Bombs, and both Sequences. Move the original action to the top and apply its normal rules, including blocks and boosts. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, the colored Echo stays on top.
+- **Echo (colored).** Replay the most recent eligible action in the discard pile, including an action discarded as Bomb fuel. Skip numbers, Mimics, colored Echoes, and Bombs. Move the original action to the top and apply its normal rules, including blocks and boosts. If you replay a Sequence and have a legal run, you can play it this turn or click the draw pile to pass. Choose any required color after the reveal, or after seeing your new hand for Hand Refresh. With no eligible action, the colored Echo stays on top.
 - **Mimic.** On its printed color, choose a rank from 0 to 9. On another color, copy the rank of an exposed number or numbered Mimic. Its printed color and new rank set the next match. It can fill a rank in a Sequence and scores zero in Battle. Recycling clears its rank.
 - **Echo Battle.** Choose a color and challenge the next player. They may block before the totals are shown. Otherwise, add up the ordinary numbers left in each hand. The lower total draws four. A tie draws nothing. The defender keeps their regular turn.
 - **Hand Refresh.** Put the rest of your hand at the bottom of the discard pile and automatically draw the same number. Choose a color after seeing your new hand.

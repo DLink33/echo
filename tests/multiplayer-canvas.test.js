@@ -155,6 +155,37 @@ test('a run uses Solo companion selection and commits only on the discard pile',
   expect(t.host.view.room.table.hand).toHaveLength(1);
 });
 
+test('the Echo player can select the replayed Sequence and confirm a mixed-color run on the multiplayer canvas', async () => {
+  const t = await arrange(begin(), {
+    hands: [
+      ['echo:red', 'number:red:6', 'number:blue:5', 'number:green:4'],
+      [blue],
+    ],
+    discard: ['sequence:red', red],
+  });
+  const { game, send } = connect(t.host);
+  play(t, 0);
+  await t.clock.advance(0);
+  game.apply(t.host.view.room.table, true);
+  expect(game.echoSequencePending).toBe(true);
+  const pile = game.echo.deck.discardPile;
+  expect(pile.cards.at(-1).type).toBe('sequence');
+  const run = [...game.local.hand.cards].sort((a, b) => b.value - a.value);
+  click(game, pile.cards.at(-1).pos);
+  for (const card of run) click(game, card.pos);
+  expect(game.comboReady).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  click(game, pile.cards.at(-1).pos);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    'play',
+    expect.objectContaining({
+      discard: true,
+      companions: run.map(card => card.id),
+    }),
+    t.table.pending.id
+  );
+});
+
 test('the multiplayer touch selection prompts to tap the discard pile until confirmed', async () => {
   const t = await arrange(begin(), { hands: [[red, blue], [blue]], discard });
   const { game, send } = connect(t.host);
@@ -337,7 +368,7 @@ test('the multiplayer canvas requires selecting the exposed Bomb and fuses it fr
   );
 });
 
-test('an opponent refresh discards their backs before drawing new ones', async () => {
+test('Hand Refresh returns face-down cards on both multiplayer canvases and shares no identities', async () => {
   const t = await arrange(begin(), {
     hands: [['refresh', red, blue], [blue]],
     discard,
@@ -345,17 +376,24 @@ test('an opponent refresh discards their backs before drawing new ones', async (
   const { table, clock } = t;
   const viewer = t.humans[1];
   const { game } = connect(viewer);
+  const { game: hostGame } = connect(t.host);
+  const apply = () => {
+    game.apply(viewer.view.room.table, true);
+    hostGame.apply(t.host.view.room.table, true);
+  };
   table.pacing = true;
   table.game.onPresentation = (...args) => table.present(...args);
   const opponent = game.playerAt(0);
 
   play(t, 0);
   await clock.advance(0);
-  game.apply(viewer.view.room.table, true);
+  apply();
   await clock.advance(table.animation.ms);
   expect(table.animation.effect.text).toBe('HAND REFRESH');
-  game.apply(viewer.view.room.table, true);
+  apply();
   const oldHand = [...opponent.hand.cards];
+  const oldHostHand = [...hostGame.local.hand.cards];
+  expect(oldHostHand.every(card => card.faceUp)).toBe(true);
   await clock.advance(table.animation.ms);
 
   const returning = viewer.view.room.table;
@@ -364,17 +402,29 @@ test('an opponent refresh discards their backs before drawing new ones', async (
     row: 0,
   });
   expect(returning.animation.cards).toBeUndefined();
-  game.apply(returning, true);
+  apply();
   expect(opponent.hand.cards).toEqual([]);
+  expect(hostGame.local.hand.cards).toEqual([]);
   for (const card of oldHand) {
     expect(game.actors).toContain(card);
     expect(card.faceUp).toBe(false);
     expect(card.transform.dest).toEqual(game.echo.deck.discardPile.pos);
   }
+  for (const card of oldHostHand) {
+    expect(hostGame.actors).toContain(card);
+    expect(card.faceUp).toBe(false);
+  }
 
   await clock.advance(returning.animation.ms);
   const drawing = viewer.view.room.table;
   expect(drawing.animation.type).toBe('draw');
+  const refreshEvent = drawing.events.find(event => event.type === 'refresh');
+  expect(refreshEvent).toEqual({
+    id: expect.any(Number),
+    type: 'refresh',
+    row: 0,
+    count: 2,
+  });
   game.apply(drawing, true);
   expect(opponent.hand.cards).toHaveLength(2);
   const positions = opponent.calculateCardPositions();

@@ -246,6 +246,7 @@ export class Deck extends Actor {
       this.buried.add(card);
     }
     this.discardPile.cards.unshift(...cards);
+    return cards;
   }
   get drawableCount() {
     return (
@@ -286,16 +287,11 @@ export class Deck extends Actor {
   }
   async refreshHand(hand, ms, signal, onDrawStart, onReturn) {
     signal?.throwIfAborted();
-    const returned = hand.cards.splice(0);
+    const previousBottom = this.discardPile.cards[0];
+    const returned = this.buryHand(hand);
     if (!returned.length) return 0;
 
-    const { cards } = this.discardPile;
-    const previousBottom = cards[0];
-    cards.unshift(...returned);
-    for (const card of returned) {
-      card.faceUp = true;
-      this.onCardTransferred?.(card, previousBottom);
-    }
+    for (const card of returned) this.onCardTransferred?.(card, previousBottom);
     await this.animateHandReturn(returned, ms, signal);
     if (onReturn) await onReturn();
     signal?.throwIfAborted();
@@ -304,6 +300,7 @@ export class Deck extends Actor {
 
   async animateHandReturn(cards, duration, signal) {
     const { pos } = this.discardPile;
+    for (const card of cards) card.faceUp = false;
     if (!this.headless)
       await Promise.all(
         cards.map(card => card.moveTo(pos, duration, 'easeOutCubic'))

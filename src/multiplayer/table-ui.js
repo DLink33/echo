@@ -186,7 +186,10 @@ export function createTableUI({
     if (table.pending?.kind === 'review')
       return table.pending.name + ' missed ' + table.pending.misses + ' turns.';
     if (table.reviewing) return 'Waiting for the host to review missed turns.';
-    if (table.pending?.kind === 'follow-up') return 'Play a card or pass.';
+    if (table.pending?.kind === 'follow-up')
+      return table.pending.echoSequence
+        ? 'Build a run on the exposed Sequence or pass.'
+        : 'Play a card or pass.';
     if (table.pending?.kind === 'bomb') return 'Counter the Bomb or concede.';
     if (table.pending?.kind === 'turn') return 'Your turn';
     if (table.presentation === 'dealing') return 'Dealing cards…';

@@ -119,6 +119,50 @@ test('timer Off stays unlimited after a draw that enables a discard run or Echo 
   }
 });
 
+test.each(['play', 'pass', 'expire'])(
+  'a replayed Sequence gives the multiplayer Echo player a run-only follow-up they can %s',
+  async outcome => {
+    const t = await arrange(begin({ settings: quick }), {
+      hands: [
+        ['echo:red', 'number:red:4', 'number:blue:5', 'number:red:9'],
+        [yellow],
+      ],
+      discard: ['sequence:red', red],
+    });
+    const { table, clock, host } = t;
+    const originalDecision = table.pending.id;
+    await clock.advance(2_000);
+    play(t, 0);
+    await clock.advance(0);
+    expect(table.pending).toMatchObject({
+      kind: 'follow-up',
+      seat: 0,
+      deadline: clock.now() + 28_000,
+    });
+    expect(table.pending.id).not.toBe(originalDecision);
+    expect(host.view.room.table.pending).toMatchObject({
+      echoSequence: true,
+      discardRun: true,
+      playable: [],
+      draw: true,
+    });
+    expect(table.game.echo.deck.discardPile.cards.at(-1).type).toBe('sequence');
+
+    expect(() => play(t, 2)).toThrow(/not legal/);
+    const stock = table.game.echo.deck.drawPile.cards.length;
+    if (outcome === 'play') play(t, 0, { discard: true, companions: [0, 1] });
+    else if (outcome === 'pass') act(t, 'draw');
+    else await clock.advance(28_000);
+    await clock.advance(0);
+    expect(table.pending).toMatchObject({ kind: 'turn', seat: 1 });
+    expect(table.game.echoSequencePending).toBe(false);
+    expect(table.game.echo.deck.drawPile.cards).toHaveLength(stock);
+    expect(table.game.echo.deck.discardPile.cards.at(-1).type).toBe(
+      outcome === 'play' ? 'number' : 'sequence'
+    );
+  }
+);
+
 test('Shield and nested counters are private, with independent timers and one forced draw', async () => {
   const game = await arrange(begin({ settings: off }), {
     hands: [

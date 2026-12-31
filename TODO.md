@@ -5,10 +5,10 @@
 - [ ] Come up with more special Echo cards and their effects
 
 - [x] Perform a study to see if making it so you don't have to have one of each color but simply 4 of a kind to make the special echo cards instead of 1 of each color. Or having 3 of different colors of the same kind. Create a probabiliy study for the bomb cards with and without the demolition expert to test this.
-- [ ] Verify the power surge skip and reverse mechanics (I feel like the skip X4 doesn't work right)
+- [x] Verify the power surge skip and reverse mechanics (I feel like the skip X4 doesn't work right)
 - [ ] Remove the shield or echo shield defuse of the trap on the last turn (when the countdown reaches 1) because it is useless If the card is playable then it will "disarm" automatically. Instead, allow for the shield card to "disarm" the trap at any point in the trap's lifecycle
-- [ ] Add the sequence cards back to the list of action cards the echo card can replay from the discard pile. If a player echo's a sequence card back to the top of the discard pile, they should be able to play a sequence from their hand if it is available to them.
-- [ ] Let's remove the restriction of exposed sequence cards on top of the discard pile. Instead of the sequence having to be all of the same color, have the behavior be the same as if playing a colored sequence card from the hand. That being, the first number card has to be the same color, but after that, any color card can be played in sequential order either incrementing or decrementing in value.
+- [x] Add the sequence cards back to the list of action cards the echo card can replay from the discard pile. If a player echo's a sequence card back to the top of the discard pile, they should be able to play a sequence from their hand if it is available to them.
+- [x] Let's remove the restriction of exposed sequence cards on top of the discard pile. Instead of the sequence having to be all of the same color, have the behavior be the same as if playing a colored sequence card from the hand. That being, the first number card has to be the same color, but after that, any color card can be played in sequential order either incrementing or decrementing in value.
 
 ### CPU Players
 
@@ -16,15 +16,16 @@
 
 ### UI
 
-- [ ] Implement Colorblind mode with the requisite assests marked as such. It should be a toggle in the menu during the game.
-- [ ] Hand refresh should not reveal the discarded cards to anyone. Just ensure this is the case.
-- [ ] Remove the "Keep None" button. It is useless.
-- [ ] Make the "Defuse" for the trap "Disarm" instead.
-- [ ] Add a "Tap to Play" under the discard pile for touch screens, so when a card is selected, there is an indication that the discard pile must be tapped again. This should obviously apply to both the single player and the multiplayer.
-- [ ] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal. Display lifetime tickets with a small number just above the upper right corner of the canvas instead of the menu screen. Have it only display once entered into the Solo Play menu.
+- [x] Implement Colorblind mode with the requisite assests marked as such. It should be a toggle in the menu during the game.
+- [x] Hand refresh should not reveal the discarded cards to anyone. Just ensure this is the case.
+- [x] Remove the "Keep None" button. It is useless.
+- [x] Make the "Defuse" for the trap "Disarm" instead.
+- [x] Add a "Tap to Play" under the discard pile for touch screens, so when a card is selected, there is an indication that the discard pile must be tapped again. This should obviously apply to both the single player and the multiplayer.
+- [x] Add the ability to reset lifetime tickets in the help menu at the bottom withe a confirmation modal. Display lifetime tickets with a small number just above the upper right corner of the canvas instead of the menu screen. Have it only display once entered into the Solo Play menu.
 - [ ] There are still visual bugs when clicking the menu during card play. Clicking teh menus should not attempt to stop the animations and instead only block the move of the current player from happening. This is ofourse for solo play again the computer. IT will be different for multipler where the menu shouldn;t block anything.
 - [ ] Make a better indicator for whose turn it is
 - [x] Add a collapsable and scrollable move log below the player summary table that can be referenced for prior moves made in the game
+- [ ] Remove the power surge multiplier from the move log banner
 
 ### Networking / Multiplayer
 
@@ -37,6 +38,10 @@
 - [x] The lobby UI doesn't appear to be centered in the middle of the browser doc. please center it. Similarily, align the table summary with the top of the canvas when it is draw next to it on the left side.
 - [x] The mimic animation for the mimic card from the single player doesn't work in the multiplayer. It should be using the same methods as the single player.
 - [x] I am not seeing the refresh hand discard and draw animation that exists in the single player for the oppenents
+
+### Testing
+
+- [ ] Need a way of constructing a custom specific hand / top of discard pile in the debugger / tester to test certain combinations of actions more specifically
 
 ### Publishing
 

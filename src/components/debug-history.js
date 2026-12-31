@@ -27,6 +27,7 @@ export class DebugHistory {
       mimicRank,
       mimicFaces,
       turnEffect,
+      echoSequencePending,
       drawnCard,
       drawPlayOptions,
     } = game;
@@ -48,6 +49,7 @@ export class DebugHistory {
         mimicRank,
         mimicFaces: new Map(mimicFaces),
         turnEffect,
+        echoSequencePending,
         drawnCard,
         drawPlayOptions,
       },
