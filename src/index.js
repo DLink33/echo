@@ -375,15 +375,7 @@ try {
           if (limit) buttons.push({ button: item, card });
         }
         content.append(cardList);
-        if (limit) {
-          refreshSelection();
-          actions.append(
-            action('Keep None', () => {
-              match.selectCarryover(0, []);
-              advance();
-            })
-          );
-        }
+        if (limit) refreshSelection();
       }
       if (human.eliminated && !spectating) {
         actions.append(

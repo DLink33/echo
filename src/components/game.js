@@ -833,26 +833,28 @@ export class Game {
     }
     const verb = this.touchHand ? 'Tap' : 'Click';
     const selection = this.comboSelection;
-    if (selection && !this.playInProgress) {
+    if ((selection || this.touchCard) && !this.playInProgress) {
       const { x, y } = deck.discardPile.pos;
-      const readyToFuse = selection.bombs?.length === COLORS.length;
-      const bombCount = selection.bombs
+      const readyToFuse = selection?.bombs?.length === COLORS.length;
+      const bombCount = selection?.bombs
         ? `Bombs ${selection.bombs.length} / ${COLORS.length}`
-        : selection.card.type === 'bomb'
+        : selection?.card.type === 'bomb'
           ? `Fuel ${selection.companions.length} / ${BOMB_FUEL_LIMIT}`
           : null;
       ctx.fillStyle = readyToFuse ? '#8ad8bd' : 'white';
       ctx.font = `700 14px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
-      const hint = this.touchHand
-        ? null
-        : readyToFuse
-          ? 'Click to fuse'
-          : this.comboReady
-            ? 'Click to play'
-            : !bombCount
-              ? 'Select cards in hand'
-              : null;
+      const hint = readyToFuse
+        ? this.touchHand
+          ? 'Tap to Fuse'
+          : 'Click to fuse'
+        : this.touchCard || this.comboReady
+          ? this.touchHand
+            ? 'Tap to Play'
+            : 'Click to play'
+          : !this.touchHand && !bombCount
+            ? 'Select cards in hand'
+            : null;
       const label = [bombCount, hint].filter(Boolean).join(' · ');
       if (label) ctx.fillText(label, x, y + 68);
     } else if (

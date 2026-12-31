@@ -1,6 +1,14 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { CanvasGame } from '../src/multiplayer/canvas-game.js';
-import { loadGameArt } from '../src/display.js';
+import * as display from '../src/display.js';
+import { Card } from '../src/components/card.js';
 import { Game } from '../src/components/game.js';
 import { act, arrange, begin, play } from './multiplayer-fixture.js';
 
@@ -16,7 +24,7 @@ beforeEach(async () => {
     }
   );
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-  await loadGameArt();
+  await display.loadGameArt();
   log.mockRestore();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -145,6 +153,38 @@ test('a run uses Solo companion selection and commits only on the discard pile',
   });
   await t.clock.advance(0);
   expect(t.host.view.room.table.hand).toHaveLength(1);
+});
+
+test('the multiplayer touch selection prompts to tap the discard pile until confirmed', async () => {
+  const t = await arrange(begin(), { hands: [[red, blue], [blue]], discard });
+  const { game, send } = connect(t.host);
+  const fillText = vi.fn();
+  const mocks = [
+    vi
+      .spyOn(display, 'getCanvasCtx')
+      .mockReturnValue({ save() {}, restore() {}, fillText }),
+    vi.spyOn(display, 'clearCanvas').mockImplementation(() => {}),
+    vi.spyOn(display, 'drawBg').mockImplementation(() => {}),
+    vi.spyOn(game.turnGlow, 'draw').mockImplementation(() => {}),
+    vi.spyOn(Card.prototype, 'draw').mockImplementation(() => {}),
+  ];
+  onTestFinished(() => mocks.forEach(mock => mock.mockRestore()));
+  game.touchHand = { limit: 0 };
+  const { x, y } = game.echo.deck.discardPile.pos;
+  game.draw();
+  expect(fillText).not.toHaveBeenCalledWith('Tap to Play', x, y + 68);
+
+  const card = game.local.hand.cards.find(card => card.color === 'red');
+  click(game, card.pos, true);
+  game.draw();
+  expect(fillText).toHaveBeenCalledWith('Tap to Play', x, y + 68);
+  expect(send).not.toHaveBeenCalled();
+
+  fillText.mockClear();
+  click(game, { x, y }, true);
+  expect(send).toHaveBeenCalledOnce();
+  game.draw();
+  expect(fillText).not.toHaveBeenCalledWith('Tap to Play', x, y + 68);
 });
 
 test('a playable draw lifts only the newly drawn card and the same pile passes', async () => {
