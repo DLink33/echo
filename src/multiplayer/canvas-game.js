@@ -1,0 +1,465 @@
+import { Game } from '../components/game.js';
+import { describeCard } from '../components/card-help.js';
+import { Card } from '../components/card.js';
+import { EchoBombEffect } from '../components/echo-bomb-effect.js';
+import { PERSONALITIES } from '../components/personalities.js';
+import { WILD_COLOR_SWATCHES } from '../display.js';
+
+// Positions in server turn order, starting with the viewer. Every pair
+// shares an edge in both views, even when the roster skips lobby rows.
+const bottom = 0,
+  right = 1,
+  top = 2,
+  left = 3;
+const viewpoints = {
+  2: [
+    [bottom, top],
+    [bottom, top],
+  ],
+  3: [
+    [bottom, left, right],
+    [bottom, top, left],
+    [bottom, right, top],
+  ],
+  4: [
+    [bottom, left, top, right],
+    [bottom, right, top, left],
+    [bottom, left, top, right],
+    [bottom, right, top, left],
+  ],
+};
+
+const banners = {
+  skipped: ['SKIPPED', 'skip'],
+  reversed: ['REVERSED', 'reverse'],
+  shield: ['BLOCKED', 'impact'],
+  battle: ['BATTLE', 'battle'],
+  refresh: ['HAND REFRESH', 'refresh'],
+  'echo-reveal': ['ECHO', 'echo'],
+  'echo-bomb-victory': ['ECHO BOMB', 'victory'],
+};
+const bombPhases = {
+  fusion: 'fusion',
+  'echo-bomb-hover': 'hover',
+  'echo-bomb-slam': 'slam',
+  'echo-bomb-victory': 'shockwave',
+};
+
+export function seatName(seat) {
+  return seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
+}
+
+function sameFace(a, b) {
+  return (
+    a?.color === b?.color && a?.type === b?.type && a?.symbol === b?.symbol
+  );
+}
+
+// Solo owns layout, painting, hit testing and selection. Only a server
+// snapshot can change a hand, advance the turn or resolve a card effect.
+export class CanvasGame extends Game {
+  constructor(room, command) {
+    const seats = room.table.seats;
+    const local = seats.findIndex(seat => seat.row === room.you);
+    const boardSeats = viewpoints[seats.length][local];
+    super(false, { numPlayers: seats.length, boardSeats, startingCards: [] });
+    this.mirrored = boardSeats[1] === left;
+    this.command = command;
+    this.autoPlayOpponents = false;
+    this.roundController = new AbortController();
+    this.rows = [...seats.slice(local), ...seats.slice(0, local)].map(
+      seat => seat.row
+    );
+    this.local = this.echo.players[0];
+  }
+
+  playerAt(row) {
+    return this.echo.players[this.rows.indexOf(row)];
+  }
+
+  run() {
+    super.run();
+    this.canvas.tabIndex = 0;
+  }
+
+  handleKeyDown(event) {
+    if (
+      event.target !== this.canvas ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.defaultPrevented
+    )
+      return super.handleKeyDown(event);
+    const key = event.key.toLowerCase();
+    const cards = this.local.hand.cards;
+    const card = this.hoveredCard;
+    if (key === 'h' && this.cardHelp.pointer) return;
+    if (!['arrowleft', 'arrowright', ' ', 'enter', 'd', 'h'].includes(key))
+      return super.handleKeyDown(event);
+    event.preventDefault();
+    if (key.startsWith('arrow') && cards.length) {
+      const direction = key === 'arrowleft' ? -1 : 1;
+      const index = card
+        ? cards.indexOf(card) + direction
+        : direction === 1
+          ? 0
+          : -1;
+      const next = cards[(index + cards.length) % cards.length];
+      this.touchHand?.reveal(next, cards);
+      this.setHoveredCard(next);
+      this.onTouchHint?.(describeCard(next).name);
+    } else if (!event.repeat) {
+      if (key === 'h' && card) this.cardHelp.openPreview(card);
+      else if (key === 'd' && this.forcedDraw)
+        this.confirmForcedDraw(this.local);
+      else if (key === 'enter' && this.pending?.kind === 'detonate')
+        this.echoBombEffect.release();
+      else if (!this.playInProgress && this.local.hasTurn) {
+        if (key === 'd' && this.canDraw(this.local)) this.drawCards(this.local);
+        else if (
+          key === 'enter' &&
+          (this.comboSelection || this.touchCard || !card)
+        )
+          this.handleBoardTarget(null, this.echo.deck.discardPile.pos, true);
+        else if (card && (key === ' ' || key === 'enter'))
+          this.handleBoardTarget(card, null, false);
+      }
+    }
+  }
+
+  stop() {
+    this.canvas?.removeAttribute('tabindex');
+    this.decision?.abort();
+    super.stop();
+  }
+
+  apply(table, connected) {
+    const previous = this.table;
+    const pending = connected ? table.pending : null;
+    const changed = pending?.id !== this.pending?.id;
+    if (changed) {
+      this.decision?.abort();
+      this.decision = pending ? new AbortController() : null;
+      this.dismissShieldResponse();
+      this.forcedDraw = null;
+      this.setHoveredCard(null);
+      this.clearSelection();
+      this.submitted = null;
+    }
+    this.table = table;
+    this.pending = pending;
+    const { deck, players } = this.echo;
+    this.echo.currentPlayer =
+      table.active === null ? null : this.rows.indexOf(table.active);
+    this.echo.direction = table.direction;
+    this.wildColor = table.top?.color === 'all' ? table.color : null;
+    this.mimicRank = table.rank;
+    this.trap = table.trap;
+    this.powerSurge = table.surge ? { multiplier: table.surge } : null;
+    this.playInProgress =
+      Boolean(this.submitted) ||
+      !['turn', 'follow-up', 'bomb'].includes(pending?.kind);
+    // Mirroring changes the glow's travel direction, never the turn order.
+    this.turnGlow.moveTo(
+      this.activePlayer,
+      undefined,
+      table.direction !== this.mirrored
+    );
+
+    const animation = table.animation;
+    const animate =
+      previous &&
+      connected &&
+      this.connected &&
+      animation &&
+      animation.id !== this.lastAnimation &&
+      (this.lastAnimation == null || animation.id === this.lastAnimation + 1);
+    this.connected = connected;
+    if (animation) this.lastAnimation = animation.id;
+    const removed = new Map();
+    for (const seat of table.seats) {
+      const player = this.playerAt(seat.row);
+      player.name = seatName(seat);
+      player.eliminated = seat.eliminated;
+      const fromHand = this.syncHand(
+        player,
+        seat.count,
+        table.hand,
+        animate ? animation : null
+      );
+      if (fromHand.length) removed.set(seat.row, fromHand);
+    }
+    this.drawnCard = this.local.hand.cards.find(
+      card => card.id === pending?.drawn
+    );
+    this.drawPlayOptions =
+      pending?.kind === 'follow-up'
+        ? new Set(
+            this.local.hand.cards.filter(card =>
+              pending.companionCandidates.includes(card.id)
+            )
+          )
+        : null;
+    if (changed && this.drawnCard)
+      this.touchHand?.reveal(this.drawnCard, this.local.hand.cards);
+
+    // Only the visible layers of the stock need actors. Every back is blank.
+    const stock = deck.drawPile.cards;
+    const depth = Math.min(5, table.stock);
+    stock.length = Math.min(stock.length, depth);
+    while (stock.length < depth)
+      stock.push(new Card({ pos: deck.drawPileCardPosition(stock.length) }));
+    this.syncDiscard(animate ? animation : null, removed);
+    this.actors = [
+      ...stock,
+      ...players.flatMap(player => player.hand.cards),
+      ...deck.discardPile.cards,
+    ];
+    this.present(animate ? animation : null, removed);
+    if (changed && pending) this.prompt(pending, this.decision.signal);
+  }
+
+  syncHand(player, count, hand, animation) {
+    const old = player.hand.cards;
+    const local = player === this.local;
+    const byId = new Map(old.map(card => [card.id, card]));
+    const cards = local
+      ? hand.map(
+          face =>
+            byId.get(face.id) ??
+            new Card({ ...face, faceUp: true, pos: player.pos })
+        )
+      : Array.from(
+          { length: count },
+          (_, i) => old[i] ?? new Card({ pos: player.pos })
+        );
+    const removed = old.filter(card => !cards.includes(card));
+    const added = cards.filter(card => !old.includes(card));
+    if (!removed.length && !added.length) return removed;
+
+    player.hand.cards = cards;
+    if (local) {
+      if (player.sortByValue) player.sortHandByValue(false);
+      else player.sortHandByColor(false);
+    }
+    const positions = player.calculateCardPositions();
+    const drawing = animation?.type === 'draw';
+    const dealing = animation?.type === 'dealing';
+    if (drawing && added.length)
+      this.drawCounts.set(player, {
+        count: added.length,
+        fadeStart: performance.now() + animation.ms,
+      });
+    cards.forEach((card, index) => {
+      const target = positions[index];
+      if (!animation) {
+        card.transform.resetMove();
+        card.setPosition(target);
+      } else if ((dealing || drawing) && added.includes(card)) {
+        card.setPosition(this.echo.deck.drawPile.pos);
+        const interval = animation.ms / added.length;
+        card.moveTo(target, interval, 'easeOutCubic');
+        card.transform.startTime += added.indexOf(card) * interval;
+      } else card.moveTo(target, 350, 'easeInOutExp');
+    });
+    return removed;
+  }
+
+  syncDiscard(animation, removed) {
+    const { deck } = this.echo;
+    const pile = deck.discardPile;
+    const { top, rank, events } = this.table;
+    const prior = pile.cards.at(-1);
+    const event = events.at(-1);
+    if (animation?.type === 'echo-reveal') {
+      this.echoRevealCard = new Card({
+        ...event.card,
+        pos: pile.pos,
+        faceUp: true,
+      });
+      const { x, y } = pile.pos;
+      this.echoRevealCard.moveTo(
+        { x: x + 88, y: y - 24, theta: 12 },
+        animation.ms / 2,
+        'easeOutCubic'
+      );
+      return;
+    }
+    if (this.table.animation?.type === 'echo-reveal') return;
+    this.echoRevealCard = null;
+    const landed = ['discard', 'opening', 'shield'].includes(animation?.type);
+    if (!top) pile.cards = [];
+    else if (landed || !sameFace(top, prior)) {
+      const outgoing = removed.get(event?.row) ?? [];
+      const source = outgoing.find(card => sameFace(card, top)) ?? outgoing[0];
+      const target = deck.discardPosition();
+      const card = new Card({ ...top, faceUp: true, pos: target });
+      if (landed) {
+        const start = source?.pos ?? deck.drawPile.pos;
+        card.setPosition(start);
+        card.moveTo(target, animation.ms, 'easeOutCubic');
+      }
+      pile.cards = [...pile.cards.slice(-4), card];
+    }
+    this.mimicFaces.clear();
+    if (top?.type === 'mimic' && rank != null)
+      this.mimicFaces.set(pile.cards.at(-1), rank);
+  }
+
+  present(animation, removed) {
+    const { table } = this;
+    if (!table.animation) {
+      this.effectMessages.clear();
+      this.battleReveal = null;
+      if (!table.fusing) this.echoBombEffect = null;
+    }
+    if (table.fusing && this.echoBombEffect?.phase !== 'hover') {
+      this.echoBombEffect ??= new EchoBombEffect(
+        [],
+        [],
+        this.echo.deck.discardPile.pos
+      );
+      this.echoBombEffect.setPhase('hover');
+    }
+    if (!animation) return;
+    this.effectMessages.clear();
+    this.battleReveal = null;
+    const { type, cards, color, count, ms } = animation;
+    if (type === 'battle-totals') {
+      this.battleReveal = {
+        totals: animation.totals.map(({ row, total }) => ({
+          player: this.playerAt(row),
+          total,
+        })),
+        loser: this.playerAt(animation.loser),
+      };
+    }
+    const phase = bombPhases[type];
+    if (phase) {
+      const outgoing = removed.get(table.active) ?? [];
+      const starts = cards.map(face =>
+        (
+          outgoing.find(card => sameFace(card, face)) ??
+          outgoing.shift() ??
+          this.activePlayer
+        ).getPosition()
+      );
+      this.echoBombEffect = new EchoBombEffect(
+        cards,
+        starts,
+        this.echo.deck.discardPile.pos
+      );
+      if (phase !== 'fusion') this.echoBombEffect.setPhase(phase);
+    }
+    const banner =
+      type === 'draw-banner'
+        ? ['DRAW ' + count, 'rise']
+        : type === 'color'
+          ? [color.toUpperCase(), 'pulse']
+          : banners[type];
+    if (banner)
+      this.effectMessages.show(banner[0], {
+        motion: banner[1],
+        color: WILD_COLOR_SWATCHES[color],
+        duration: ms,
+      });
+  }
+
+  async prompt(pending, signal) {
+    const respond = data => {
+      if (!signal.aborted) this.submit('respond', data);
+    };
+    if (pending.kind === 'shield') {
+      const cards = pending.cards.map(id =>
+        this.local.hand.cards.find(card => card.id === id)
+      );
+      const offer = { defender: this.local, cards, attack: pending.attack };
+      const response = this.openShieldResponse(offer, signal);
+      const card = await response.controls.choice;
+      respond({ card: card?.id });
+    } else if (pending.kind === 'forced-draw') {
+      this.forcedDraw = {
+        player: this.local,
+        count: pending.count,
+        confirm: () => respond(),
+      };
+    } else if (pending.kind === 'color') {
+      const color = await this.pickWildColor(signal, { required: true });
+      if (color) respond({ color });
+    } else if (pending.kind === 'detonate') {
+      this.echoBombEffect.release = () => respond();
+    }
+  }
+
+  submit(type, data) {
+    if (!this.pending || this.submitted || !this.connected) return false;
+    this.submitted = this.command(type, data, this.pending.id);
+    if (!this.submitted) return false;
+    this.playInProgress = true;
+    return true;
+  }
+
+  reject(id) {
+    if (!id || id !== this.submitted) return;
+    this.pending = null;
+    this.apply(this.table, this.connected);
+  }
+
+  get isBombFinishPending() {
+    return this.pending?.kind === 'bomb';
+  }
+
+  canCounterBomb() {
+    return this.table?.armed;
+  }
+
+  canPlayCard(player, card) {
+    return (
+      player === this.local &&
+      !this.playInProgress &&
+      Boolean(this.pending?.playable.includes(card?.id))
+    );
+  }
+
+  canDraw(player) {
+    if (this.forcedDraw) return this.forcedDraw.player === player;
+    return (
+      player === this.local &&
+      !this.comboSelection &&
+      !this.playInProgress &&
+      this.pending?.draw
+    );
+  }
+
+  async drawCards(player) {
+    return this.canDraw(player) && this.submit('draw');
+  }
+
+  async playEchoBomb() {
+    const cards = this.comboSelection.bombs.map(card => card.id);
+    return this.submit('echo-bomb', { cards });
+  }
+
+  async playCard(player, card, color, companions) {
+    const plan = this.planPlay(player, card, companions);
+    if (!plan || !this.decision) return false;
+    const { signal } = this.decision;
+    const data = {
+      card: card.id,
+      discard: plan.fromDiscard,
+      companions: plan.companions.map(next => next.id),
+    };
+    if (plan.mimicRanks.length > 1) {
+      const rank = await this.pickMimicRank(plan.mimicRanks, signal);
+      if (signal.aborted || rank === null) return false;
+      data.rank = Number(rank);
+    }
+    if (plan.isWild && !plan.chooseAfterRefresh) {
+      this.setHoveredCard(null);
+      data.color = await this.pickWildColor(signal);
+      if (signal.aborted || !data.color) return false;
+    }
+    return this.submit('play', data);
+  }
+}

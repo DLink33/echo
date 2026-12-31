@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { CanvasGame } from '../src/multiplayer/canvas-game.js';
+import { loadGameArt } from '../src/display.js';
+import { Game } from '../src/components/game.js';
+import { act, arrange, begin } from './multiplayer-fixture.js';
+
+const canvas = { width: 500, height: 500, clientWidth: 500, clientHeight: 500 };
+beforeEach(async () => {
+  vi.stubGlobal('document', { getElementById: () => canvas });
+  vi.stubGlobal(
+    'Image',
+    class {
+      width = 19 * 71;
+      height = 5 * 100;
+      async decode() {}
+    }
+  );
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  await loadGameArt();
+  log.mockRestore();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function click(game, { x, y }, touch = false) {
+  game.handleBoardClick(
+    { currentTarget: canvas, offsetX: x, offsetY: y },
+    touch
+  );
+}
+
+function connect(player) {
+  const send = vi.fn(() => 'request');
+  const game = new CanvasGame(player.view.room, send);
+  game.apply(player.view.room.table, true);
+  return { game, send };
+}
+
+const red = 'number:red:1';
+const blue = 'number:blue:2';
+const discard = ['number:red:6'];
+
+test.each([2, 3, 4])(
+  'uses Solo positions at all %i viewpoints and only reveals the local hand',
+  async count => {
+    const testGame = begin({
+      guests: ['Lark', 'Sky', 'Jade'].slice(0, count - 1),
+    });
+    await arrange(testGame, {
+      hands: [[red, blue], [blue], [red], ['number:green:7']].slice(0, count),
+      discard,
+    });
+    const solo = new Game(false, { numPlayers: 4, startingCards: [] });
+    const views = testGame.humans.map(human => connect(human).game);
+    for (const human of testGame.humans) {
+      const game = views[testGame.humans.indexOf(human)];
+      const { table, you } = human.view.room;
+      const start = table.seats.findIndex(seat => seat.row === you);
+      expect(game.local.pos).toEqual(solo.echo.players[0].pos);
+      expect(new Set(game.echo.players.map(p => p.pos.theta)).size).toBe(count);
+      expect(game.activePlayer.name).toBe('Rook');
+      game.echo.players.forEach((player, i) => {
+        const seat = table.seats[(start + i) % count];
+        expect(player.name).toBe(seat.name);
+        expect(solo.echo.players.map(p => p.pos)).toContainEqual(player.pos);
+        const reciprocal = views[(start + i) % count].playerAt(you);
+        expect(player.pos).toEqual(reciprocal.pos);
+        expect(player.hand.cards).toHaveLength(seat.count);
+        expect(player.hand.cards.map(c => c.pos)).toEqual(
+          player.calculateCardPositions()
+        );
+        for (const card of player.hand.cards) {
+          expect(card.faceUp).toBe(i === 0);
+          if (i) {
+            expect(card.id).toBeUndefined();
+            expect(card.type).toBeUndefined();
+          }
+        }
+      });
+    }
+  }
+);
+
+test('host and guest see each other on the left with a CPU in a sparse lobby', async () => {
+  const t = await arrange(begin({ cpus: ['ethical'] }), {
+    hands: [[red, blue], [blue], [red]],
+    discard,
+  });
+  const [host, guest] = t.humans.map(h => connect(h).game);
+  expect(host.playerAt(1).pos.theta).toBe(90);
+  expect(guest.playerAt(0).pos.theta).toBe(90);
+  expect(host.playerAt(3).pos.theta).toBe(-90);
+  expect(guest.playerAt(3).pos.theta).toBe(180);
+  expect(guest.playerAt(3).name).toBe('CPU · Ethical');
+});
+
+test('click plays immediately, touch selects first and stale touches cannot play on another turn', async () => {
+  const t = await arrange(begin(), { hands: [[red, blue], [blue]], discard });
+  const { game, send } = connect(t.host);
+  const [card] = game.local.hand.cards;
+  click(game, card.pos, true);
+  expect(game.touchCard).toBe(card);
+  game.apply(t.host.view.room.table, true);
+  expect(game.touchCard).toBe(card);
+  expect(send).not.toHaveBeenCalled();
+  click(game, game.echo.deck.discardPile.pos, true);
+  click(game, card.pos);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    'play',
+    expect.objectContaining({ card: card.id }),
+    t.table.pending.id
+  );
+  expect(game.local.hand.cards).toHaveLength(2);
+  game.reject('request');
+  click(game, card.pos);
+  expect(send).toHaveBeenCalledTimes(2);
+  await t.clock.advance(60_000);
+  game.apply(t.host.view.room.table, true);
+  expect(game.touchCard).toBeNull();
+  click(game, card.pos, true);
+  click(game, game.echo.deck.discardPile.pos, true);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('a run uses Solo companion selection and commits only on the discard pile', async () => {
+  const t = await arrange(begin(), {
+    hands: [[red, blue, 'sequence:red', 'number:green:4'], [blue]],
+    discard,
+  });
+  const { game, send } = connect(t.host);
+  const [one, lead, two] = game.local.hand.cards;
+  for (const card of [lead, one, two]) click(game, card.pos);
+  expect(game.comboReady).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  click(game, game.echo.deck.discardPile.pos);
+  const [type, data, decision] = send.mock.calls[0];
+  expect(data.companions).toEqual([one.id, two.id]);
+  t.table.command(t.host.session, {
+    type,
+    data,
+    decision,
+    match: t.table.version,
+  });
+  await t.clock.advance(0);
+  expect(t.host.view.room.table.hand).toHaveLength(1);
+});
+
+test('a playable draw lifts only the newly drawn card and the same pile passes', async () => {
+  const t = await arrange(begin(), {
+    hands: [[blue], [blue]],
+    discard,
+    stock: [red],
+  });
+  const { game, send } = connect(t.host);
+  const pile = game.echo.deck.drawPile.pos;
+  click(game, pile);
+  expect(send.mock.calls[0][0]).toBe('draw');
+  act(t, 'draw');
+  await t.clock.advance(0);
+  game.apply(t.host.view.room.table, true);
+  expect(game.drawnCard).toMatchObject({ color: 'red', value: 1 });
+  expect(game.cardLiftFor(game.drawnCard, 0)).toBeGreaterThan(0);
+  expect(JSON.stringify(t.humans[1].view.room.table)).not.toContain(
+    game.drawnCard.id
+  );
+  click(game, pile);
+  expect(send.mock.calls[1]).toEqual(['draw', undefined, t.table.pending.id]);
+});
+
+test('a late Wild choice cannot send a command after turn expiry', async () => {
+  const t = await arrange(begin(), {
+    hands: [['wild', blue], [blue]],
+    discard,
+  });
+  const { game, send } = connect(t.host);
+  let finish;
+  game.pickWildColor = vi.fn(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  const play = game.playCard(game.local, game.local.hand.cards[1]);
+  await t.clock.advance(60_000);
+  game.apply(t.host.view.room.table, true);
+  finish('green');
+  expect(await play).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('sorting mid-deal still lands every card in the Solo hand', async () => {
+  const t = await arrange(begin(), { hands: [[red, blue], [blue]], discard });
+  const { game } = connect(t.host);
+  const table = t.host.view.room.table;
+  game.apply({ ...table, hand: [] }, true);
+  game.apply(
+    { ...table, animation: { type: 'dealing', id: 1, ms: 330 } },
+    true
+  );
+  game.local.toggleHandSort();
+  for (const card of game.local.hand.cards) {
+    expect(card.transform.dest.y).toBe(game.local.pos.y);
+  }
+});

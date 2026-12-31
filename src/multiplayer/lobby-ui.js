@@ -155,7 +155,10 @@ export function setupMultiplayer(root, exit) {
   }
 
   function message(event) {
-    if (event.type === 'error') notice = event.message;
+    if (event.type === 'error') {
+      notice = event.message;
+      table.reject(event.id);
+    }
     if (event.type === 'notice') notice = event.message;
     if (event.id && form?.action === event.id) {
       if (event.type === 'ack') modal.close();
@@ -181,9 +184,12 @@ export function setupMultiplayer(root, exit) {
   }
 
   function back() {
+    const picker = content.querySelector('.cpu-options:popover-open');
+    if (picker) return picker.hidePopover();
     if (packet?.room?.table && connected) return table.back();
     if (packet?.room && connected) return leave();
     client.close();
+    table.stop();
     root.hidden = true;
     exit();
   }
@@ -349,21 +355,68 @@ export function setupMultiplayer(root, exit) {
     );
   }
 
-  function editCpu(entry, seat) {
-    const select = options(Object.entries(CPUs), entry?.cpu ?? 'random');
-    open(
-      entry ? 'Edit CPU' : 'Add CPU',
-      [field('Personality', select)],
-      entry ? 'Save' : 'Add CPU',
-      () => send('cpu', { seat, cpu: select.value, key: entry?.key })
+  function addCpu(seat) {
+    const menu = element('div', undefined, 'cpu-options');
+    menu.popover = 'auto';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'CPU personality');
+    const trigger = button(
+      'Add CPU',
+      () => {
+        const bounds = trigger.getBoundingClientRect();
+        const below = innerHeight - bounds.bottom;
+        const menuHeight = menu.childElementCount * bounds.height + 10;
+        const above = below < menuHeight + 12 && bounds.top > below;
+        const space = above ? bounds.top : below;
+        menu.style.right = innerWidth - bounds.right + 'px';
+        menu.style.top = (above ? bounds.top - 4 : bounds.bottom + 4) + 'px';
+        menu.style.transform = above ? 'translateY(-100%)' : '';
+        menu.style.maxHeight = space - 12 + 'px';
+      },
+      !connected
     );
-    if (entry)
-      modal.querySelector('.online-actions').prepend(
-        button('Remove CPU', () => {
-          const id = send('remove', { seat, key: entry.key });
-          if (id) form.action = id;
-        })
-      );
+    trigger.popoverTargetElement = menu;
+    trigger.setAttribute('aria-haspopup', 'menu');
+    buttonKey(trigger, 'seat-' + seat);
+    for (const [cpu, label] of Object.entries(CPUs)) {
+      const choice = button(label, () => {
+        menu.hidePopover();
+        trigger.focus();
+        send('cpu', { seat, cpu });
+      });
+      choice.setAttribute('role', 'menuitem');
+      choice.tabIndex = -1;
+      choice.autofocus = cpu === 'random';
+      menu.append(choice);
+    }
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Tab') return menu.hidePopover();
+      const item = event.target;
+      const next = {
+        ArrowDown: item.nextElementSibling ?? menu.firstElementChild,
+        ArrowUp: item.previousElementSibling ?? menu.lastElementChild,
+        Home: menu.firstElementChild,
+        End: menu.lastElementChild,
+      }[event.key];
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    });
+    return [trigger, menu];
+  }
+
+  function editCpu(entry, seat) {
+    const select = options(Object.entries(CPUs), entry.cpu);
+    open('Edit CPU', [field('Personality', select)], 'Save', () =>
+      send('cpu', { seat, cpu: select.value, key: entry.key })
+    );
+    modal.querySelector('.online-actions').prepend(
+      button('Remove CPU', () => {
+        const id = send('remove', { seat, key: entry.key });
+        if (id) form.action = id;
+      })
+    );
   }
 
   function confirm(title, text, label, run) {
@@ -480,14 +533,9 @@ export function setupMultiplayer(root, exit) {
       row.append(element('span', String(seat + 1), 'online-seat-number'), text);
       const own = seat === room.you;
       if (own) row.append(button('Edit Name', () => editName(), !connected));
-      else if (host && !entry?.name)
-        row.append(
-          button(
-            entry ? 'Edit CPU' : 'Add CPU',
-            () => editCpu(entry, seat),
-            !connected
-          )
-        );
+      else if (host && !entry) row.append(...addCpu(seat));
+      else if (host && entry.cpu)
+        row.append(button('Edit CPU', () => editCpu(entry, seat), !connected));
       else if (host && entry?.name)
         row.append(
           button(
@@ -531,6 +579,10 @@ export function setupMultiplayer(root, exit) {
     const focusKey =
       content.contains(focus) && (focus.dataset.focusKey ?? focus.textContent);
     const room = packet?.room;
+    const playing = room?.phase === 'playing';
+    root.classList.toggle('match-hud', playing);
+    root.classList.toggle('online-screen', !playing);
+    if (!room?.table) table.stop();
     content.replaceChildren(
       ...(room?.table
         ? [table.render(room, connected)]
@@ -579,9 +631,6 @@ export function setupMultiplayer(root, exit) {
   setInterval(tick, 250);
   return {
     resume: () => rememberedRoom(),
-    shortcut(event) {
-      if (packet?.room?.table && !modal.open) table.shortcut(event);
-    },
     back,
     open() {
       priorRoom = rememberedRoom();

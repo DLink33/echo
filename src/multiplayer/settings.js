@@ -5,7 +5,7 @@ import {
 } from 'obscenity';
 import { PERSONALITIES } from '../components/personalities.js';
 
-export const CPUs = Object.freeze({ ...PERSONALITIES, random: 'Random' });
+export const CPUs = Object.freeze({ random: 'Random', ...PERSONALITIES });
 export const DEFAULT_SETTINGS = Object.freeze({
   mode: 'elimination',
   startingPoints: 100,

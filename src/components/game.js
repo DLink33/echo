@@ -115,6 +115,7 @@ export class Game {
     test = false,
     {
       numPlayers = 4,
+      boardSeats,
       handSize = 7,
       deckSize,
       showFaces,
@@ -169,7 +170,7 @@ export class Game {
         this.moveActorInDrawOrder(card, before);
       this.echo.deck.animateRefill = signal => this.animateRefill(signal);
     }
-    this.prepareDeck(deckSize, startingCards);
+    this.prepareDeck(deckSize, startingCards, boardSeats);
   }
 
   get activePlayer() {
@@ -341,8 +342,11 @@ export class Game {
     }
     if (this.isRunning && this.effectMessages?.isPlaying) return;
     const card = this.userCardAt(event, touch);
+    this.handleBoardTarget(card, card ? null : boardPoint(event), touch);
+  }
+  handleBoardTarget(card, point, touch) {
+    const player = this.echo.players[0];
     const { discardPile, drawPile } = this.echo.deck;
-    const point = card ? null : boardPoint(event);
     const top = discardPile.cards.at(-1);
 
     if (
@@ -952,8 +956,8 @@ export class Game {
       this.integrate();
     }, 1000 / FPS);
   }
-  prepareDeck(deckSize, startingCards) {
-    this.echo.createPlayers(this.echo.numPlayers);
+  prepareDeck(deckSize, startingCards, boardSeats) {
+    this.echo.createPlayers(this.echo.numPlayers, boardSeats);
     for (const player of this.echo.players) {
       player.difficulty = this.isHuman(player) ? 'human' : 'ethical';
       player.game = this;
@@ -1621,11 +1625,7 @@ export class Game {
         ? null
         : (chosenMimicRank ?? mimicRanks[0] ?? null);
       if (player.isUser && this.isRunning && mimicRanks.length > 1) {
-        const picked = await chooseCardOption(
-          'Choose a number for Mimic',
-          mimicRanks.map(String),
-          signal
-        );
+        const picked = await this.pickMimicRank(mimicRanks, signal);
         if (picked === null || signal.aborted) return false;
         mimicRank = Number(picked);
       }
@@ -1890,6 +1890,13 @@ export class Game {
     await this.announceWildColor(
       selected,
       needsPicker || waitForBanner ? signal : undefined
+    );
+  }
+  pickMimicRank(ranks, signal) {
+    return chooseCardOption(
+      'Choose a number for Mimic',
+      ranks.map(String),
+      signal
     );
   }
   async pickWildColor(signal, options) {

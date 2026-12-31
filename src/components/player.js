@@ -59,7 +59,7 @@ export class Player extends Actor {
       spacing = userHandSpacing(numCards);
       handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
-        currCardPos = cards[i].getPosition();
+        currCardPos = { ...handPos };
         currCardPos.x =
           handPos.x - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);
@@ -71,7 +71,7 @@ export class Player extends Actor {
       }
       handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
-        currCardPos = cards[i].getPosition();
+        currCardPos = { ...handPos };
         currCardPos.x =
           handPos.x - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);
@@ -83,7 +83,7 @@ export class Player extends Actor {
       }
       handWidth = (numCards - 1) * spacing + CARD_WIDTH;
       for (let i = 0; i < numCards; i++) {
-        currCardPos = cards[i].getPosition();
+        currCardPos = { ...handPos };
         currCardPos.y =
           handPos.y - Math.floor(0.5 * (handWidth - CARD_WIDTH)) + spacing * i;
         cardPositions.push(currCardPos);

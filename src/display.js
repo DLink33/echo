@@ -477,6 +477,7 @@ export class Transform {
   }
   updateCurrent() {
     const elapsedTime = performance.now() - this.startTime;
+    if (elapsedTime < 0) return;
     let progress = elapsedTime / this.duration;
     if (progress >= 1) {
       this.current = this.dest;

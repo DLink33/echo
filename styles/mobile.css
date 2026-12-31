@@ -38,13 +38,18 @@
   }
 
   .game-shell {
+    --board-limit: min(100vw - 2 * var(--safe-x), var(--available));
     gap: 6px;
+  }
+
+  .game-shell:has(.match-hud:not([hidden])) {
+    --label-space: 18px;
   }
 
   @media (orientation: portrait) {
     .game-shell:has(.match-hud:not([hidden])) {
       align-self: start;
-      margin-top: max(0px, (var(--available) - var(--board-size) - 290px) / 2);
+      margin-top: max(0px, (var(--available) - var(--board-frame) - 290px) / 2);
     }
 
     .game-board:has(#start-button[aria-expanded='true']):has(
@@ -157,12 +162,8 @@
 
   @media (orientation: landscape) and (min-width: 550px) {
     .game-shell:has(.match-hud:not([hidden])) {
-      --board-size: min(
-        508px,
-        100vw - 2 * var(--safe-x) - 218px,
-        var(--available)
-      );
-      grid-template-columns: var(--board-size) minmax(212px, 16rem);
+      --board-limit: min(100vw - 2 * var(--safe-x) - 218px, var(--available));
+      grid-template-columns: var(--board-frame) minmax(212px, 16rem);
     }
 
     .match-hud {

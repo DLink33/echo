@@ -199,6 +199,16 @@ export class Deck extends Actor {
 
     source.cards.splice(index, 1);
     card.faceUp = true;
+    const position = this.discardPosition();
+    await this.moveCardToPile(card, this.discardPile, ms, easing, position);
+    signal?.throwIfAborted();
+
+    card.setPosition(position);
+    card.transform.resetMove();
+    await source.parent.adjustCardPositions();
+    return true;
+  }
+  discardPosition() {
     const position = { ...this.discardPile.pos };
     if (!this.headless) {
       const tilt = 2 * Math.random() - 1;
@@ -207,13 +217,7 @@ export class Deck extends Actor {
         Math.abs(tilt) * (DISCARD_MAX_TILT - DISCARD_MIN_TILT);
       position.theta += tilt < 0 ? -degrees : degrees;
     }
-    await this.moveCardToPile(card, this.discardPile, ms, easing, position);
-    signal?.throwIfAborted();
-
-    card.setPosition(position);
-    card.transform.resetMove();
-    await source.parent.adjustCardPositions();
-    return true;
+    return position;
   }
   get publicDiscards() {
     return this.discardPile.cards.filter(card => !this.buried.has(card));

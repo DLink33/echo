@@ -1,4 +1,5 @@
 import { Game, boardPoint } from './components/game.js';
+import { showSeatLabels } from './components/seat-labels.js';
 import {
   Match,
   DEFAULT_MATCH_SETTINGS,
@@ -302,6 +303,7 @@ try {
       winActions.hidden = false;
       menu.hidden = false;
       hud.hidden = true;
+      showSeatLabels();
       announce(message);
       newGameButton.focus();
       return;
@@ -635,6 +637,7 @@ try {
     winActions.hidden = true;
     startButton.hidden = false;
     menu.hidden = true;
+    showSeatLabels(table.echo.players.slice(1));
     updateHud();
     table.run();
     prepareRound(table);
@@ -675,6 +678,7 @@ try {
     if (!game) return;
     ++roundAttempt;
     game.stop();
+    showSeatLabels();
     game = null;
     match = null;
     window.game = null;
@@ -788,6 +792,7 @@ try {
   multiplayerPlay.disabled = !online;
   query('multiplayer-availability').hidden = Boolean(online);
   function openMultiplayer() {
+    announce('');
     menu.hidden = true;
     online.open();
   }
@@ -855,8 +860,6 @@ try {
       if (event.key === 'Escape' && !event.repeat) {
         event.preventDefault();
         online.back();
-      } else if (!event.target?.closest?.('input, select, textarea')) {
-        online.shortcut(event);
       }
       return;
     }

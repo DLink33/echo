@@ -57,8 +57,10 @@ export class Echo {
 
     return null;
   }
-  createPlayers(numPlayers) {
-    const boardSeats = { 2: [0, 2], 3: [0, 1, 3] }[numPlayers];
+  createPlayers(
+    numPlayers,
+    boardSeats = { 2: [0, 2], 3: [0, 1, 3] }[numPlayers]
+  ) {
     // Calculate the position of each player's hand
     const calcPlayerPos = playerNum => {
       let canvasWidth = getCanvasDimensions().width;

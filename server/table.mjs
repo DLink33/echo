@@ -765,6 +765,7 @@ export class Table {
       trap: this.game.trap,
       surge: this.game.powerSurge?.multiplier ?? null,
       armed: Boolean(this.game.pendingBomb),
+      fusing: this.pending?.kind === 'detonate',
       events: this.events,
       presentation: this.presentation,
       animation: this.animation,
@@ -782,6 +783,12 @@ export class Table {
           ? {
               id: pending.id,
               kind: pending.kind,
+              drawn:
+                turn &&
+                this.game.drawnCard &&
+                hand.includes(this.game.drawnCard)
+                  ? this.token(seat, this.game.drawnCard)
+                  : undefined,
               cards:
                 pending.kind === 'shield'
                   ? pending.cards.map(card => this.token(seat, card))

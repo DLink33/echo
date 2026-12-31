@@ -1,21 +1,8 @@
-import { drawCardPreview, WILD_COLOR_SWATCHES } from '../display.js';
+import { clearCanvas, drawBg, drawCardPreview } from '../display.js';
+import { currentTurnMessage } from '../turn-message.js';
 import { describeCard } from '../components/card-help.js';
-import { COLORS } from '../components/deck.js';
-import { ECHO_BOMB_FACE } from '../components/echo-bomb-effect.js';
-import { TableEffects } from './table-effects.js';
-import { PERSONALITIES } from '../components/personalities.js';
-import {
-  canAddCompanion,
-  hasEnoughCompanions,
-  sequenceAssignments,
-  NUMBER_RANKS,
-} from '../components/expansion-cards.js';
-
-const colorOrder = ['red', 'blue', 'yellow', 'green', 'all'];
-const handOrder = (a, b) =>
-  colorOrder.indexOf(a.color) - colorOrder.indexOf(b.color);
-const turnKinds = ['turn', 'follow-up', 'bomb'];
-const capitalize = name => name[0].toUpperCase() + name.slice(1);
+import { showSeatLabels } from '../components/seat-labels.js';
+import { CanvasGame, seatName } from './canvas-game.js';
 
 export function createTableUI({
   element,
@@ -27,41 +14,51 @@ export function createTableUI({
 }) {
   let room;
   let connected;
-  let selected;
+  let game;
+  let gameKey;
   let decisionKey;
-  let eventId;
-  let stream;
-  let newStream;
-  const effectsLayer = new TableEffects();
-  let previousCards = new Set();
   let tableRoot;
-  let hint;
   const carry = new Set();
   let sort = preference('sort') === true;
   let showHelpTimer;
 
-  function clear() {
-    selected = null;
-    hint = '';
+  function stop() {
+    if (!game) return;
+    game.stop();
+    showSeatLabels();
+    game = null;
+    clearCanvas();
+    drawBg();
+  }
+
+  function updateCanvas() {
+    const key = [room.id, room.table.match, room.table.round].join('/');
+    const newRound = !game || key !== gameKey;
+    if (newRound) {
+      stop();
+      game = new CanvasGame(room, command);
+      gameKey = key;
+      game.local.sortByValue = sort;
+      game.onHandSortChange = value => {
+        sort = value;
+        preference('sort', value);
+      };
+      game.onTouchHint = text => {
+        const hint = tableRoot?.querySelector('.online-hint');
+        if (hint) hint.textContent = text;
+      };
+      game.onTurnChange = () =>
+        game.onTouchHint(
+          game.touchCard || game.comboSelection ? currentTurnMessage(game) : ''
+        );
+      game.run();
+    }
+    game.apply(room.table, connected);
+    if (newRound) showSeatLabels(game.echo.players);
   }
 
   function command(type, data = {}, decision = room.table.pending?.id) {
     return send(type, data, room.id, room.table.match, decision);
-  }
-
-  function cardArt(card, rank) {
-    const canvas = element('canvas');
-    canvas.width = 72;
-    canvas.height = 100;
-    canvas.setAttribute('aria-hidden', 'true');
-    if (card)
-      drawCardPreview(
-        canvas.getContext('2d'),
-        rank != null && card.type === 'mimic'
-          ? { ...card, type: 'number', symbol: String(rank) }
-          : card
-      );
-    return canvas;
   }
 
   function repaint() {
@@ -81,19 +78,14 @@ export function createTableUI({
         ?.focus();
   }
 
-  function cardButton(
-    card,
-    run,
-    { rank, label, selected: raised, unavailable } = {}
-  ) {
-    const help =
-      card?.type && card.type !== 'back2' ? describeCard(card) : null;
-    const node = button(label ?? help?.name ?? 'Card', run);
+  function cardButton(card, run, { selected: raised, unavailable }) {
+    const help = describeCard(card);
+    const node = button(help.name, run);
     node.className = 'online-card';
     if (raised) node.classList.add('online-selected');
     if (unavailable) node.classList.add('online-unavailable');
     node.setAttribute('aria-label', node.textContent);
-    node.dataset.focusKey = card?.id ?? label;
+    node.dataset.focusKey = card.id;
     if (help) {
       node.title = help.name + '\n' + help.description;
       const stop = () => clearTimeout(showHelpTimer);
@@ -118,161 +110,25 @@ export function createTableUI({
         }
       });
     }
-    node.replaceChildren(cardArt(card, rank));
+    const canvas = element('canvas');
+    canvas.width = 72;
+    canvas.height = 100;
+    canvas.setAttribute('aria-hidden', 'true');
+    drawCardPreview(canvas.getContext('2d'), card);
+    node.replaceChildren(canvas);
     return node;
-  }
-
-  function choose(heading, choices, run) {
-    const list = element('div', undefined, 'online-actions');
-    const decision = room.table.pending?.id;
-    for (const value of choices)
-      list.append(
-        button(capitalize(String(value)), () => {
-          list.closest('dialog').close();
-          if (decision === room.table.pending?.id) run(value);
-        })
-      );
-    open(heading, [list], '', null, undefined, decision);
-  }
-
-  function play(selection) {
-    const { card, companions, discard, bombs } = selection;
-    if (bombs?.length === COLORS.length) {
-      return command('echo-bomb', { cards: bombs.map(card => card.id) });
-    }
-    const table = room.table;
-    const single = table.hand.length === 1 && !discard;
-    let ranks = [];
-    if (!single && card.type === 'mimic') {
-      if (!table.color || card.color === table.color) ranks = NUMBER_RANKS;
-      else if (table.top?.type === 'mimic') ranks = [table.rank];
-      else if (table.top?.type === 'number') ranks = [table.top.value];
-    } else if (card.type === 'sequence' && companions.at(-1)?.type === 'mimic')
-      ranks = [
-        ...new Set(
-          [...sequenceAssignments(companions)].map(ranks => ranks.at(-1))
-        ),
-      ];
-    const data = {
-      card: card.id,
-      discard,
-      companions: companions.map(card => card.id),
-    };
-    const submit = () => command('play', data);
-    const color = () => {
-      if (
-        !single &&
-        card.color === 'all' &&
-        card.type !== 'refresh' &&
-        (card.type !== 'sequence' || !companions.length)
-      )
-        choose('Choose an active color', COLORS, value => {
-          data.color = value;
-          submit();
-        });
-      else submit();
-    };
-    if (ranks.length > 1)
-      choose('Choose a number for Mimic', ranks, value => {
-        data.rank = value;
-        color();
-      });
-    else color();
-  }
-
-  function canCommit() {
-    const pending = room.table.pending;
-    if (!selected || !pending) return false;
-    if (selected.bombs)
-      return (
-        selected.bombs.length === COLORS.length ||
-        (!room.table.armed ? false : selected.bombs.length === 1)
-      );
-    const { card, companions, discard } = selected;
-    return (
-      (card.type === 'bomb' && room.table.armed) ||
-      (hasEnoughCompanions(card, companions, discard) &&
-        companions.every((next, index) =>
-          canAddCompanion(card, companions.slice(0, index), next, discard)
-        ))
-    );
-  }
-
-  function selectCard(card, event) {
-    const table = room.table;
-    const pending = table.pending;
-    if (!connected || !pending || !turnKinds.includes(pending.kind)) return;
-    const playable = pending.playable.includes(card.id);
-    const bomb =
-      pending.echoBomb &&
-      card.type === 'bomb' &&
-      pending.companionCandidates.includes(card.id);
-    if (selected?.bombs) {
-      const { bombs } = selected;
-      const same = bombs.findIndex(item => item.id === card.id);
-      if (same >= 0) {
-        bombs.splice(same, 1);
-        if (!bombs.length) clear();
-        else selected.card = bombs[0];
-      } else if (bomb && !bombs.some(item => item.color === card.color)) {
-        bombs.push(card);
-      } else if (
-        bombs.length === 1 &&
-        !table.armed &&
-        pending.playable.includes(bombs[0].id) &&
-        canAddCompanion(bombs[0], [], card)
-      ) {
-        selected = { card: bombs[0], companions: [card] };
-      } else hint = 'Select one Bomb from each color.';
-    } else if (selected?.card.id === card.id && !selected.discard) {
-      clear();
-    } else if (selected && ['sequence', 'bomb'].includes(selected.card.type)) {
-      const { card: lead, companions, discard } = selected;
-      const touch = event.pointerType === 'touch';
-      const index = companions.findIndex(item => item.id === card.id);
-      if (index >= 0)
-        companions.splice(
-          index,
-          touch || lead.type === 'bomb' ? 1 : companions.length - index
-        );
-      else if (discard && !pending.companionCandidates.includes(card.id))
-        hint = 'That card cannot join this combination.';
-      else if (canAddCompanion(lead, companions, card, discard))
-        companions.push(card);
-      else if (touch && lead.type === 'sequence') {
-        const insert = companions.findIndex((_, position) => {
-          const run = companions.toSpliced(position, 0, card);
-          return run.every((next, rank) =>
-            canAddCompanion(lead, run.slice(0, rank), next, discard)
-          );
-        });
-        if (insert >= 0) companions.splice(insert, 0, card);
-        else hint = 'That card cannot join this combination.';
-      } else hint = 'That card cannot join this combination.';
-    } else if (bomb) {
-      selected = { card, companions: [], bombs: [card] };
-    } else if (playable) {
-      const candidate = { card, companions: [] };
-      if (
-        event.pointerType === 'touch' ||
-        event.detail === 0 ||
-        card.type === 'sequence' ||
-        (card.type === 'bomb' && !table.armed)
-      )
-        selected = candidate;
-      else play(candidate);
-    } else hint = 'That card cannot be played now.';
-    repaint();
   }
 
   function menu() {
     const controls = element('div', undefined, 'online-actions');
     controls.append(
       button(sort ? 'Sort by Color' : 'Sort by Value', () => {
-        sort = !sort;
-        preference('sort', sort);
+        if (game) game.sortHand();
+        else {
+          sort = !sort;
+          preference('sort', sort);
+        }
         controls.closest('dialog').close();
-        repaint();
       }),
       button('Leave Table', leave)
     );
@@ -314,10 +170,10 @@ export function createTableUI({
       battle: 'Battle',
       shield: 'Blocked',
     };
-    if (table.presentation)
+    if (table.resolving)
       return banners[table.presentation] ?? 'Resolving play…';
     const active = table.seats.find(seat => seat.row === table.active);
-    return active ? active.name + '’s turn' : 'Preparing the round…';
+    return active ? seatName(active) + '’s turn' : 'Preparing the round…';
   }
 
   function clock(deadline, paused) {
@@ -341,9 +197,7 @@ export function createTableUI({
     );
     if (room.phase === 'intermission') {
       const winner = table.seats.find(seat => seat.row === table.roundWinner);
-      const name = winner?.cpu
-        ? 'CPU · ' + PERSONALITIES[winner.cpu]
-        : winner?.name;
+      const name = seatName(winner);
       const ready = table.pending?.kind === 'ready';
       const limit = table.pending?.limit ?? 0;
       const announcement = element(
@@ -393,9 +247,7 @@ export function createTableUI({
     }
     if (room.phase === 'results') {
       const winner = table.seats.find(seat => seat.row === table.winner);
-      const title = winner?.cpu
-        ? 'CPU · ' + PERSONALITIES[winner.cpu]
-        : winner?.name;
+      const title = seatName(winner);
       const actions = element('div', undefined, 'online-actions');
       actions.append(
         button(
@@ -414,232 +266,70 @@ export function createTableUI({
       ];
     }
 
-    const board = element('div', undefined, 'online-board');
-    board.addEventListener('click', event => {
-      if (event.target === board && selected) {
-        clear();
-        repaint();
-      }
-    });
-    for (const seat of table.seats) {
-      const position = (seat.row - room.you + 4) % 4;
-      const badge = element(
-        'div',
-        undefined,
-        'online-player position-' + position
-      );
-      badge.classList.toggle('online-active', seat.row === table.active);
-      const name = seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
-      badge.append(
-        element('strong', name),
-        element(
-          'small',
-          [
-            seat.row === room.you && 'You',
-            seat.host && 'Host',
-            seat.departed
-              ? 'Left'
-              : seat.eliminated
-                ? 'Out'
-                : seat.count + ' cards',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        )
-      );
-      if (seat.reconnectBy) {
-        const recovery = element('small');
-        recovery.dataset.recovery = seat.reconnectBy;
-        badge.append(recovery);
-      }
-      board.append(badge);
-    }
-    const piles = element('div', undefined, 'online-piles');
-    const force = table.pending?.kind === 'forced-draw';
-    const detonate = table.pending?.kind === 'detonate';
-    const draw = cardButton(
-      { type: 'back2', color: 'all' },
-      () => {
-        if (connected && force) command('respond');
-        else if (selected) {
-          clear();
-          repaint();
-        } else if (connected && table.pending?.draw) command('draw');
-      },
-      {
-        label:
-          table.pending?.kind === 'follow-up'
-            ? 'Pass'
-            : table.pending?.kind === 'bomb'
-              ? 'Concede'
-              : 'Draw',
-        unavailable: !table.pending?.draw && !force,
-      }
-    );
-    const discard = cardButton(
-      detonate ? ECHO_BOMB_FACE : table.top,
-      () => {
-        if (connected && detonate) command('respond');
-        else if (connected && canCommit()) play(selected);
-        else if (connected && table.pending?.discardRun && !selected) {
-          selected = { card: table.top, companions: [], discard: true };
-          repaint();
-        }
-      },
-      {
-        rank: table.rank,
-        label: detonate
-          ? 'Detonate Echo Bomb'
-          : canCommit()
-            ? 'Play selected cards'
-            : 'Discard pile',
-      }
-    );
-    const drawPile = element('div');
-    drawPile.append(
-      draw,
-      element(
-        'small',
-        table.pending?.kind === 'follow-up'
-          ? 'Pass'
-          : table.pending?.kind === 'bomb'
-            ? 'Concede'
-            : 'Draw'
-      )
-    );
-    const activeColor = element(
-      'small',
-      table.color ? capitalize(table.color) : 'Discard'
-    );
-    if (table.color) activeColor.style.color = WILD_COLOR_SWATCHES[table.color];
-    const discardPile = element('div');
-    discardPile.append(discard, activeColor);
-    const event = table.events.at(-1);
-    if (
-      !newStream &&
-      event?.id === eventId + 1 &&
-      ['opening', 'discard', 'shield'].includes(event.type)
-    )
-      discard.classList.add('online-landed');
-    if (detonate) discard.classList.add('online-detonate');
-    piles.append(drawPile, discardPile);
-    board.append(
-      piles,
-      element('span', table.direction ? '↻' : '↺', 'online-direction')
-    );
-    effectsLayer.attach(board, table.animation, newStream, room.you);
     const current = element('p', tableStatus(table), 'online-turn');
     current.setAttribute('role', 'status');
     current.append(clock(table.deadline, table.pausedAt));
-    const effects = element(
-      'p',
-      [
-        table.effect,
-        table.trap && 'Trap ' + table.trap,
-        table.surge && 'Surge ×' + table.surge,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      'online-effects'
-    );
-
-    const hand = element('div', undefined, 'online-hand');
-    hand.setAttribute('aria-label', 'Your cards');
-    const picked = [
-      selected?.card,
-      ...(selected?.bombs ?? []),
-      ...(selected?.companions ?? []),
-    ];
-    const cards = [...table.hand].sort((a, b) =>
-      sort
-        ? Number(a.color === 'all') - Number(b.color === 'all') ||
-          a.value - b.value ||
-          handOrder(a, b)
-        : handOrder(a, b) || a.value - b.value
-    );
-    for (const card of cards) {
-      let pointerType;
-      const shield =
-        table.pending?.kind === 'shield' &&
-        table.pending.cards.includes(card.id);
-      const node = cardButton(
-        card,
-        event => {
-          if (connected && shield) command('respond', { card: card.id });
-          else selectCard(card, { detail: event.detail, pointerType });
-        },
-        {
-          selected: shield || picked.some(item => item?.id === card.id),
-          unavailable:
-            !shield &&
-            Boolean(
-              table.pending &&
-              !table.pending.playable.includes(card.id) &&
-              !selected &&
-              !table.pending.echoBomb
-            ),
-        }
-      );
-      node.addEventListener('pointerdown', event => {
-        pointerType = event.pointerType;
-      });
-      if (
-        !newStream &&
-        (table.presentation === 'dealing' ||
-          (['draw', 'refresh'].includes(event?.type) &&
-            event.row === room.you &&
-            !previousCards.has(card.id)))
-      )
-        node.classList.add('online-arrived');
-      hand.append(node);
-    }
-    previousCards = new Set(table.hand.map(card => card.id));
-    const selection = element(
-      'div',
-      undefined,
-      'online-actions online-selection'
-    );
-    if (selected) {
-      selection.append(
-        button(
-          selected.bombs?.length === COLORS.length ? 'Fuse Echo Bomb' : 'Play',
-          () => play(selected),
-          !canCommit()
-        ),
-        button('Clear Selection', () => {
-          clear();
-          repaint();
-        })
-      );
-    }
-    if (table.pending?.kind === 'shield')
-      selection.append(
-        button('Take Effect', () => command('respond'), !connected)
-      );
-    if (table.pending?.kind === 'color')
-      for (const color of COLORS) {
-        const choice = button(
-          capitalize(color),
-          () => command('respond', { color }),
-          !connected
-        );
-        choice.style.color = WILD_COLOR_SWATCHES[color];
-        selection.append(choice);
-      }
+    const actions = element('div', undefined, 'match-actions');
+    actions.append(menuButton);
+    if (room.table.hand.length)
+      actions.append(button('Sort', () => game.sortHand()));
     if (table.pending?.kind === 'review')
-      selection.append(
+      actions.append(
         button('Keep Player', () => command('keep-player'), !connected),
         button('Remove Player', () => command('remove-player'), !connected)
       );
-    if (hint) selection.append(element('span', hint));
-    eventId = table.events.at(-1)?.id ?? eventId;
-    return [header, board, current, effects, hand, selection];
+    const players = element('table', undefined, 'match-standings');
+    const heading = element('tr');
+    const labels = ['Player', 'Cards'];
+    if (room.settings.mode === 'elimination') labels.push('Points');
+    for (const label of labels) {
+      const cell = element('th', label);
+      cell.scope = 'col';
+      heading.append(cell);
+    }
+    players.createTHead().append(heading);
+    const body = element('tbody');
+    for (const seat of table.seats) {
+      const row = element('tr');
+      const name = element('th', seatName(seat));
+      name.scope = 'row';
+      if (seat.reconnectBy) {
+        const recovery = element('small');
+        recovery.dataset.recovery = seat.reconnectBy;
+        name.append(recovery);
+      }
+      const info = seat.departed
+        ? 'Left'
+        : seat.eliminated
+          ? 'Out'
+          : String(seat.count);
+      row.append(name, element('td', info));
+      if (room.settings.mode === 'elimination')
+        row.append(element('td', String(seat.points)));
+      body.append(row);
+    }
+    players.append(body);
+    return [
+      element(
+        'h2',
+        room.settings.mode === 'quick' ? 'Players' : 'Round ' + table.round
+      ),
+      players,
+      actions,
+      current,
+      element(
+        'p',
+        game.touchCard || game.comboSelection ? currentTurnMessage(game) : '',
+        'online-hint'
+      ),
+      ...(table.effect ? [element('p', table.effect)] : []),
+    ];
   }
 
   function standings(table) {
     const list = element('ol', undefined, 'online-list');
     for (const seat of table.seats) {
-      const name = seat.cpu ? 'CPU · ' + PERSONALITIES[seat.cpu] : seat.name;
+      const name = seatName(seat);
       const line = element('li');
       const penalty = seat.penalty ? ' · −' + seat.penalty : '';
       line.append(
@@ -669,10 +359,9 @@ export function createTableUI({
   return {
     render(next, online) {
       room = next;
-      const nextStream = room.id + '/' + room.table.match;
-      newStream = stream !== nextStream || !connected;
-      stream = nextStream;
       connected = online;
+      if (room.phase === 'playing') updateCanvas();
+      else stop();
       const key =
         room.id +
         '/' +
@@ -682,7 +371,6 @@ export function createTableUI({
         '/' +
         room.table.pending?.id;
       if (key !== decisionKey) {
-        clear();
         carry.clear();
         decisionKey = key;
       }
@@ -719,18 +407,13 @@ export function createTableUI({
         });
       return tableRoot;
     },
-    shortcut(event) {
-      if (event.key.toLowerCase() !== 's' || event.repeat) return;
-      event.preventDefault();
-      sort = !sort;
-      preference('sort', sort);
-      repaint();
+    stop,
+    reject(id) {
+      game?.reject(id);
     },
     back() {
-      if (selected) {
-        clear();
-        repaint();
-      } else menu();
+      if (game?.comboSelection || game?.touchCard) game.clearSelection();
+      else menu();
     },
   };
 }

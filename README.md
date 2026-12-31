@@ -46,7 +46,13 @@ The default address is `http://127.0.0.1:8080/echo/`. Set `ECHO_PORT` to use a d
 
 The LAN command requires an HTTPS origin, certificate and key. If certificate setup fails, the server stops. The local certificate directory is ignored by Git.
 
-The personal table menu leaves the game and clocks running. Tap or click the draw pile to draw or pass, and use the discard pile or **Play** to commit a selected sequence or Bomb. On touch screens, tap to select a card before playing and hold a card to read its rules. With a keyboard, use Tab to move among controls, the arrow keys to move within the hand, Enter or Space to select, S to sort, and Esc to clear a selection or open the personal menu. Multiplayer saves the display name, host defaults and sort preference separately from Solo. Matches award no lifetime tickets.
+Multiplayer deals automatically on the Solo canvas. Your hand is always at the bottom. Opponents have face-down hands with names along their edges. Each pair sees one another on the same side. For example, in a four-player game, the first two players see each other on the left. With two players, the opponent sits at the top.
+
+Click a playable card, or tap it and then tap the discard pile. Confirm a Sequence or Bomb on the discard pile. Click or tap the draw pile to draw or pass. Hold **H** while hovering over a face-up card, or press and hold it on a touch screen, to read its rules.
+
+With the keyboard, Tab to the canvas, use the left and right arrows to move through your hand, and press **Space** to play or select cards. Press **Enter** to confirm a combination, start a run from the discard pile or detonate an Echo Bomb. Press **D** to draw or pass, **S** to sort, and **Esc** to clear a selection or open the personal menu.
+
+Play and clocks continue while the personal menu is open. Multiplayer saves the display name, host defaults and sort preference separately from Solo. Matches award no lifetime tickets.
 
 Automated coverage uses Node.js and real loopback WebSockets. The browser playtest includes desktop and emulated touch layouts. Physical-device certificate trust and connectivity depend on the local network and device configuration.
 

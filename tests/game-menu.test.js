@@ -32,9 +32,11 @@ vi.mock('../src/components/game.js', async importOriginal => {
     Game: class {
       constructor(_test, { numPlayers, slowPlay }) {
         this.slowPlay = slowPlay;
+        const angles = { 2: [0, 180], 3: [0, -90, 90], 4: [0, -90, 180, 90] };
         this.echo = {
           players: Array.from({ length: numPlayers }, (_, index) => ({
             name: `Player ${index + 1}`,
+            pos: { theta: angles[numPlayers][index] },
           })),
           deck: { drawPile: { cards: [{}] } },
         };
@@ -136,6 +138,7 @@ async function loadMenu(mode = 'quick') {
   const guide = element();
   const elements = {
     '#display': canvas,
+    '#seat-labels': element(),
     '#game-menu': menu,
     '#start-button': button,
     '#menu-options': options,
@@ -343,6 +346,12 @@ test('seat choices persist and Random stays fixed across rounds', async () => {
   ]);
   expect(calls[0][1]).not.toBe('random');
   const names = window.game.echo.players.map(player => player.name);
+  expect(
+    elements['#seat-labels'].children.map(label => label.textContent)
+  ).toEqual(names.slice(1));
+  expect(
+    elements['#seat-labels'].children.map(label => label.className)
+  ).toEqual(['seat-right', 'seat-top', 'seat-left']);
   window.game.win(0);
   finishReveal();
   const nextRound = elements['#results-actions'].children.find(
@@ -541,6 +550,7 @@ test('pause and restart inputs wait for the opening animations', async () => {
 
 test('the winner menu starts a fresh configured game or returns to Start', async () => {
   const {
+    elements,
     button,
     options,
     start,
@@ -570,6 +580,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(winner.textContent).toBe('PLAYER 1 WINS!');
   expect(menu.hidden).toBe(false);
   expect(winActions.hidden).toBe(false);
+  expect(elements['#seat-labels'].children).toHaveLength(0);
   expect(button.hidden).toBe(true);
 
   opponents.value = '1';
@@ -578,6 +589,9 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   const secondGame = window.game;
   expect(secondGame).not.toBe(firstGame);
   expect(secondGame.echo.players).toHaveLength(2);
+  expect(elements['#seat-labels'].children).toMatchObject([
+    { textContent: 'P2 · Collector', className: 'seat-top' },
+  ]);
   expect(setup.setDifficulty).toHaveBeenLastCalledWith(1, 'collector');
   expect(setup.stop).toHaveBeenCalledOnce();
   expect(menu.hidden).toBe(true);
@@ -588,6 +602,7 @@ test('the winner menu starts a fresh configured game or returns to Start', async
   expect(winner.textContent).toBe('P2 · COLLECTOR WINS!');
   exit.click();
   expect(window.game).toBeNull();
+  expect(elements['#seat-labels'].children).toHaveLength(0);
   expect(winner.hidden).toBe(true);
   expect(winActions.hidden).toBe(true);
   expect(button.hidden).toBe(false);

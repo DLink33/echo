@@ -18,7 +18,7 @@ export function turnMessage(game) {
   return [game.turnEffect, ...activeEffects, message].filter(Boolean).join(' ');
 }
 
-function currentTurnMessage(game) {
+export function currentTurnMessage(game) {
   const { winner, deck } = game.echo;
   if (winner) return winner.isUser ? 'You win!' : `${winner.name} wins!`;
   if (game.forcedDraw) {
