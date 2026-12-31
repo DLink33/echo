@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Game } from '../src/components/game.js';
 import { Match } from '../src/components/match.js';
 import { COLORS } from '../src/components/deck.js';
+import { recordMove } from '../src/components/move-history.js';
 import { chooseCarryover } from '../src/components/opponent-strategy.js';
 import {
   PERSONALITIES,
@@ -51,6 +52,7 @@ export class Table {
     this.version = ++room.matchVersion;
     this.sequence = 0;
     this.events = [];
+    this.moves = [];
     this.eventId = 0;
     this.presentationId = 0;
     this.ready = new Set();
@@ -133,6 +135,8 @@ export class Table {
   event(event) {
     const { player, card, type } = event;
     const seat = this.game.echo.players.indexOf(player);
+    recordMove(this.moves, event, this.match.round, this.roster[seat]?.name);
+    if (type === 'pass' || type === 'roundWon') return;
     const publicEvent = { id: ++this.eventId, type };
     if (seat !== -1) publicEvent.row = this.roster[seat].row;
     if (['opening', 'play', 'shield', 'discard', 'echo-reveal'].includes(type))
@@ -756,6 +760,7 @@ export class Table {
       );
     this.stop();
     this.room.lastGame = {
+      moves: this.moves,
       reason,
       winner: this.roster[seat]?.row ?? null,
       name,
@@ -838,6 +843,7 @@ export class Table {
       armed: Boolean(this.game.pendingBomb),
       fusing: this.pending?.kind === 'detonate',
       events: this.events,
+      moves: this.moves,
       presentation: this.presentation,
       animation: this.animation,
       reviewing: pending?.kind === 'review',

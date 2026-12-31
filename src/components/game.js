@@ -1861,6 +1861,8 @@ export class Game {
         echoSource,
         fromDiscard,
         counter: effectType === 'bomb' && Boolean(previousBomb),
+        color: isWild ? color : undefined,
+        rank: mimicRank,
       });
 
       if (echoSource && !(await this.replayEcho(echoSource, signal))) {
@@ -2804,6 +2806,7 @@ export class Game {
     this.cancelOpponentTurn();
     this.turnGlowDeferred = false;
     this.turnGlow.moveTo(null);
+    this.onEvent?.({ type: 'roundWon', player: winner });
     this.onRoundEnd?.({
       roundId: this.matchRoundId,
       winnerSeat: this.echo.players.indexOf(winner),
@@ -2882,6 +2885,7 @@ export class Game {
     const { signal } = this.roundController;
     if (this.drawnCard) {
       this.opponentMemory.observePass(player, this.activeColor);
+      this.onEvent?.({ type: 'pass', player });
       this.debugHistory?.record(before, {
         player: player.name,
         message: 'passed.',
@@ -2960,6 +2964,7 @@ export class Game {
       this.startTurn(signal);
     } else {
       if (count > 0) this.opponentMemory.observePass(player, this.activeColor);
+      if (!count) this.onEvent?.({ type: 'pass', player });
       this.advanceTurn(signal);
     }
     return true;
@@ -2984,6 +2989,7 @@ export class Game {
       this.echo.gameOver
     )
       return false;
+    this.onEvent?.({ type: 'pass', player });
     this.advanceTurn(this.roundController.signal);
     return true;
   }

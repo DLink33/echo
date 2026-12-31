@@ -8,6 +8,7 @@ import {
 } from '../components/match-ui.js';
 import { MultiplayerClient } from './client.js';
 import { createTableUI } from './table-ui.js';
+import { createMoveLog } from '../components/move-log.js';
 import {
   CPUs,
   DEFAULT_SETTINGS,
@@ -520,6 +521,11 @@ export function setupMultiplayer(root, exit) {
     );
     scores.className = 'match-standings';
     summary.append(heading, scores);
+    if (result.moves?.length) {
+      const log = createMoveLog();
+      log.update(result.moves);
+      summary.append(log.node);
+    }
     return summary;
   }
 

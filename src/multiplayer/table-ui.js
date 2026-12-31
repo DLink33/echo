@@ -9,6 +9,7 @@ import { currentTurnMessage, effectMessages } from '../turn-message.js';
 import { describeCard } from '../components/card-help.js';
 import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
+import { createMoveLog } from '../components/move-log.js';
 
 export function createTableUI({ open, leave, send, preference, confirm }) {
   let room;
@@ -17,6 +18,8 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
   let gameKey;
   let decisionKey;
   let tableRoot;
+  let moveLog;
+  let moveLogKey;
   const carry = new Set();
   let sort = preference('sort') === true;
   let showHelpTimer;
@@ -67,7 +70,9 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
       tableRoot.contains(document.activeElement) &&
       document.activeElement.dataset.focusKey;
     const scroll = tableRoot.querySelector('.online-hand')?.scrollLeft ?? 0;
+    const logScroll = moveLog.list.scrollTop;
     tableRoot.replaceChildren(...board());
+    if (logScroll) moveLog.list.scrollTop = logScroll;
     if (scroll) {
       const hand = tableRoot.querySelector('.online-hand');
       if (hand) hand.scrollLeft = scroll;
@@ -238,6 +243,7 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         header,
         element('h2', name + ' wins the round'),
         standings(table),
+        moveLog.node,
         announcement,
         ...(ready
           ? [
@@ -295,6 +301,7 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         room.settings.mode === 'quick' ? 'Players' : 'Round ' + table.round
       ),
       players,
+      moveLog.node,
       actions,
       current,
       element(
@@ -332,6 +339,13 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
     render(next, online) {
       room = next;
       connected = online;
+      const matchKey = room.id + '/' + room.table.match;
+      if (matchKey !== moveLogKey) {
+        moveLog = createMoveLog();
+        moveLogKey = matchKey;
+      }
+      moveLog.update(room.table.moves ?? []);
+      const logScroll = moveLog.list.scrollTop;
       if (room.phase === 'playing') updateCanvas();
       else stop();
       const key =
@@ -365,6 +379,10 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         sibling?.focus();
       });
       tableRoot.append(...board());
+      if (logScroll)
+        requestAnimationFrame(() => {
+          moveLog.list.scrollTop = logScroll;
+        });
       if (oldFocus)
         requestAnimationFrame(() =>
           [...tableRoot.querySelectorAll('[data-focus-key]')]

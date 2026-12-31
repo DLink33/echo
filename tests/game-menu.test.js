@@ -166,6 +166,7 @@ async function loadMenu(mode = 'quick') {
     'carryover-mode',
     'carryover-limit',
     'match-hud',
+    'match-moves',
     'match-results',
     'pause-dialog',
     'pause-actions',
@@ -315,6 +316,33 @@ test.each([
   expect(normalizePreferences({ difficulty }).personalities).toEqual(
     Array(3).fill(personality)
   );
+});
+
+test('Solo move log shows recent moves first and resets for a new match', async () => {
+  const setup = await loadMenu();
+  setup.start();
+  const game = setup.window.game;
+  const [player] = game.echo.players;
+  const [log] = setup.elements['#match-moves'].children;
+  const [summary, entries] = log.children;
+  expect(summary.textContent).toBe('Move log');
+  game.onEvent({
+    type: 'play',
+    player,
+    card: { type: 'number', color: 'blue', value: 5, symbol: '5' },
+    companions: [],
+  });
+  game.onEvent({ type: 'pass', player });
+  expect(entries.children[0].children[1].children[1].textContent).toBe(
+    ' Passed'
+  );
+  expect(entries.children[1].children[1].children.at(-1).textContent).toBe(
+    ' Blue 5'
+  );
+  log.open = true;
+  setup.start();
+  expect(log.open).toBe(false);
+  expect(entries.children).toHaveLength(0);
 });
 
 test('seat choices persist and Random stays fixed across rounds', async () => {

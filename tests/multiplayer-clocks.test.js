@@ -9,6 +9,27 @@ const blue = 'number:blue:2';
 const yellow = 'number:yellow:3';
 const green = 'number:green:4';
 
+test('the public move log outlasts animation events and keeps drawn cards private', async () => {
+  const t = await arrange(begin({ settings: off }), {
+    hands: [[red, blue], [yellow]],
+    discard: [red],
+    stock: ['number:red:9'],
+  });
+  const { table, host, humans, clock } = t;
+  act(t, 'draw');
+  await clock.advance(0);
+  expect(host.view.room.table.hand.some(card => card.value === 9)).toBe(true);
+  expect(humans[1].view.room.table.moves.at(-1)).toEqual(
+    expect.objectContaining({ player: 'Rook', action: 'Drew 1 card' })
+  );
+  for (let i = 0; i < 20; i++) table.event({ type: 'banner', text: 'Test' });
+  expect(table.events).toHaveLength(16);
+  expect(table.view(humans[1].session).moves.at(-1)).not.toHaveProperty('card');
+  expect(table.view(humans[1].session).moves.at(-1)).not.toHaveProperty(
+    'cards'
+  );
+});
+
 test('ordinary expiry charges one miss, skips without drawing, and advances Surge while keeping Trap', async () => {
   const game = await arrange(begin({ settings: quick }), {
     hands: [[blue], [yellow]],

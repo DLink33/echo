@@ -355,6 +355,63 @@ body .companion-picker {
   font-weight: 700;
 }
 
+.move-log {
+  margin-block: 0.65rem;
+  border: 1px solid #49566b;
+  border-radius: 6px;
+  background: #121923;
+  color: #edf2f7;
+  font: 0.875rem/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.move-log > summary {
+  padding: 0.55rem 0.7rem;
+  color: #f8d47f;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.move-log-list {
+  max-block-size: min(15rem, 34dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scrollbar-color: #65778f #121923;
+}
+
+.move-log-list > li,
+.move-log > .move-log-empty {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border-top: 1px solid #344153;
+}
+
+.move-log-list > li:nth-child(even) {
+  background: #192432;
+}
+
+.move-round,
+.move-detail {
+  display: block;
+  color: #b3c2d3;
+  font-size: 0.8rem;
+}
+
+.move-action { color: #c9d5e3; }
+.move-card { color: #e5c5ff; }
+.move-card[data-color='red'] { color: #ffa6a8; }
+.move-card[data-color='blue'] { color: #a9c6ff; }
+.move-card[data-color='yellow'] { color: #ffe193; }
+.move-card[data-color='green'] { color: #9be6c9; }
+
+.move-log :focus-visible {
+  outline: 2px solid #a9c6ff;
+  outline-offset: -2px;
+}
+
 .match-standings {
   width: 100%;
   border-collapse: collapse;

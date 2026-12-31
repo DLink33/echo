@@ -30,6 +30,8 @@ import {
 } from './display.js';
 import { turnMessage } from './turn-message.js';
 import { setupMultiplayer } from './multiplayer/lobby-ui.js';
+import { createMoveLog } from './components/move-log.js';
+import { recordMove } from './components/move-history.js';
 
 const canvas = document.querySelector('#display');
 const menu = document.querySelector('#game-menu');
@@ -59,6 +61,8 @@ const startingPoints = query('starting-points');
 const carryoverMode = query('carryover-mode');
 const carryoverLimit = query('carryover-limit');
 const hud = query('match-hud');
+const moveLog = createMoveLog();
+const moveHistory = [];
 const results = query('match-results');
 const pause = query('pause-dialog');
 const pauseButton = query('pause-button');
@@ -302,7 +306,12 @@ try {
     const standings = match.elimination
       ? renderStandings(result)
       : element('p', ticketCount(result.award) + ' earned by ' + name + '.');
-    content.replaceChildren(standings);
+    const resultLog = createMoveLog();
+    resultLog.update(moveHistory);
+    content.replaceChildren(
+      standings,
+      ...(moveHistory.length ? [resultLog.node] : [])
+    );
     actions.replaceChildren();
 
     if (result.finished) {
@@ -580,6 +589,14 @@ try {
     });
     game = table;
     window.game = table;
+    moveHistory.length = 0;
+    moveLog.node.open = false;
+    moveLog.update(moveHistory);
+    query('match-moves').replaceChildren(moveLog.node);
+    table.onEvent = event => {
+      if (game === table && recordMove(moveHistory, event, match.round))
+        moveLog.update(moveHistory);
+    };
     for (let seat = 1; seat < table.echo.players.length; seat++) {
       const id = personalities[seat - 1];
       table.setPlayerDifficulty(seat, id);
