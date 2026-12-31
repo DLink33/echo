@@ -520,6 +520,20 @@ body .companion-picker {
   outline-offset: -2px;
 }
 
+[data-colorblind] .move-card[data-color-mark]::after {
+  content: ' ' attr(data-color-mark);
+  color: #fff;
+}
+
+.colorblind-toggle::after {
+  content: ' · Off';
+}
+
+.colorblind-toggle[aria-pressed='true']::after {
+  content: ' · On';
+  color: #ffe193;
+}
+
 .match-standings {
   width: 100%;
   border-collapse: collapse;

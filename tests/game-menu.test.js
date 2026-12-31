@@ -624,6 +624,14 @@ test('pause and restart inputs wait for the opening animations', async () => {
   expect(JSON.parse(storage.get('echo.preferences')).slowPlay).toBe(true);
   speedToggle.click();
   expect(window.game.slowPlay).toBe(false);
+  const colorblind = elements['#pause-actions'].children.find(
+    node => node.textContent === 'Colorblind Mode'
+  );
+  colorblind.click();
+  expect(storage.get('echo.colorblind')).toBe('true');
+  expect(pauseDialog.open).toBe(true);
+  colorblind.click();
+  expect(storage.get('echo.colorblind')).toBe('false');
   const leaveButton = elements['#pause-actions'].children.find(
     node => node.textContent === 'Leave Table'
   );

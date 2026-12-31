@@ -10,6 +10,7 @@ import { describeCard } from '../components/card-help.js';
 import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
 import { createMoveLog } from '../components/move-log.js';
+import { colorblindToggle } from '../components/colorblind-mode.js';
 
 export function createTableUI({
   open,
@@ -154,6 +155,9 @@ export function createTableUI({
     sortButton.classList.add('touch-sort');
     controls.append(
       sortButton,
+      colorblindToggle(() => {
+        if (!game) repaint();
+      }),
       ...(room.you === 0 ? [button('End Game', endGame, !connected)] : []),
       button('Leave Table', leave)
     );

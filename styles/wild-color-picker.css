@@ -47,6 +47,15 @@
   outline-offset: -6px;
 }
 
+.wild-color-label {
+  display: inline-block;
+  padding: 0.15rem 0.25rem;
+  border-radius: 3px;
+  background: #10151e;
+  color: #fff;
+  font: 700 clamp(0.625rem, 2.6vw, 0.875rem) system-ui, sans-serif;
+}
+
 .companion-picker {
   box-sizing: border-box;
   width: min(30rem, calc(100% - 2rem));

@@ -52,6 +52,8 @@ Click a playable card, or tap it and then tap the discard pile. Confirm a Sequen
 
 With the keyboard, Tab to the canvas, use the left and right arrows to move through your hand, and press **Space** to play or select cards. Press **Enter** to confirm a combination, start a run from the discard pile or detonate an Echo Bomb. Press **D** to draw or pass, **S** to sort, and **Esc** to clear a selection or open the personal menu.
 
+In Solo Play or multiplayer, choose **Colorblind Mode** from the in-game menu to mark red cards with ●, blue with ◆, yellow with ▲, and green with ■. The wild color picker and the active color above the discard pile use the same symbols. The setting is saved on your browser.
+
 Play and clocks continue while the personal menu is open. The host can choose **Menu → End Game** during play or between rounds to return everyone to the same lobby. The host can also end the game from a required color prompt. Ending early keeps tickets already earned and awards no winner. **Leave Table** forfeits only your own seat. If the host leaves instead of ending the game, the lobby closes when the match finishes.
 
 When a game finishes, the group returns to the lobby automatically. Expand **Last game** to see that game's standings. The totals beside each player in the lobby accumulate across games. A Quick Game win or a completed Elimination round earns one ticket. The Elimination champion earns five more. A win by forfeit earns the game or championship award without an extra Elimination round ticket.

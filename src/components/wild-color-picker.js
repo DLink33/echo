@@ -1,3 +1,5 @@
+import { COLOR_MARKS, colorblindMode } from './colorblind-mode.js';
+
 const COLOR_SELECTOR = new URL(
   '../assets/echo-color-select.png',
   import.meta.url
@@ -27,6 +29,12 @@ export async function chooseWildColor(
     button.type = 'submit';
     button.value = color.toLowerCase();
     button.setAttribute('aria-label', color);
+    if (colorblindMode) {
+      const label = document.createElement('span');
+      label.className = 'wild-color-label';
+      label.textContent = COLOR_MARKS[button.value] + ' ' + color;
+      button.append(label);
+    }
     form.append(button);
   }
 

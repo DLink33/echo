@@ -4,7 +4,12 @@ import { Card } from '../src/components/card.js';
 import { Deck } from '../src/components/deck.js';
 import { EchoBombEffect } from '../src/components/echo-bomb-effect.js';
 import { Game } from '../src/components/game.js';
-import { loadGameArt } from '../src/display.js';
+import { loadColorblindMode } from '../src/components/colorblind-mode.js';
+import {
+  drawCardPreview,
+  drawWildColorGlow,
+  loadGameArt,
+} from '../src/display.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -154,9 +159,12 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     }
   );
   const ctx = {
+    canvas: { width: 71, height: 100 },
     save: vi.fn(),
+    clearRect: vi.fn(),
     translate: vi.fn(),
     rotate: vi.fn(),
+    scale: vi.fn(),
     drawImage: vi.fn(),
     globalAlpha: 1,
     fillRect: vi.fn(),
@@ -169,6 +177,7 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     fill: vi.fn(),
     stroke: vi.fn(),
     fillText: vi.fn(),
+    measureText: () => ({ width: 50 }),
   };
   vi.stubGlobal('document', {
     getElementById: () => ({ getContext: () => ctx }),
@@ -267,4 +276,33 @@ test('draws cards from the shipped sheet and tiles Mimic into a numbered face', 
     71,
     100,
   ]);
+
+  vi.stubGlobal('localStorage', { getItem: () => 'true' });
+  loadColorblindMode();
+  try {
+    ctx.fillText.mockClear();
+    mimic.draw(false);
+    expect(ctx.fillText).not.toHaveBeenCalled();
+    mimic.draw(true, 0, 0, { rank: 7, progress: 0.5 });
+    expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(['◆']);
+
+    ctx.fillText.mockClear();
+    for (const color of ['red', 'blue', 'yellow', 'green']) {
+      drawCardPreview(
+        ctx,
+        cards.find(card => card.color === color)
+      );
+    }
+    drawWildColorGlow(ctx, { x: 310, y: 250 }, 'green');
+    expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual([
+      '●',
+      '◆',
+      '▲',
+      '■',
+      '■ GREEN',
+    ]);
+  } finally {
+    vi.stubGlobal('localStorage', undefined);
+    loadColorblindMode();
+  }
 });

@@ -32,6 +32,10 @@ import { turnMessage } from './turn-message.js';
 import { setupMultiplayer } from './multiplayer/lobby-ui.js';
 import { createMoveLog } from './components/move-log.js';
 import { recordMove } from './components/move-history.js';
+import {
+  colorblindToggle,
+  loadColorblindMode,
+} from './components/colorblind-mode.js';
 
 const canvas = document.querySelector('#display');
 const menu = document.querySelector('#game-menu');
@@ -83,6 +87,7 @@ function frame() {
 }
 
 try {
+  loadColorblindMode();
   await loadGameArt();
   await drawBg();
   const profile = new EchoPreferences(() => {
@@ -751,6 +756,7 @@ try {
       actions.append(
         action('Resume', close, 'action-primary'),
         speedToggle,
+        colorblindToggle(() => table.draw()),
         action(restart, () => openPause('restart')),
         action('Leave Table', () => openPause('leave'), 'action-danger')
       );
