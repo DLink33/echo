@@ -2650,6 +2650,8 @@ export class Game {
           type: 'surge',
           outcome: previous ? 'stacked' : 'started',
           multiplier,
+          player,
+          color: card.color,
         });
         this.turnEffect = previous
           ? `Power Surge stacked to ×${multiplier} and refreshed its duration.`

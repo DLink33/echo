@@ -61,6 +61,7 @@ const startingPoints = query('starting-points');
 const carryoverMode = query('carryover-mode');
 const carryoverLimit = query('carryover-limit');
 const hud = query('match-hud');
+const liveMoves = query('match-moves');
 const moveLog = createMoveLog();
 const moveHistory = [];
 const results = query('match-results');
@@ -198,6 +199,7 @@ try {
 
   function updateHud() {
     hud.hidden = !match;
+    liveMoves.hidden = hud.hidden;
     if (hud.hidden) return;
     query('round-label').textContent = match.elimination
       ? 'Round ' + match.round
@@ -461,6 +463,7 @@ try {
     announce('Shuffling…');
     try {
       table.resetDeck(match.roundSetup);
+      moveLog.setSurge(null);
       table.draw();
       await new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))
@@ -592,9 +595,17 @@ try {
     moveHistory.length = 0;
     moveLog.node.open = false;
     moveLog.update(moveHistory);
-    query('match-moves').replaceChildren(moveLog.node);
+    moveLog.setSurge(null);
+    liveMoves.replaceChildren(moveLog.node);
     table.onEvent = event => {
-      if (game === table && recordMove(moveHistory, event, match.round))
+      if (game !== table) return;
+      if (event.type === 'surge')
+        moveLog.setSurge(
+          ['started', 'stacked'].includes(event.outcome)
+            ? event.multiplier
+            : null
+        );
+      if (recordMove(moveHistory, event, match.round))
         moveLog.update(moveHistory);
     };
     for (let seat = 1; seat < table.echo.players.length; seat++) {
@@ -612,6 +623,7 @@ try {
     table.onTouchHint = announce;
     table.onTurnChange = () => {
       if (game !== table) return;
+      moveLog.setSurge(table.powerSurge?.multiplier);
       if (!table.echo.winner && !skipping) announce(turnMessage(table));
       wildColorStatus.textContent =
         table.activePlayer && table.wildColor
@@ -769,7 +781,7 @@ try {
     document.querySelector('meta[name="echo-multiplayer"]')
   );
   const online = multiplayerEnabled
-    ? setupMultiplayer(onlineRoot, () => {
+    ? setupMultiplayer(onlineRoot, liveMoves, () => {
         menu.hidden = false;
         chooseMode();
         multiplayerPlay.focus();

@@ -11,7 +11,14 @@ import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
 import { createMoveLog } from '../components/move-log.js';
 
-export function createTableUI({ open, leave, send, preference, confirm }) {
+export function createTableUI({
+  open,
+  leave,
+  send,
+  preference,
+  confirm,
+  liveMoves,
+}) {
   let room;
   let connected;
   let game;
@@ -301,7 +308,6 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         room.settings.mode === 'quick' ? 'Players' : 'Round ' + table.round
       ),
       players,
-      moveLog.node,
       actions,
       current,
       element(
@@ -345,9 +351,13 @@ export function createTableUI({ open, leave, send, preference, confirm }) {
         moveLogKey = matchKey;
       }
       moveLog.update(room.table.moves ?? []);
+      moveLog.setSurge(room.phase === 'playing' ? room.table.surge : null);
       const logScroll = moveLog.list.scrollTop;
-      if (room.phase === 'playing') updateCanvas();
-      else stop();
+      if (room.phase === 'playing') {
+        if (liveMoves.firstElementChild !== moveLog.node)
+          liveMoves.replaceChildren(moveLog.node);
+        updateCanvas();
+      } else stop();
       const key =
         room.id +
         '/' +

@@ -86,7 +86,7 @@ function settingsText(settings) {
   ].join(' · ');
 }
 
-export function setupMultiplayer(root, exit) {
+export function setupMultiplayer(root, liveMoves, exit) {
   let packet;
   let connected = false;
   let status = '';
@@ -108,6 +108,7 @@ export function setupMultiplayer(root, exit) {
     send,
     preference,
     confirm,
+    liveMoves,
   });
 
   function connection(text, ready) {
@@ -183,6 +184,7 @@ export function setupMultiplayer(root, exit) {
     client.close();
     table.stop();
     root.hidden = true;
+    liveMoves.hidden = true;
     exit();
   }
 
@@ -614,6 +616,7 @@ export function setupMultiplayer(root, exit) {
       content.contains(focus) && (focus.dataset.focusKey ?? focus.textContent);
     const room = packet?.room;
     const playing = room?.phase === 'playing';
+    liveMoves.hidden = !playing;
     root.classList.toggle('match-hud', playing);
     root.classList.toggle('online-screen', !playing);
     if (!room?.table) table.stop();

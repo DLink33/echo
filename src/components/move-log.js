@@ -4,6 +4,10 @@ export function createMoveLog() {
   const node = element('details', undefined, 'move-log');
   const title = element('summary', 'Move log');
   title.setAttribute('data-focus-key', 'move-log-toggle');
+  const surge = element('span', undefined, 'move-surge');
+  surge.hidden = true;
+  surge.setAttribute('role', 'status');
+  title.append(surge);
   const list = element('ol', undefined, 'move-log-list');
   list.setAttribute('data-focus-key', 'move-log-list');
   list.tabIndex = 0;
@@ -18,6 +22,11 @@ export function createMoveLog() {
   return {
     node,
     list,
+    setSurge(multiplier) {
+      const label = multiplier > 1 ? 'Power Surge ×' + multiplier : '';
+      if (surge.textContent !== label) surge.textContent = label;
+      surge.hidden = !label;
+    },
     update(moves) {
       const id = moves.at(-1)?.id ?? 0;
       if (id === lastId) return;
@@ -42,7 +51,8 @@ function renderMove(move) {
   );
   if (move.card) {
     const card = element('strong', ' ' + move.card, 'move-card');
-    card.setAttribute('data-color', move.color ?? 'all');
+    if (move.special) card.className += ' move-card-special';
+    else if (move.color) card.setAttribute('data-color', move.color);
     text.append(card);
   }
   row.append(element('span', 'Round ' + move.round, 'move-round'), text);

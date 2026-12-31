@@ -339,6 +339,14 @@ test('Solo move log shows recent moves first and resets for a new match', async 
   expect(entries.children[1].children[1].children.at(-1).textContent).toBe(
     ' Blue 5'
   );
+  const [surgeBadge] = summary.children;
+  game.onEvent({ type: 'surge', outcome: 'started', multiplier: 2, player });
+  expect(surgeBadge.textContent).toBe('Power Surge ×2');
+  game.onEvent({ type: 'surge', outcome: 'stacked', multiplier: 4, player });
+  expect(surgeBadge.textContent).toBe('Power Surge ×4');
+  game.onEvent({ type: 'surge', outcome: 'spent', multiplier: 4 });
+  expect(surgeBadge.hidden).toBe(true);
+  expect(entries.children[0].children.at(-1).textContent).toBe('Multiplier ×4');
   log.open = true;
   setup.start();
   expect(log.open).toBe(false);

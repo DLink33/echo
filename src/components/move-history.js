@@ -53,6 +53,16 @@ export function recordMove(history, event, round, player = event.player?.name) {
     case 'echoBomb':
       action = 'Detonated';
       break;
+    case 'surge':
+      action = {
+        started: 'Activated',
+        stacked: 'Stacked',
+        spent: 'Spent',
+        expired: 'Expired',
+      }[event.outcome];
+      if (!action) return;
+      detail = 'Multiplier ×' + event.multiplier;
+      break;
     case 'roundWon':
       action = 'Won the round';
       break;
@@ -63,8 +73,13 @@ export function recordMove(history, event, round, player = event.player?.name) {
   if (card) {
     move.card = describeCard(card).name;
     move.color = card.color;
+    if (card.type === 'echoBomb') move.special = true;
   } else if (type === 'echoBomb') {
     move.card = 'Echo Bomb';
+    move.special = true;
+  } else if (type === 'surge') {
+    move.card = 'Power Surge';
+    if (event.color) move.color = event.color;
   }
   if (detail) move.detail = detail;
   history.push(move);
