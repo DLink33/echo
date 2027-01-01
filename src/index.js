@@ -829,9 +829,6 @@ try {
     populateHelpRules(query('help-title'), query('help-rules'), touch);
     if (cardGuide) cardGuide.redraw();
     else cardGuide = populateCardGuide(query('help-cards'));
-    query('help-colorblind').replaceChildren(
-      colorblindToggle(cardGuide.redraw)
-    );
     helpDialog.showModal();
     previewTimer = setInterval(() => {
       if (!reducedMotion?.matches) cardGuide.advance();

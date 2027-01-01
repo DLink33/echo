@@ -4,14 +4,6 @@
 
 For example, edit the run instructions under **Color Sequence** to update both the guide and the tooltip. Keep card headings and placeholders such as `{{printedColor}}` intact. Add general rules before **Card Guide**. Use headings, paragraphs, bullets, numbered lists, and **bold** for player-facing text. Shared card wording is defined at the bottom of this file.
 
-## Touch Controls
-
-On a touchscreen, tap the draw pile to deal in Solo Play. Multiplayer deals automatically. Tap the draw pile to draw or pass during play. Tap a card to select it, then tap the discard pile to play the selected card. Tap the same card again to deselect it, or tap another card to change your selection. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. The Sort button switches between sorting by color and sorting by value. The Menu button launches the menu.
-
-For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
-
-For an Echo Bomb, select one Bomb of each color from your hand. If the top discard is a Bomb, you may select it and use one Bomb of each other color from your hand. Once all four are selected, tap the discard pile to fuse them, then tap the hovering Bomb to detonate it.
-
 ## Modes
 
 There are two modes to play in Echo.
@@ -78,6 +70,14 @@ A draw penalty shows a **DRAW X** banner when there are cards to draw. Once it f
 A matching Shield or Echo Shield can block the attacks listed under those cards in the Card Guide. A Full Sequence's draw penalty bypasses Shields. A regular draw, a penalty draw, or a Hand Refresh can trip a Trap. To block the Trap's extra cards, use a matching Shield or Echo Shield you just drew.
 
 Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.
+
+## Touch Controls
+
+On a touchscreen, tap the draw pile to deal in Solo Play. Multiplayer deals automatically. Tap the draw pile to draw or pass during play. Tap a card to select it, then tap the discard pile to play the selected card. Tap the same card again to deselect it, or tap another card to change your selection. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. The Sort button switches between sorting by color and sorting by value. The Menu button launches the menu.
+
+For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+
+For an Echo Bomb, select one Bomb of each color from your hand. If the top discard is a Bomb, you may select it and use one Bomb of each other color from your hand. Once all four are selected, tap the discard pile to fuse them, then tap the hovering Bomb to detonate it.
 
 ## Computer Personalities
 

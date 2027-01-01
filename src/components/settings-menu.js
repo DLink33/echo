@@ -27,9 +27,6 @@ export function setupSettings(profile, showHelp) {
     dialog.showModal();
   });
   document.querySelector('#how-to-play').addEventListener('click', showHelp);
-  document.querySelector('#help-dialog').addEventListener('close', () => {
-    colorblind.checked = colorblindMode;
-  });
 
   name.addEventListener('input', nameHint);
   form.addEventListener('submit', event => {

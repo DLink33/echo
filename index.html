@@ -113,6 +113,7 @@
           <input id="settings-colorblind" type="checkbox" role="switch" />
           <span class="switch-strip" aria-hidden="true"></span>
         </label>
+        <button id="reset-tickets" class="action-danger" type="button" aria-haspopup="dialog" aria-controls="ticket-reset-dialog">Reset Lifetime Tickets</button>
       </dialog>
       <dialog id="match-results" class="match-dialog" aria-labelledby="results-title">
         <h2 id="results-title"></h2>
@@ -132,10 +133,6 @@
         <div class="help-content">
           <div id="help-rules"></div>
           <ul id="help-cards"></ul>
-          <footer class="help-footer">
-            <div id="help-colorblind"></div>
-            <button id="reset-tickets" class="action-danger" type="button">Reset Lifetime Tickets</button>
-          </footer>
         </div>
       </dialog>
       <dialog id="ticket-reset-dialog" class="match-dialog" aria-labelledby="ticket-reset-title" aria-describedby="ticket-reset-message">

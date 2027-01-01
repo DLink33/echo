@@ -206,7 +206,6 @@ async function loadMenu(mode = 'quick') {
     'ticket-reset-dialog',
     'ticket-reset-error',
     'reset-tickets',
-    'help-colorblind',
     'cancel-ticket-reset',
     'confirm-ticket-reset',
     'round-label',
@@ -392,10 +391,9 @@ test('Settings connects How to Play, saved switches and the Solo player name', a
   expect(storage.get('echo.colorblind')).toBe('true');
   elements['#how-to-play'].click();
   expect(dialog.open).toBe(true);
-  elements['#help-colorblind'].children[0].click();
   dialog.close();
   expect(settings.open).toBe(true);
-  expect(elements['#settings-colorblind'].checked).toBe(false);
+  expect(elements['#settings-colorblind'].checked).toBe(true);
   input.value = 'Unsaved';
   settings.close();
   elements['#settings-button'].click();
@@ -420,9 +418,10 @@ test('Settings connects How to Play, saved switches and the Solo player name', a
   expect(winner.textContent).toBe('RIVER 9 WINS!');
 });
 
-test('positive lifetime tickets appear on the menu and reset only after confirmation', async () => {
+test('Settings resets lifetime tickets only after confirmation', async () => {
   const { button, soloPlay, elements, storage } = await loadMenu();
   const badge = elements['#lifetime-tickets'];
+  const settings = elements['#settings-dialog'];
   const dialog = elements['#ticket-reset-dialog'];
   const preference = storage.get('echo.preferences');
   expect(badge.hidden).toBe(true);
@@ -435,21 +434,27 @@ test('positive lifetime tickets appear on the menu and reset only after confirma
   soloPlay.click();
   expect(badge.hidden).toBe(false);
   expect(badge.textContent).toBe('12');
+  elements['#solo-back'].click();
+  elements['#settings-button'].click();
   elements['#reset-tickets'].click();
   expect(dialog.open).toBe(true);
   elements['#cancel-ticket-reset'].click();
   expect(dialog.open).toBe(false);
+  expect(settings.open).toBe(true);
   expect(badge.textContent).toBe('12');
+  expect(storage.get('echo.tickets.previous-match')).toBe('12');
 
   elements['#reset-tickets'].click();
   elements['#confirm-ticket-reset'].click();
   expect(dialog.open).toBe(false);
+  expect(settings.open).toBe(true);
   expect(badge.textContent).toBe('0');
   expect(badge.hidden).toBe(true);
   expect(storage.has('echo.tickets.previous-match')).toBe(false);
   expect(storage.get('echo.preferences')).toBe(preference);
   expect(storage.get('echo.online.name')).toBe('Rook');
-  elements['#solo-back'].click();
+  settings.close();
+  soloPlay.click();
   expect(badge.hidden).toBe(true);
 });
 
@@ -942,10 +947,15 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   helpButton.click();
   expect(rules.textContent).toContain('Touch Controls');
   expect(guide.children).toHaveLength(19);
-  const [toggle] = elements['#help-colorblind'].children;
   const currentCards = previews().slice(-19);
-  toggle.click();
+  dialog.close();
+  elements['#solo-back'].click();
+  elements['#settings-button'].click();
+  const toggle = elements['#settings-colorblind'];
+  toggle.checked = true;
+  toggle.dispatchEvent(new Event('change'));
   expect(storage.get('echo.colorblind')).toBe('true');
+  elements['#how-to-play'].click();
   expect(previews()).toHaveLength(closedCount + 38);
   expect(previews().slice(-19)).toEqual(currentCards);
   expect(dialog.open).toBe(true);
