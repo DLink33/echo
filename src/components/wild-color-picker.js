@@ -1,3 +1,4 @@
+import { showCanvasPicker } from './canvas-picker.js';
 import { colorblindMode } from './colorblind-mode.js';
 
 const COLOR_SELECTOR = new URL(
@@ -15,7 +16,6 @@ export async function chooseWildColor(
   { required = false, endGame } = {}
 ) {
   signal.throwIfAborted();
-  const canvas = document.getElementById('display');
   const dialog = document.createElement('dialog');
   dialog.className = 'wild-color-picker';
   dialog.setAttribute('aria-label', 'Choose a color');
@@ -55,30 +55,5 @@ export async function chooseWildColor(
     end.onclick = endGame;
     dialog.append(choices, end);
   } else dialog.append(image, form);
-  document.body.append(dialog);
-
-  const position = () => {
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    dialog.style.setProperty('--canvas-center-x', `${left + width / 2}px`);
-    dialog.style.setProperty('--canvas-center-y', `${top + height / 2}px`);
-    dialog.style.setProperty('--canvas-width', `${width}px`);
-  };
-  position();
-  window.addEventListener('resize', position);
-  window.addEventListener('scroll', position, { capture: true });
-
-  const close = () => dialog.close();
-  signal.addEventListener('abort', close, { once: true });
-  try {
-    await new Promise(resolve => {
-      dialog.addEventListener('close', resolve, { once: true });
-      dialog.showModal();
-    });
-    return dialog.returnValue;
-  } finally {
-    signal.removeEventListener('abort', close);
-    window.removeEventListener('resize', position);
-    window.removeEventListener('scroll', position, { capture: true });
-    dialog.remove();
-  }
+  return showCanvasPicker(dialog, signal);
 }

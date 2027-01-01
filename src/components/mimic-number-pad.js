@@ -1,3 +1,5 @@
+import { showCanvasPicker } from './canvas-picker.js';
+
 const KEYPAD_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 
 export async function chooseMimicRank(ranks, signal) {
@@ -30,20 +32,6 @@ export async function chooseMimicRank(ranks, signal) {
     event.preventDefault();
     button.click();
   });
-  document.body.append(dialog);
-
-  const close = () => dialog.close();
-  signal.addEventListener('abort', close, { once: true });
-  try {
-    await new Promise(resolve => {
-      dialog.addEventListener('close', resolve, { once: true });
-      dialog.showModal();
-    });
-    return !signal.aborted && buttons.has(dialog.returnValue)
-      ? Number(dialog.returnValue)
-      : null;
-  } finally {
-    signal.removeEventListener('abort', close);
-    dialog.remove();
-  }
+  const value = await showCanvasPicker(dialog, signal);
+  return !signal.aborted && buttons.has(value) ? Number(value) : null;
 }

@@ -70,6 +70,7 @@ const carryoverMode = query('carryover-mode');
 const carryoverLimit = query('carryover-limit');
 const hud = query('match-hud');
 const liveMoves = query('match-moves');
+const panelToggle = query('panel-toggle');
 const lifetimeTickets = query('lifetime-tickets');
 const moveLog = createMoveLog();
 const moveHistory = [];
@@ -209,6 +210,17 @@ try {
     lifetimeTickets.title = 'Lifetime tickets: ' + total;
   }
   updateLifetimeTickets();
+
+  function showPanels(visible) {
+    const label = (visible ? 'Hide' : 'Show') + ' round summary and move log';
+    panelToggle.setAttribute('aria-expanded', String(visible));
+    panelToggle.setAttribute('aria-label', label);
+    panelToggle.title = label + ' (B)';
+  }
+  showPanels(true);
+  panelToggle.addEventListener('click', () =>
+    showPanels(panelToggle.getAttribute('aria-expanded') !== 'true')
+  );
 
   function updateHud() {
     hud.hidden = !match;
@@ -888,6 +900,19 @@ try {
       event.altKey
     )
       return;
+
+    if (
+      event.key.toLowerCase() === 'b' &&
+      !event.repeat &&
+      menu.hidden &&
+      !liveMoves.hidden &&
+      !event.target?.isContentEditable &&
+      !event.target?.closest?.('input, select, textarea')
+    ) {
+      event.preventDefault();
+      panelToggle.click();
+      return;
+    }
 
     if (online && !onlineRoot.hidden) {
       if (event.key === 'Escape' && !event.repeat) {

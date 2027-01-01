@@ -8,7 +8,9 @@
 }
 
 body {
-  --board-size: min(508px, calc(100vw - 32px), calc(100dvh - 32px));
+  --available-width: calc(100vw - 32px);
+  --available: calc(100dvh - 32px);
+  --board-size: min(508px, var(--available-width), var(--available));
   box-sizing: border-box;
   margin: 0;
   min-height: 100vh;
@@ -215,7 +217,9 @@ body {
   color: #fff;
 }
 
-.visually-hidden {
+.visually-hidden,
+.game-shell:has(#panel-toggle[aria-expanded='false'])
+  .match-hud .online-table:not(:has(.review-actions)) p {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -357,24 +361,61 @@ body .companion-picker {
 
 .game-shell {
   --label-space: 0px;
-  --board-limit: min(100vw - 32px, 100dvh - 32px);
+  --gap: 1rem;
+  --board-limit: min(var(--available-width), var(--available));
   --board-size: min(508px, var(--board-limit) - 2 * var(--label-space));
   --board-frame: calc(var(--board-size) + 2 * var(--label-space));
   display: grid;
   grid-template-columns: var(--board-frame);
   align-items: start;
-  gap: 1rem;
+  gap: var(--gap);
 }
 
 .game-shell:has(.match-hud:not([hidden])) {
   --label-space: 26px;
+  --table-offset: calc((var(--available) - var(--board-frame)) / 2);
+  align-self: start;
+  margin-block-start: var(--table-offset);
 }
 
-@media (min-width: 48rem) {
-  .game-shell:has(.match-hud:not([hidden])) {
-    --board-limit: min(100vw - 19rem, 100dvh - 32px);
-    --hud-top-offset: var(--label-space);
-    grid-template-columns: var(--board-frame) 16rem;
+#panel-toggle {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #bfcbd9;
+  cursor: pointer;
+}
+
+.game-shell:has(.match-hud:not([hidden])) #panel-toggle {
+  display: grid;
+}
+
+#panel-toggle[aria-expanded='false'] path {
+  stroke-dasharray: 2 2;
+}
+
+#panel-toggle:is(:hover, :focus-visible) {
+  color: #f8d47f;
+}
+
+.game-shell:has(#panel-toggle[aria-expanded='false']) {
+  #match-hud,
+  #match-moves,
+  .match-hud .round-header,
+  .match-hud .match-standings {
+    display: none;
+  }
+
+  /* Keep the online menu, connection notices and host decisions reachable. */
+  #multiplayer-screen.match-hud:not([hidden]) {
+    display: contents;
   }
 }
 
@@ -394,8 +435,8 @@ body .companion-picker {
   font-weight: 400;
 }
 
-#round-label {
-  margin: 0 0 0.5rem;
+.round-header h2 {
+  margin: 0 auto 0 0;
   color: #f8d47f;
   font-size: 1rem;
   font-weight: 700;
@@ -419,6 +460,47 @@ body .companion-picker {
 
 #match-moves .move-log {
   margin-block: 0;
+}
+
+@media (min-width: 56rem), (min-width: 46rem) and (max-height: 30rem) {
+  .game-shell:has(.match-hud:not([hidden])):has(#panel-toggle[aria-expanded='true']) {
+    /* Reserve equal space for the move log and standings around the table. */
+    --board-limit: min(
+      var(--available-width) - 2 * (12.5rem + var(--gap)),
+      var(--available)
+    );
+    --hud-top-offset: var(--label-space);
+    width: 100%;
+    grid-template-columns: minmax(0, 16rem) var(--board-frame) minmax(0, 16rem);
+    justify-content: center;
+  }
+
+  .match-hud {
+    grid-area: 1 / 1;
+  }
+
+  .game-shell:has(.match-hud:not([hidden])) #match-moves {
+    grid-area: 1 / 3;
+    margin: var(--label-space) 0 0;
+  }
+}
+
+@media (width < 56rem) and (max-aspect-ratio: 4/5) {
+  .game-shell:has(.match-hud:not([hidden])):has(#panel-toggle[aria-expanded='true']) {
+    margin-block-start: 0;
+    grid-template-rows: calc(var(--table-offset) - var(--gap)) auto auto;
+  }
+
+  .game-shell:has(.match-hud:not([hidden])) #match-moves {
+    grid-row: 1;
+    align-self: end;
+    max-height: 100%;
+    overflow: auto;
+  }
+
+  #match-moves .move-log-list {
+    max-block-size: clamp(3rem, var(--table-offset) - var(--gap) - 2.5rem, 15rem);
+  }
 }
 
 .move-log > summary {
@@ -800,6 +882,15 @@ input:focus-visible + .switch-strip {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.65rem;
+}
+
+.match-actions.round-header {
+  flex-wrap: nowrap;
+  margin: 0 0 0.5rem;
+}
+
+.match-hud .match-actions:not(:has(button:not([hidden]))) {
+  display: none;
 }
 
 :is(.match-actions, .help-header, .settings-panel) button {

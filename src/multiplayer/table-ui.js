@@ -215,17 +215,15 @@ export function createTableUI({
 
   function board() {
     const table = room.table;
-    const header = element('header', undefined, 'online-table-head');
     const menuButton = button('Menu', menu);
     menuButton.dataset.focusKey = 'menu';
-    header.append(
-      element(
-        'h1',
-        room.settings.mode === 'quick' ? 'Quick Game' : 'Round ' + table.round
-      ),
-      menuButton
-    );
+    const elimination = room.settings.mode === 'elimination';
     if (room.phase === 'intermission') {
+      const header = element('header', undefined, 'online-table-head');
+      header.append(
+        element('h1', elimination ? 'Round ' + table.round : 'Quick Game'),
+        menuButton
+      );
       const winner = table.seats.find(seat => seat.row === table.roundWinner);
       const name = seatName(winner);
       const ready = table.pending?.kind === 'ready';
@@ -279,20 +277,25 @@ export function createTableUI({
     const current = element('p', tableStatus(table), 'online-turn');
     current.setAttribute('role', 'status');
     current.append(clock(table.deadline, table.pausedAt));
-    const actions = element('div', undefined, 'match-actions');
-    actions.append(menuButton);
-    if (room.table.hand.length) {
+    const header = element('header', undefined, 'match-actions round-header');
+    header.append(
+      element('h2', elimination ? 'Round ' + table.round : 'Players')
+    );
+    if (table.hand.length) {
       const sortButton = button('Sort', () => game.sortHand());
       sortButton.classList.add('touch-sort');
-      actions.append(sortButton);
+      header.append(sortButton);
     }
-    if (table.pending?.kind === 'review')
+    header.append(menuButton);
+    const actions = element('div', undefined, 'match-actions');
+    if (table.pending?.kind === 'review') {
+      actions.classList.add('review-actions');
       actions.append(
         button('Keep Player', () => command('keep-player'), !connected),
         button('Remove Player', () => command('remove-player'), !connected)
       );
+    }
     const labels = ['Player', 'Cards'];
-    const elimination = room.settings.mode === 'elimination';
     if (elimination) labels.push('Points');
     const players = standingsTable(
       labels,
@@ -315,10 +318,7 @@ export function createTableUI({
     );
     players.className = 'match-standings';
     return [
-      element(
-        'h2',
-        room.settings.mode === 'quick' ? 'Players' : 'Round ' + table.round
-      ),
+      header,
       players,
       actions,
       current,

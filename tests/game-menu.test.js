@@ -86,6 +86,7 @@ afterEach(() => {
 
 function element(properties = {}) {
   let ownText = '';
+  const attributes = new Map();
   const node = Object.assign(new EventTarget(), {
     children: [],
     append(...nodes) {
@@ -98,7 +99,12 @@ function element(properties = {}) {
       ownText = '';
       this.children = nodes;
     },
-    setAttribute() {},
+    setAttribute(name, value) {
+      attributes.set(name, String(value));
+    },
+    getAttribute(name) {
+      return attributes.get(name) ?? null;
+    },
     click() {
       this.dispatchEvent(new Event('click'));
     },
@@ -192,6 +198,7 @@ async function loadMenu(mode = 'quick') {
     'carryover-limit',
     'match-hud',
     'match-moves',
+    'panel-toggle',
     'match-results',
     'pause-dialog',
     'pause-actions',
@@ -468,6 +475,35 @@ test('an open Solo match credits only newly earned tickets after a reset', async
   expect(firstTab.lifetimeTickets).toBe(0);
   firstTab.award('existing-match', 4);
   expect(new EchoPreferences(vi.fn()).lifetimeTickets).toBe(1);
+});
+
+test('the panels button and B toggle the view without interrupting the match or log', async () => {
+  const { start, elements, pressKey, window } = await loadMenu();
+  const toggle = elements['#panel-toggle'];
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(pressKey('b')).toBe(true);
+  start();
+  const game = window.game;
+  const [log] = elements['#match-moves'].children;
+  log.open = true;
+  toggle.click();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.getAttribute('aria-label')).toBe(
+    'Show round summary and move log'
+  );
+  expect(pressKey('b', { repeat: true })).toBe(true);
+  expect(pressKey('b', { target: { closest: () => true } })).toBe(true);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  game.onEvent({ type: 'pass', player: game.echo.players[0] });
+  expect(pressKey('B')).toBe(false);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(toggle.getAttribute('aria-label')).toBe(
+    'Hide round summary and move log'
+  );
+  expect(window.game).toBe(game);
+  expect(game.isPaused).toBe(false);
+  expect(log.open).toBe(true);
+  expect(log.textContent).toContain('Passed');
 });
 
 test('Solo move log shows recent moves first and resets for a new match', async () => {

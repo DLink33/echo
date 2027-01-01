@@ -242,12 +242,6 @@
   display: contents;
 }
 
-.match-hud .online-table h2 {
-  margin: 0 0 0.5rem;
-  color: #f8d47f;
-  font-size: 1rem;
-}
-
 .match-hud .online-table p {
   margin: 0.6rem 0 0;
 }

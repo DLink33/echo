@@ -24,6 +24,12 @@
       ></canvas>
       <output id="lifetime-tickets" aria-label="Lifetime tickets: 0" hidden>0</output>
       <div id="seat-labels" aria-hidden="true"></div>
+      <button id="panel-toggle" type="button" aria-controls="match-hud multiplayer-screen match-moves" aria-keyshortcuts="B">
+        <svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="1" y="1" width="20" height="16" rx="2" />
+          <path d="M6 1v16M16 1v16" />
+        </svg>
+      </button>
       <section id="game-menu" class="board-menu" aria-label="Game menu">
         <div class="menu-content">
           <h1 id="winner-message" hidden></h1>
@@ -150,7 +156,11 @@
       </p>
       </div>
       <aside id="match-hud" class="match-hud" aria-label="Players and standings" hidden>
-        <h2 id="round-label"></h2>
+        <header class="match-actions round-header">
+          <h2 id="round-label"></h2>
+          <button id="sort-button" class="touch-sort" type="button">Sort</button>
+          <button id="pause-button" type="button">Menu</button>
+        </header>
         <table class="match-standings" aria-labelledby="round-label">
           <thead id="standings-head">
             <tr>
@@ -167,8 +177,6 @@
           <span>Show cards</span>
         </label>
         <div class="match-actions">
-          <button id="pause-button" type="button">Menu</button>
-          <button id="sort-button" class="touch-sort" type="button">Sort</button>
           <button id="skip-match" type="button" hidden>Skip to Results</button>
         </div>
       </aside>

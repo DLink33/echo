@@ -38,13 +38,12 @@
     --safe-top: max(4px, env(safe-area-inset-top));
     --safe-bottom: max(4px, env(safe-area-inset-bottom));
     --available: calc(100dvh - var(--safe-top) - var(--safe-bottom));
-    --board-size: min(508px, 100vw - 2 * var(--safe-x), var(--available));
+    --available-width: calc(100vw - 2 * var(--safe-x));
     padding: var(--safe-top) var(--safe-x) var(--safe-bottom);
   }
 
   .game-shell {
-    --board-limit: min(100vw - 2 * var(--safe-x), var(--available));
-    gap: 6px;
+    --gap: 6px;
   }
 
   .game-shell:has(.match-hud:not([hidden])) {
@@ -52,11 +51,6 @@
   }
 
   @media (orientation: portrait) {
-    .game-shell:has(.match-hud:not([hidden])) {
-      align-self: start;
-      margin-top: max(0px, (var(--available) - var(--board-frame) - 290px) / 2);
-    }
-
     .game-board:has(#start-button[aria-expanded='true']):has(
         .board-menu:not([hidden])
       ) {
@@ -71,17 +65,8 @@
     font-size: 0.8rem;
   }
 
-  .match-hud .match-actions {
-    order: -2;
-    margin: 0;
-  }
-
-  .match-hud button {
-    flex: 1;
-  }
-
-  #round-label {
-    margin: 0;
+  .match-hud .round-header {
+    margin-bottom: 0.25rem;
   }
 
   .match-standings :is(th, td) {
@@ -162,12 +147,6 @@
   }
 
   @media (orientation: landscape) and (min-width: 550px) {
-    .game-shell:has(.match-hud:not([hidden])) {
-      --board-limit: min(100vw - 2 * var(--safe-x) - 218px, var(--available));
-      --hud-top-offset: var(--label-space);
-      grid-template-columns: var(--board-frame) minmax(212px, 16rem);
-    }
-
     .match-hud {
       box-sizing: border-box;
       max-height: calc(var(--available) - var(--hud-top-offset, 0px));
