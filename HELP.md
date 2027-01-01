@@ -6,64 +6,76 @@ For example, edit the run instructions under **Color Sequence** to update both t
 
 ## Touch Controls
 
-On a touchscreen, tap the draw pile to deal, draw or pass. Tap a card to select it, then tap the discard pile to play the selected card. Tap the same card again to deselect it, or tap another card to change your selection. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. The Sort button switches between sorting by color and sorting by value. The Menu button launches the menu.
+On a touchscreen, tap the draw pile to deal in Solo Play. Multiplayer deals automatically. Tap the draw pile to draw or pass during play. Tap a card to select it, then tap the discard pile to play the selected card. Tap the same card again to deselect it, or tap another card to change your selection. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. The Sort button switches between sorting by color and sorting by value. The Menu button launches the menu.
 
-For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
+
+For an Echo Bomb, select one Bomb of each color from your hand. If the top discard is a Bomb, you may select it and use one Bomb of each other color from your hand. Once all four are selected, tap the discard pile to fuse them, then tap the hovering Bomb to detonate it.
 
 ## Modes
 
-There are two modes to play in Echo:
+There are two modes to play in Echo.
 
 1. The first is a point-based Elimination mode with multiple rounds.
-2. The second is a quick game modes based on a single round.
+2. The second is Quick Game, which is played in a single round.
 
-Either mode in Echo can be played with up to three computer-controlled personalities, or played against others in Echo's online multiplayer.
+In Solo Play, either mode can be played with up to three computer-controlled opponents. In online multiplayer, human and computer-controlled players can share the same table.
 
 ### Elimination
 
-The elimination mode is the default mode for Echo. It is a round-based game where players start with a specified number of points, and lose points based on remaining cards in their hand at the end of each round.
+Elimination is the default mode for Echo. It is a round-based game where players start with 100 points by default. That number can be changed before the game starts.
 
-The total value of a player's remaning hand is subtracted from their point total at the end of a round. Cards of specific types have certain point values:
+At the end of an ordinary round, each player other than the winner loses points equal to the total value of the cards remaining in their hand.
 
-- Number cards cost their face value (0 through 9)
-- Colored action cards cost 8
-- Wilds cards cost 12.
+- Number cards cost their face value (0 through 9 points)
+- Colored action cards cost 8 points
+- Wild cards cost 12 points
 
-If a player loses all of their alotted points at the end of any round, they are eliminated from the game.
+If a player's point total reaches zero or less at the end of a round, they are eliminated from the game.
 
-The player who wins the round has no points deducted from their total points and will receive a **single ticket** for winning the round. If enabled, a player may select a number of the remaining cards (up to a cap) in their hand at the end of a round to be carried over to start their hand in the next round. The deal in the next round will only hand out as many cards as necessary to fill a player's hand to the initial 7. (e.g. If you carry 3 cards over from the prior round, you will be dealt only 4 cards at the beginning of teh next round.)
+The player who wins the round keeps their points and earns **one ticket**. If carryover is enabled, surviving players may keep some or all of their remaining cards, depending on the setting. The next deal tops up hands below seven cards. If you carry over three cards, you are dealt four. If you carry over seven or more, you receive no new cards.
 
-The game proceeds with the next round and continues until only one player remains. The final remaining player is the winner of the elimination game and is awarded with **five tickets**.
+The game continues until only one player remains or someone detonates an Echo Bomb. An Echo Bomb wins the match immediately and everyone keeps their current points. The Elimination winner earns **five additional tickets**, for a total of **six tickets** when they also win the deciding round. In multiplayer, a win by forfeit earns the five match tickets.
 
 #### Options
 
 There are several options for an Elimination game that can be configured before game start:
 
 - Number of starting points
-- Number of CPU opponents
+- Number of CPU opponents in Solo Play
 - Whether to allow card carry over
-- Number of cards a player is permitted to carry over to the next round
+- Whether to limit how many cards a player can carry over or let them keep their entire hand
 
 ### Quick Game
 
-The quick game mode is simply a single round from the elimination mode played in isolation. The first player to discard their entire hand wins the game and is awarded a **single ticket**. There is no point system or card carry over.
+Quick Game is a single round. The first player to discard their entire hand or detonate an Echo Bomb wins the game and earns **one ticket**. There is no point system or card carryover.
 
 ## Objective and Game Start
 
-The objective of Echo is to be the first player in the game to discard their entire hand into the discards pile. The game starts with the deck of 178 cards being shuffled. The dealer for a round click the draw pile to start dealing. Each player is automatically dealt a hand of **seven** cards. The remaning cards form the draw pile face down. The top card of the discard pile is placed face up next the draw pile to start the discard pile. The game will select a **random** player to go first before proceeding in a **counter-clockwise**, turn-based fashion. If the first card is an action card, the first player must respond to the action.
+The objective of Echo is to be the first player in the round to discard their entire hand. You can also win the game by detonating an Echo Bomb.
+
+The game starts by shuffling the 178-card deck. In Solo Play, click or tap the draw pile after the shuffle to start dealing. In multiplayer the deal starts automatically. Each player starts the first round with **seven** cards. The remaining cards form the face-down draw pile. An eligible card from the draw pile is turned face up beside it to start the discard pile.
+
+In Quick Game, Player 1 usually goes first. In Elimination, the first dealer is chosen at random. The next surviving player clockwise from the dealer is due to go first, and the dealer moves clockwise among the survivors between rounds.
+
+Only a number, Skip, Draw Two, Reverse, or Standard Echo can open a round. An opening Skip skips the first player, and an opening Draw Two makes them draw two and lose their turn. Either can be blocked with a matching Shield or Echo Shield. An opening Reverse changes direction and who starts. In Elimination, that gives the dealer the first turn. An opening Standard Echo lets the first player choose the active color.
 
 ## A Turn
 
-During your turn in Echo, you may perform one of three actions:
+On your turn, you can start by doing one of two things.
 
-1. Discard one or more cards from your hand into the discard piple based on the card rules.
-2. Draw a card from the draw pile if no discard play is available.
+1. Discard one or more cards from your hand according to the card rules.
+2. Draw a card from the draw pile, even if you have a legal play.
 
-**NOTE:** You are not forced to play cards to the discard pile on your turn. You may elect to pass by drawing a card. Other players do not know you purposefully passed. This may be a viable option for certain strategies of the game.
+**NOTE:** You can choose to draw and end your turn even when you have a legal play. Other players can see that you drew a card. Your reason for drawing stays private.
 
-On your turn, match the active color or the rank or symbol of a colored card on top of the discard pile. To play a card, click the card in your hand you wish to play. If a play requires multiple cards, click the action card first followed by the cards you wish to play with it. Finally, click the discard pile to play them all at once. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or elect to draw. When the drawn card is playable, you can play it or click the pile again to pass. You may also elect to save the card you drew and play different card in your hand if it is playable.
+On your turn, match the active color or the rank or symbol of a colored card on top of the discard pile. To play a card, click the card in your hand you wish to play. If a play requires multiple cards, click the action card first, then the cards you wish to play with it. Finally, click the discard pile to play them all at once. Wild cards can be played on any color.
 
-Any draw penalties show a **DRAW X** banner. Once it finishes, click the draw pile when prompted, even during another player's turn. Computer players take penalties automatically. The Hand Refresh card exchanges cards automatically. If another player plays an action card that affects you, or a draw from the draw pile activates a Trap card, you can block the action or forced draw with a matching Shield card or Echo Shield card.
+Click the draw pile to draw. Your turn continues if the card you drew can be played, completes an Echo Bomb, or fits a run on the Sequence showing on the discard pile. You can make any legal play available to you or click the draw pile again to pass. If the card you drew opens none of those plays, your turn ends automatically.
+
+A draw penalty shows a **DRAW X** banner when there are cards to draw. Once it finishes, click the draw pile when prompted, even during another player's turn. Computer players take penalties automatically. The Hand Refresh card exchanges cards automatically.
+
+A matching Shield or Echo Shield can block the attacks listed under those cards in the Card Guide. A Full Sequence's draw penalty bypasses Shields. A regular draw, a penalty draw, or a Hand Refresh can trip a Trap. To block the Trap's extra cards, use a matching Shield or Echo Shield you just drew.
 
 Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.
 
