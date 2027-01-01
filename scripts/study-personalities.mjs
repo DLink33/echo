@@ -57,6 +57,7 @@ const totals = Object.fromEntries(
       draws: 0,
       attacks: 0,
       shields: 0,
+      refills: 0,
       runs: 0,
       runCards: 0,
       actions: 0,
@@ -76,6 +77,7 @@ const attacks = new Set([
 ]);
 const unfinished = [];
 const winningSeeds = [];
+const detonationSeeds = [];
 
 async function simulate(lineup, seed) {
   const random = seededRandom(seed);
@@ -107,6 +109,9 @@ async function simulate(lineup, seed) {
     }
   };
   game.onRoundEnd = outcome => match.settle(outcome);
+  game.echo.deck.onRefill = () => {
+    for (const seat of match.activeSeats) stats[seat].refills++;
+  };
   const available = new Set();
   do {
     const active = match.activeSeats;
@@ -172,8 +177,10 @@ async function simulate(lineup, seed) {
     roster.length === 4 &&
     roster.lastIndexOf(roster[0]) === 0 &&
     seats[match.champion] === roster[0]
-  )
+  ) {
     winningSeeds.push(seed);
+    if (match.lastResult.reason === 'echo-bomb') detonationSeeds.push(seed);
+  }
 }
 
 for (const lineup of lineups) {
@@ -188,5 +195,6 @@ stdout.write(
     totals,
     unfinished,
     winningSeeds,
+    detonationSeeds,
   }) + '\n'
 );

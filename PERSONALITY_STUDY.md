@@ -51,6 +51,83 @@ The first four measures below are averages per round entered. Draws exclude the 
 | Demolition Expert | 25.33 | 4.38 | 0.79 | 1.62 | 4.10 | 10.95 |
 | Dumb | 13.22 | 2.73 | 0.00 | 0.03 | 2.59 | 3.16 |
 
+## Demolition Expert with live Bomb locations
+
+For each carryover setting, Demolition Expert played 10,000 four-player Elimination matches against Ethical, Collector, and Strategist before the change and 10,000 after it. Each pair used the same seed, seating, opening shuffle, and game rules. These runs used seeds 20,001–30,000, the standard deck, and 100 starting points. All 60,000 simulated matches finished.
+
+| Carryover | Match wins before | Match wins after | Change in win rate | Echo Bomb wins before | Echo Bomb wins after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 162 (1.62%) | 688 (6.88%) | +5.26 pp | 96 (0.96%) | 116 (1.16%) |
+| Up to two | 207 (2.07%) | 715 (7.15%) | +5.08 pp | 120 (1.20%) | 142 (1.42%) |
+| Entire hand | 212 (2.12%) | 736 (7.36%) | +5.24 pp | 132 (1.32%) | 164 (1.64%) |
+
+The approximate paired 95% intervals for the win-rate changes were +4.72 to +5.80 percentage points with no carryover, +4.51 to +5.65 with up to two cards, and +4.67 to +5.81 with unlimited carryover. Most of the additional wins came from ordinary Elimination scoring. With no carryover, Demolition Expert entered 4.10 rounds per match on average, up from 2.76. It played 0.33 defensive Shields per round, down from 0.40.
+
+Run the same commands with each version of the Demolition Expert strategy to reproduce the comparison.
+
+```sh
+ECHO_FIRST_SEED=20001 npm run study:personalities -- 10000 0 demolition ethical collector strategist
+ECHO_FIRST_SEED=20001 npm run study:personalities -- 10000 2 demolition ethical collector strategist
+ECHO_FIRST_SEED=20001 npm run study:personalities -- 10000 all demolition ethical collector strategist
+```
+
+## Demolition Expert pursuing Echo Bomb victories
+
+The revised bot won 17.75% of four-player Elimination matches with three-card carryover. It detonated an Echo Bomb in 17.69% of matches. The largest increase between adjacent settings came from raising the limit from two cards to three, which lets the Expert carry a nearly complete set into the next round.
+
+Each row compares 10,000 matches per version against Ethical, Collector and Strategist. Seeds 80,001–90,000 determined seating, dealer and shuffles. The baseline used the preceding strategy with live Bomb locations. The revised strategy used the same information and the selective stalemate rule described below. All 80,000 matches finished. Each rate in this table uses all matches in that cell as its denominator.
+
+| Carryover | Echo Bomb wins before → after | Change, percentage points (paired 95% interval) | All match wins before → after | Ordinary match wins before → after |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 1.03% → 7.40% | +6.37 (+5.83 to +6.91) | 6.45% → 7.48% | 542 → 8 |
+| 1 | 1.31% → 8.27% | +6.96 (+6.38 to +7.54) | 6.80% → 8.36% | 549 → 9 |
+| 2 | 1.55% → 12.78% | +11.23 (+10.54 to +11.92) | 7.14% → 12.81% | 559 → 3 |
+| 3 | 1.75% → 17.69% | +15.94 (+15.16 to +16.72) | 7.21% → 17.75% | 546 → 6 |
+
+The paired intervals use the sample standard error of the per-seed differences in detonation outcomes. A replay of all 26 revised ordinary match wins showed that 19 deciding rounds started with three active players and seven started with four. Each eliminated all opponents simultaneously. The bot knows the opponents’ Bomb locations, so it can avoid a finish if known Bomb costs alone guarantee the championship. Other hand values remain hidden.
+
+The Expert won fewer ordinary rounds and generally survived fewer rounds per match. The tradeoff favored Echo Bomb wins at every carryover setting. Draws exclude the deal and Hand Refresh. Refills count complete draw-pile recycling events during rounds the Expert entered. Finishing place averages tied positions.
+
+| Carryover | Round win rate | Rounds entered per match | Mean place | Draws per round | Defensive Shields per round | Total refills |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 14.75% → 4.52% | 4.11 → 3.80 | 3.11 → 3.23 | 11.86 → 11.20 | 0.318 → 0.275 | 650 → 738 |
+| 1 | 14.90% → 4.58% | 4.10 → 3.60 | 3.10 → 3.26 | 12.19 → 11.31 | 0.318 → 0.259 | 631 → 752 |
+| 2 | 15.34% → 5.56% | 4.09 → 3.44 | 3.09 → 3.19 | 12.32 → 11.35 | 0.321 → 0.250 | 660 → 689 |
+| 3 | 15.40% → 7.18% | 4.12 → 3.37 | 3.08 → 3.07 | 12.35 → 11.17 | 0.326 → 0.246 | 640 → 628 |
+
+The comparison used this command for each version, replacing the carryover argument with 0, 1, 2 and 3. The prior strategy was captured in a local snapshot before implementation.
+
+```sh
+ECHO_FIRST_SEED=80001 node scripts/study-personalities.mjs 10000 0 demolition ethical collector strategist
+```
+
+### Two Demolition Experts and the 500-turn limit
+
+Two Experts played each other on seeds 90,001–100,000 in each mode. The study stopped any unfinished game after turn 500 and credited neither player. A draw followed by a play or pass counts as one turn. A replayed Sequence and its follow-up also share a turn. A Skip that gives the same player another turn starts a new turn. The 500-turn limit applies only to this study.
+
+The bot counts computer actions across both seats, including follow-ups. After 300 actions it can exchange its collection or spend a unique Bomb to invite a counter. The first version did this regardless of what was in stock. It sometimes broke up collections repeatedly after recycling the deck. A pilot on 1,000 separate Elimination seeds (120,001–121,000) favored doing this only when at least one missing color was absent from stock. The final version rechecks that condition on each decision.
+
+| Mode | Seeds per policy | Reached 300 actions and continued | Timeouts with rule off | Timeouts with unconditional rule | Timeouts with selective rule | Echo Bomb wins with selective rule |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Elimination | 10,000 | 1,558 | 1,395 | 168 | 6 | 9,994 |
+| Quick Game | 10,000 | 1,586 | 1,420 | 220 | 3 | 9,997 |
+
+All 19,991 completed duels with the selective rule ended by Echo Bomb. Of the 2,815 paired seeds that timed out with the rule disabled, 2,806 finished with the selective rule. Every seed that finished with the rule disabled also finished with it enabled. The remaining nine timeouts show the limit of this strategy. They could have resolved later, but the study stopped at 500.
+
+| Mode, selective rule | Median turns to finish | 95th percentile | Longest finish | Total draw pile refills |
+| --- | ---: | ---: | ---: | ---: |
+| Elimination | 98 | 266 | 490 | 12,688 |
+| Quick Game | 101 | 266 | 500 | 12,550 |
+
+Turn statistics include completed duels only. Refill counts include capped games. The Elimination timeout seeds were 90075, 94122, 98400, 98456, 99035 and 99224. The Quick Game timeout seeds were 91592, 93313 and 99050.
+
+The duel script compares the selective rule to a control with escalation disabled. The results are identical until the threshold, so only seeds reaching another action after 300 need a second simulation. The middle column of timeout results came from the earlier unconditional version. To replay a timeout, set the first seed to the desired value and the game count to 1.
+
+```sh
+ECHO_FIRST_SEED=90001 node scripts/study-demolition-duels.mjs 10000 elimination
+ECHO_FIRST_SEED=90001 node scripts/study-demolition-duels.mjs 10000 quick
+```
+
 ## Reproduction
 
 The study used the standard 178 cards, 100 starting points and seven-card hands. Each lineup uses the same set of seeds with shuffled seating. Bots choose their own carryover. A stalled action or a round exceeding 6,000 actions is recorded as unfinished. The script reports raw totals, so divide by the appropriate number of appearances, rounds, runs or decision samples.

@@ -1,5 +1,6 @@
 import { handCardPoints } from './match.js';
 import { COLORS } from './deck.js';
+import { bombHunt } from './bomb-hunt.js';
 import {
   bestCompanions,
   bombDrawPenalty,
@@ -44,11 +45,18 @@ function bestChoice(options, score, lowest = false) {
   return best;
 }
 
-function companionOptions(card, hand, counter) {
+function companionOptions(card, hand, counter, hunt) {
   if (card.type === 'bomb' && !counter) {
     const fuel = hand
       .filter(item => canAddCompanion(card, [], item))
       .sort((a, b) => value(a) - value(b));
+    if (hunt) {
+      const spareFuel = fuel.filter(next => next.type !== 'bomb');
+      if (spareFuel.length)
+        return [1, 2, 3]
+          .slice(0, spareFuel.length)
+          .map(count => spareFuel.slice(0, count));
+    }
     return [fuel.slice(0, 3), fuel.slice(0, 1), fuel.slice(-1)].filter(
       group => group.length
     );
@@ -99,7 +107,12 @@ function sequencePotential(hand) {
 
 function colorScore(context, hand, color) {
   const inHand = hand.filter(card => card.color === color).length;
-  if (!context.odds) return inHand;
+  if (!context.odds) {
+    const encouragesBomb =
+      context.hunt?.missingColorHeldByNext === color &&
+      bombColors(hand).size === COLORS.length - 1;
+    return inHand + (encouragesBomb ? 2.5 : 0);
+  }
   return (
     inHand +
     2 * context.memory.weaknessAt(context.next, color) -
@@ -115,6 +128,7 @@ export function chooseOpponentColor(game, player) {
   const seat = game.echo.players.indexOf(player);
   const context = {
     next: game.echo.players[game.echo.nextSeat(seat)],
+    hunt: player.difficulty === 'demolition' ? bombHunt(game, player) : null,
     memory,
     odds:
       player.difficulty === 'strategist'
@@ -220,7 +234,11 @@ function evaluate(game, context, card, companions) {
   const exposed = player !== next;
   const blockChance = odds && exposed ? odds.shieldChance(nextSize, color) : 0;
   const attack = exposed ? threat * (1 - blockChance) : 0;
-  const bombRisk = odds && exposed ? odds.bombChance(nextSize) : 0.2;
+  const bombRisk = context.hunt
+    ? Number(context.hunt.rivalColors.size > 0)
+    : odds && exposed
+      ? odds.bombChance(nextSize)
+      : 0.2;
   const finishing = rest.length === 0;
   const { rules } = game;
   const trapPenalty = game.trap === 1 ? rules.trapPenalty : 0;
@@ -273,6 +291,12 @@ function evaluate(game, context, card, companions) {
       break;
     }
     case 'bomb':
+      if (
+        rules.echoBombFromDiscard &&
+        context.hunt?.rivalColors.size === COLORS.length - 1 &&
+        !context.hunt.rivalColors.has(card.color)
+      )
+        score -= 30;
       if (game.canCounterBomb(player)) {
         if (game.pendingBomb === player) {
           score -= game.armedBomb.penalty * multiplier + trapPenalty;
@@ -540,97 +564,175 @@ function responseScore(game, context, move) {
   return score;
 }
 
-const DEADLOCK_ACTIONS = 300;
-
-function chooseSurvivalMove(context, moves, points) {
-  const { match } = context;
-  const keepLimit =
-    match?.carryover === 'all' ? Infinity : (match?.carryover ?? 0);
-  return bestChoice(moves, move => {
-    const restPoints = penalty(move.rest, match?.rules);
-    const refresh = move.effect === 'refresh';
-    // Prefer shedding known points over exchanging a hand when elimination is close.
-    const risk = restPoints >= points ? 12 + restPoints - points : 0;
-    const retained = refresh
-      ? 0
-      : Math.min(keepLimit, bombColors(move.rest).size);
-    return move.score - restPoints * 0.65 - risk - (refresh ? 3 : 0) + retained;
-  });
-}
+export const DEADLOCK_ACTIONS = 300;
 
 function chooseBombHuntMove(game, context, moves) {
-  const { hand, player, nextSize, multiplier, match } = context;
-  const held = bombColors(hand);
-  const preserving = moves.filter(
+  const { player, nextSize, multiplier, hunt, match } = context;
+  const { held, missing, points, handPointsNow, underPressure, drawProgress } =
+    hunt;
+  const { deck, currentPlayer } = game.echo;
+  const canDraw = game.canDraw(player);
+  const options = moves.filter(move => move.rest.length);
+  const finish = moves.find(move => !move.rest.length);
+  if (game.isBombFinishPending) {
+    // Drawing here concedes the round. Counter unless that would win it.
+    return options[0] ?? (hunt.canFinish ? finish : undefined);
+  }
+  if (!options.length && !canDraw) return finish;
+
+  const freshDraw = canDraw && !game.drawnCard && deck.drawableCount > 0;
+  const trapDraw = game.trap === 1 ? game.rules.trapPenalty * multiplier : 0;
+  const gain = drawProgress(game.limitDraw(1 + trapDraw));
+  const canAffordDraw = handPointsNow + 6 * (1 + trapDraw) < points;
+  if (freshDraw && hunt.completesOnDraw) return;
+
+  const keeping = options.filter(
     move =>
-      move.rest.length &&
-      (move.effect === 'refresh'
-        ? held.size === 0
-        : bombColors(move.rest).size === held.size)
+      move.effect !== 'refresh' && bombColors(move.rest).size === held.size
   );
-  if (game.isBombFinishPending) return preserving[0] ?? moves[0];
-
-  const { deck, players, currentPlayer } = game.echo;
-  const stockSize = deck.drawPile.cards.length;
-  const opponents = players.filter(
-    other => other !== player && !other.departed
-  );
-  const outlook = game.opponentMemory.bombOutlook(hand, deck.publicDiscards, {
-    stockSize,
-    opponentSize: opponents.reduce(
-      (count, other) => count + other.hand.cards.length,
-      0
-    ),
-    recyclable: deck.drawableCount - stockSize,
-    top: deck.discardPile.cards.at(-1),
-  });
-  const missing = COLORS.filter(color => !held.has(color)).map(outlook);
-  const blocked = missing.some(color => color.blocked);
-  const closeToGoingOut = opponents.some(
-    other => other.hand.cards.length > 0 && other.hand.cards.length <= 2
-  );
-  // There is little time to wait for another player to discard a missing Bomb.
-  const unlikely =
-    closeToGoingOut &&
-    missing.some(
-      ({ stockChance, opponentChance }) =>
-        stockChance <= 0.15 && opponentChance > stockChance
-    );
-  const points = match?.standings[currentPlayer].points ?? Infinity;
-  if (blocked || unlikely || penalty(hand, match?.rules) >= points)
-    return chooseSurvivalMove(context, moves, points);
-
-  // Break a deadlock when rival collectors have locked up missing colors.
-  if (game.computerActions >= DEADLOCK_ACTIONS) {
-    const exchange = moves.find(
-      move => move.effect === 'refresh' && move.rest.length
-    );
-    if (exchange) return exchange;
-  }
-  if (!game.canDraw(player))
-    return preserving[0] ?? moves.find(move => move.rest.length) ?? moves[0];
-
-  if (nextSize <= 2) {
-    const delayFinish = preserving.find(move =>
-      ['skip', 'draw2', 'wild4', 'draw7'].includes(move.effect)
-    );
-    if (delayFinish) return delayFinish;
-    const shedRun = preserving.find(
-      move => move.card === context.echoRun?.card
-    );
-    if (shedRun) return shedRun;
-  }
-
-  if (!game.drawnCard && game.echo.deck.drawableCount) {
-    return preserving.find(
+  const penaltyCount = move => {
+    let count = 0;
+    if (move.effect === 'draw7')
+      count = Math.max(0, game.rules.drawTarget - nextSize) * multiplier;
+    if (move.effect === 'draw2' || move.effect === 'wild4')
+      count = game.rules[move.effect] * multiplier;
+    if (count && game.trap === 1) count += game.rules.trapPenalty;
+    return game.limitDraw(count);
+  };
+  const keepsTurn = move =>
+    game.turnAfterPlay(move.effect, multiplier).seat === currentPlayer;
+  const delays = move =>
+    move.effect === 'skip' ||
+    move.effect === 'reverse' ||
+    ['draw2', 'wild4', 'draw7'].includes(move.effect);
+  if (hunt.nextThreat <= 2) {
+    const defense = keeping.find(
       move =>
-        (move.effect === 'refresh' && move.rest.length >= 3) ||
-        (['reverse', 'skip'].includes(move.effect) &&
-          game.turnAfterPlay(move.effect, multiplier).seat ===
-            game.echo.currentPlayer)
+        delays(move) &&
+        (move.effect !== 'reverse' || keepsTurn(move) || context.seats > 2)
     );
+    if (defense) return defense;
   }
-  return preserving[0];
+  if (
+    freshDraw &&
+    gain > 0 &&
+    (gain === missing.length ||
+      hunt.canImproveCarry(gain) ||
+      (!underPressure && (hunt.echoOnly || canAffordDraw)))
+  )
+    return;
+  if (hunt.canFinish && finish) return finish;
+  if (!options.length) return;
+
+  // Break up a split set only while a missing color is absent from stock.
+  // Once the shuffle returns the colors we need, resume collecting them.
+  const stalled =
+    game.computerActions >= DEADLOCK_ACTIONS &&
+    drawProgress(deck.drawPile.cards.length) < missing.length;
+  const exchange = options.find(move => move.effect === 'refresh');
+  if (
+    exchange &&
+    (stalled ||
+      (!underPressure &&
+        drawProgress(exchange.rest.length, COLORS) > held.size + 0.5))
+  )
+    return exchange;
+
+  const bait = keeping.filter(move => move.effect === 'bomb');
+  const canProvoke = missing.some(color => hunt.rivalColors.has(color));
+  const safeOffer = move =>
+    nextSize > 1 &&
+    (hunt.rivalColors.has(move.card.color) || hunt.rivalColors.size < 3);
+  if (
+    !game.pendingBomb &&
+    canProvoke &&
+    bait.some(safeOffer) &&
+    (context.seats === 2 || !underPressure)
+  ) {
+    return bestChoice(bait.filter(safeOffer), move => {
+      const fuel = move.companions.length;
+      const count = game.limitDraw(
+        bombDrawPenalty(fuel, game.rules.bombPerFuel) * multiplier
+      );
+      return drawProgress(count) * 10 - fuel;
+    });
+  }
+  if (stalled) {
+    const offer = options.find(
+      move => move.effect === 'bomb' && safeOffer(move)
+    );
+    if (offer) return offer;
+  }
+  if (
+    game.pendingBomb === player &&
+    bait.length &&
+    drawProgress(game.limitDraw(game.armedBomb.penalty * multiplier)) > 0 &&
+    (!underPressure || hunt.echoOnly)
+  )
+    return bait[0];
+
+  // Clear cards above a target only if we get the next opportunity to draw.
+  const setup = keeping.find(move => {
+    const count = penaltyCount(move);
+    return (
+      count > 0 &&
+      keepsTurn(move) &&
+      !drawProgress(count) &&
+      drawProgress(1, missing, count) > 0
+    );
+  });
+  if (setup) return setup;
+
+  const handsOffTarget = move => {
+    const count = penaltyCount(move);
+    return count && !keepsTurn(move) && drawProgress(1, missing, count) > 0;
+  };
+  const accelerate = hunt.preferReset || (hunt.echoOnly && !underPressure);
+  if (accelerate) {
+    const attack = bestChoice(
+      keeping.filter(
+        move =>
+          penaltyCount(move) &&
+          !drawProgress(penaltyCount(move)) &&
+          !handsOffTarget(move)
+      ),
+      penaltyCount
+    );
+    if (attack) return attack;
+  }
+  const reduceHand =
+    underPressure ||
+    hunt.canFinish ||
+    (hunt.blocked && hunt.canCarry && !hunt.preferReset) ||
+    (!hunt.echoOnly && !canAffordDraw && hunt.canSurviveBombs);
+  if (
+    freshDraw &&
+    !reduceHand &&
+    (accelerate || (hunt.closest >= 5 && drawProgress(8) > 0))
+  )
+    return;
+
+  // Keep one copy of each color unless doing so would cost the round's
+  // remaining points. In a duel a point penalty already means defeat.
+  const sacrifice = !hunt.echoOnly && underPressure && handPointsNow >= points;
+  const candidates =
+    sacrifice || (!canDraw && !keeping.length) ? options : keeping;
+  return bestChoice(candidates, move => {
+    const cost = penalty(move.rest, match?.rules);
+    const lost =
+      move.effect === 'refresh'
+        ? held.size
+        : held.size - bombColors(move.rest).size;
+    const risk = cost >= points && sacrifice ? 25 : 0;
+    const exposed = handsOffTarget(move) ? 1 : drawProgress(penaltyCount(move));
+    return (
+      move.score -
+      risk -
+      lost * 16 -
+      exposed * 10 -
+      (reduceHand ? cost * 0.65 : 0)
+    );
+  });
 }
 
 function bullyMove(game, hand, playable, echoSource) {
@@ -710,7 +812,15 @@ export function chooseOpponentMove(game, player, personality) {
   const hand = player.hand.cards;
   const playable = hand.filter(card => game.canPlayCard(player, card));
   const discardRun = game.discardRun(player);
-  if (game.echoSequencePending) return discardRun ?? { card: null };
+  if (game.echoSequencePending) {
+    if (
+      personality === 'demolition' &&
+      discardRun?.companions.length === hand.length &&
+      !bombHunt(game, player).canFinish
+    )
+      return { card: null };
+    return discardRun ?? { card: null };
+  }
   if (
     (!playable.length && !discardRun) ||
     (game.isBombFinishPending && personality === 'dumb')
@@ -776,6 +886,7 @@ export function chooseOpponentMove(game, player, personality) {
   const reverseTarget = players[game.echo.nextSeat(currentPlayer, !direction)];
   const strategist = personality === 'strategist';
   const dumb = personality === 'dumb';
+  const hunt = personality === 'demolition' ? bombHunt(game, player) : null;
   const odds = strategist
     ? game.opponentMemory.unseen(
         hand,
@@ -791,6 +902,7 @@ export function chooseOpponentMove(game, player, personality) {
     strategist,
     match: !dumb ? game.roundSetup?.publicState : null,
     dumb,
+    hunt,
     odds,
     seats: players.filter(p => p.hand.cards.length).length,
     memory: game.opponentMemory,
@@ -804,6 +916,8 @@ export function chooseOpponentMove(game, player, personality) {
   if (discardRun) {
     const { card, companions } = discardRun;
     moves.push(evaluate(game, context, card, companions));
+    if (hunt && companions.length === hand.length && companions.length > 2)
+      moves.push(evaluate(game, context, card, companions.slice(0, -1)));
     if (canAddCompanion(card, [], companions.at(-1)))
       moves.push(evaluate(game, context, card, [...companions].reverse()));
   }
@@ -815,7 +929,8 @@ export function chooseOpponentMove(game, player, personality) {
     for (const companions of companionOptions(
       card,
       hand,
-      game.canCounterBomb(player)
+      game.canCounterBomb(player),
+      hunt
     )) {
       moves.push(evaluate(game, context, card, companions));
     }

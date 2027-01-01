@@ -112,11 +112,13 @@ Choose a personality for each opponent or select **Random**. Each Random seat ge
 | Ethical (default) | Favors Bombs and Sequences, then colored cards, then wilds.                                                                                                                                 |
 | Dumb              | Avoids wins, refuses Shields, and keeps costly cards.                                                                                                                                       |
 | Strategist        | Tracks public discards and passes, estimates opponents’ replies, and plans two turns ahead. It saves Shields and weighs the penalty for cards left in hand.                                 |
-| Demolition Expert | Tracks Bomb colors and chases an Echo Bomb while the missing colors are reachable. Sheds penalty points when the hunt is blocked. Keeps distinct Bomb colors between rounds when permitted. |
+| Demolition Expert | Knows every Bomb’s location. It draws for missing colors, offers duplicates to provoke counters, and aims for Echo Bomb victories. It avoids ordinary finishes in Quick Game and heads-up Elimination. |
 | Bully             | Prioritizes draw attacks and Skips, using Power Surge to set up a bigger attack.                                                                                                            |
 | Collector         | Saves numbers and Mimics for longer runs. Plays shorter runs under elimination pressure or when another player has two cards or fewer.                                                      |
 
-To break long stalemates after 300 computer actions in one round, Dumb starts playing ordinary moves like Ethical and Demolition Expert can exchange a stalled hand with Hand Refresh.
+When both copies of a needed Bomb color are discarded, Demolition Expert favors recycling the discard pile if at most 37% of the deck remains in stock. With more stock and at least three players in Elimination, it can pursue a round win or save distinct Bombs for carryover. It favors carryover when it can keep at least two colors and survive their point cost. Holding three colors or facing elimination from the Bombs alone makes a refill more attractive. As opponents approach a finish, it prioritizes defense and shedding points.
+
+After 300 computer actions in one round, Dumb starts playing ordinary moves like Ethical. If a required color is missing from the draw pile, Demolition Expert becomes willing to exchange its collection or offer a single Bomb color. It resumes collecting as soon as the pile contains every missing color. The normal rules still apply if the only legal play empties its hand.
 
 In the debugger, **Player personalities** lets you automate any seat, including Player 1. Turn off automatic play and use **Step opponent action** to inspect one decision at a time. Settings apply to the next decision and persist when you reset the table.
 
@@ -127,6 +129,8 @@ Computer players use their own cards and public table information. Showing all h
 Run `npm run study:echo-bomb` to measure Echo Bomb availability across full Elimination matches. It compares Demolition Expert and a second Strategist in the same seat alongside Ethical, Collector, and Strategist. Pass `-- <game count> <seed>` to change the sample size per lineup and the shuffle seed.
 
 Run `npm run study:personalities` to compare all 15 four-player lineups over 1,000 matches each. The first argument sets games per lineup and the second sets carryover, e.g. `npm run study:personalities -- 1000 2` or `npm run study:personalities -- 1000 all`. Append four personality IDs to study a specific table. See the [personality study](PERSONALITY_STUDY.md) for results and methodology.
+
+Run `node scripts/study-demolition-duels.mjs 1000 elimination` or substitute `quick` to compare two Demolition Experts with and without the 300-action rule. The study stops each duel after 500 completed turns.
 
 ### Standard deck
 
@@ -169,7 +173,7 @@ Run `npm run study:personalities` to compare all 15 four-player lineups over 1,0
 
 A run is at least two consecutive ranks in ascending or descending order. Runs stop at 0 or 9. Each Mimic fills one rank. The last card sets the color and rank to match next. If a final Mimic could show several ranks, choose one.
 
-A run covering every rank from 0 to 9 in either direction displays **FULL SEQUENCE**. Every other player still in the round draws four cards in turn order. The draws resolve before the next turn or before scoring if the run empties your hand.
+A run covering every rank from 0 to 9 in either direction displays **FULL SEQUENCE**. Every other player still in the round draws four cards in turn order. The draws resolve before the next turn or before scoring if the run empties your hand. If you go out in Elimination and the cards opponents already hold would eliminate all of them, skip the draws.
 
 | Where you start           | Color Sequence                                                                                                             | Echo Sequence                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |

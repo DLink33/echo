@@ -8,6 +8,7 @@ import {
   chooseOpponentMove,
 } from '../src/components/opponent-strategy.js';
 import { OpponentMemory } from '../src/components/opponent-memory.js';
+import { bombHunt, locateBombs } from '../src/components/bomb-hunt.js';
 
 const num = (color, value) =>
   new Card({ color, type: 'number', symbol: String(value), value });
@@ -180,7 +181,10 @@ test('Demolition Expert draws the missing color even with a legal ordinary play'
 test('Demolition Expert holds distinct Bomb colors when playing after a draw', async () => {
   const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
   const ordinary = num('red', 2);
-  const game = table(bombs, undefined, num('red', 1), [ordinary]);
+  const game = table(bombs, undefined, num('red', 1), [
+    ordinary,
+    action('bomb', 'yellow'),
+  ]);
   const bot = game.activePlayer;
   game.setPlayerDifficulty(0, 'demolition');
 
@@ -190,6 +194,35 @@ test('Demolition Expert holds distinct Bomb colors when playing after a draw', a
   expect(await game.playOpponentTurn()).toBe(true);
   expect(game.echo.deck.discardPile.cards.at(-1)).toBe(ordinary);
   expect(bot.hand.cards).toEqual(bombs);
+});
+
+test('Demolition Expert clears stock ahead of a needed Bomb only when it gets the next draw', () => {
+  const attack = action('draw2', 'red');
+  const needed = action('bomb', 'yellow');
+  const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+  const game = table(
+    [...bombs, attack, num('red', 2)],
+    [stock(5)],
+    num('red', 0),
+    [...stock(2), needed]
+  );
+  const choose = () =>
+    chooseOpponentMove(game, game.activePlayer, 'demolition');
+  expect(choose().card).toBe(attack);
+  const three = table(
+    [...bombs, attack, num('red', 2)],
+    [stock(5), stock(5)],
+    num('red', 0),
+    [...stock(2), needed]
+  );
+  expect(
+    chooseOpponentMove(three, three.activePlayer, 'demolition').card
+  ).not.toBe(attack);
+
+  const { cards } = game.echo.deck.drawPile;
+  cards.splice(cards.indexOf(needed), 1);
+  cards.push(needed);
+  expect(choose().card).toBeNull();
 });
 
 test('Strategist infers a color weakness from a pass, restores it on redo and forgets it on reset', async () => {
@@ -221,7 +254,7 @@ test('unseen Bomb odds use visible cards and account for a discard refill', () =
   expect(memory.unseen([cards[1]], []).bombChance(2)).toBeCloseTo(1 / 2);
 });
 
-test('Each personality decides from public information even when opponents and stock are face down', () => {
+test('other personalities decide from public information when opponents and stock are face down', () => {
   const game = table([
     action('bomb', 'red'),
     num('red', 1),
@@ -244,12 +277,90 @@ test('Each personality decides from public information even when opponents and s
     'strategist',
     'bully',
     'collector',
-    'demolition',
   ]) {
     expect(
       chooseOpponentMove(game, game.activePlayer, personality)
     ).toHaveProperty('card');
   }
+});
+
+test('Demolition Expert reads positions and colors of Bombs only', () => {
+  const hiddenNumber = new Proxy(num('green', 9), {
+    get(card, key) {
+      if (key === 'type') return card.type;
+      throw new Error('Strategy read a hidden non-Bomb card');
+    },
+  });
+  const game = table(
+    [num('red', 1), action('bomb', 'red')],
+    [[num('red', 2), action('bomb', 'green')]],
+    num('red', 0),
+    [num('blue', 1), action('bomb', 'yellow')]
+  );
+  const { players, deck } = game.echo;
+  players[1].hand.cards[0] = hiddenNumber;
+  deck.drawPile.cards[1] = hiddenNumber;
+  expect(locateBombs(game.echo)).toEqual({
+    stock: [{ color: 'yellow', depth: 2 }],
+    discard: [],
+    hands: [
+      { color: 'red', seat: 0, index: 1 },
+      { color: 'green', seat: 1, index: 1 },
+    ],
+  });
+  expect(chooseOpponentMove(game, players[0], 'demolition')).toHaveProperty(
+    'card'
+  );
+});
+
+test.each([
+  ['demolition', 2, false],
+  ['demolition', 3, true],
+  ['ethical', 2, true],
+])(
+  '%s blocks Draw Two with a needed Bomb %i cards deep = %s',
+  async (personality, depth, blocks) => {
+    const attack = action('draw2', 'red');
+    const shield = action('shield', 'red');
+    const needed = action('bomb', 'yellow');
+    const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+    const pile = stock(4);
+    pile[depth - 1] = needed;
+    const game = table(
+      [attack, num('red', 1)],
+      [[shield, ...bombs]],
+      num('red', 0),
+      pile
+    );
+    const [attacker, defender] = game.echo.players;
+    game.setPlayerDifficulty(1, personality);
+
+    expect(await attacker.playCard(attack)).toBe(true);
+    expect(defender.hand.cards.includes(shield)).toBe(!blocks);
+    expect(defender.hand.cards.includes(needed)).toBe(!blocks);
+    expect(game.echo.deck.discardPile.cards.at(-1)).toBe(
+      blocks ? shield : attack
+    );
+  }
+);
+
+test('Demolition Expert declines a freshly drawn Shield when Trap can draw the last Bomb color', async () => {
+  const shield = action('shield', 'red');
+  const needed = action('bomb', 'yellow');
+  const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
+  const game = table(bombs, undefined, num('red', 0), [
+    shield,
+    needed,
+    ...stock(2),
+  ]);
+  const bot = game.activePlayer;
+  game.setPlayerDifficulty(0, 'demolition');
+  game.trap = 1;
+
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(bot.hand.cards).toEqual(expect.arrayContaining([shield, needed]));
+  expect(game.canPlayEchoBomb(bot)).toBe(false);
+  expect(game.trap).toBe(0);
 });
 
 test('unseen Shield odds count an Echo Shield for every attack color', () => {
@@ -502,12 +613,209 @@ test('Dumb uses an Echoed Sequence when its run leaves a card in hand', async ()
   expect(bot.hand.cards).toEqual([spare]);
 });
 
-test('Demolition Expert draws past a regular win and carries distinct colors', async () => {
-  const game = table([num('red', 1)]);
+test.each(['quick', 'elimination'])(
+  'Demolition Expert refuses a normal final card in a %s duel',
+  async mode => {
+    const game = table([num('red', 1)], [stock(4)]);
+    game.roundSetup = new Match({ mode, opponents: 1 }).roundSetup;
+    game.setPlayerDifficulty(0, 'demolition');
+    const bot = game.activePlayer;
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(game.echo.winner).toBeNull();
+    expect(bot.hand.cards).toHaveLength(2);
+  }
+);
+
+test('a last-card Shield cannot deliberately end a duel', async () => {
+  const shield = action('shield', 'red');
+  const attack = action('draw2', 'red');
+  const game = table([attack, num('blue', 6)], [[shield]]);
+  game.setPlayerDifficulty(1, 'demolition');
+  await game.activePlayer.playCard(attack);
+  expect(game.echo.players[1].hand.cards).toHaveLength(3);
+  expect(game.echo.winner).toBeNull();
+});
+
+test('Demolition Expert passes on an Echo follow-up that would empty its hand', async () => {
+  const game = table(
+    [num('red', 3), num('green', 4)],
+    [stock(5)],
+    action('sequence', 'red')
+  );
   game.setPlayerDifficulty(0, 'demolition');
-  const bot = game.activePlayer;
+  game.echoSequencePending = true;
   expect(await game.playOpponentTurn()).toBe(true);
-  expect(bot.hand.cards).toHaveLength(2);
+  expect(game.echo.currentPlayer).toBe(1);
+  expect(game.echo.winner).toBeNull();
+});
+
+test('Demolition Expert concedes instead of playing its last Bomb as a winning counter', async () => {
+  const bomb = action('bomb', 'red');
+  const fuel = num('red', 4);
+  const game = table([bomb, fuel], [[action('bomb', 'blue')]]);
+  game.setPlayerDifficulty(1, 'demolition');
+  await game.activePlayer.playCard(bomb, undefined, [fuel]);
+  expect(game.isBombFinishPending).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.winner).toBe(game.echo.players[0]);
+});
+
+test('a compulsory play remains legal with an exhausted deck', async () => {
+  const game = table([num('red', 1)], [stock(4)], num('red', 0), []);
+  game.setPlayerDifficulty(0, 'demolition');
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echo.winner).toBe(game.echo.players[0]);
+});
+
+test('a duplicate Bomb draws out the last color and the bot leaves the counter exposed', async () => {
+  const bombs = ['red', 'red', 'blue', 'green'].map(color =>
+    action('bomb', color)
+  );
+  const shield = action('shield', 'yellow');
+  const counter = action('bomb', 'yellow');
+  const game = table(
+    [...bombs, shield, num('red', 4)],
+    [[counter, ...stock(5)]]
+  );
+  game.setPlayerDifficulty(0, 'demolition');
+  const [bot, rival] = game.echo.players;
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.pendingBomb).toBe(bot);
+  expect(
+    bot.hand.cards.filter(card => card.color === 'red' && card.type === 'bomb')
+  ).toHaveLength(1);
+  expect(await rival.playCard(counter)).toBe(true);
+  expect(bot.hand.cards).toContain(shield);
+  expect(game.canPlayEchoBomb(bot)).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echoBombWon).toBe(true);
+});
+
+test('a stalled bot will exchange a split set after 300 actions', () => {
+  const refresh = action('refresh');
+  const game = table(
+    [refresh, action('bomb', 'red'), num('red', 1)],
+    [stock(5)]
+  );
+  const choose = () =>
+    chooseOpponentMove(game, game.activePlayer, 'demolition');
+  game.computerActions = 299;
+  expect(choose().card).not.toBe(refresh);
+  game.computerActions++;
+  expect(choose().card).toBe(refresh);
+  game.echo.deck.drawPile.cards.unshift(
+    ...['green', 'blue', 'yellow'].map(color => action('bomb', color))
+  );
+  expect(choose().card).not.toBe(refresh);
+});
+
+function blockedHunt(stockCount, colors, carryover, startingPoints = 100) {
+  const hand = [...colors.map(color => action('bomb', color)), num('red', 4)];
+  const game = table(
+    hand,
+    [stock(5), stock(5)],
+    num('red', 0),
+    stock(stockCount)
+  );
+  game.roundSetup = new Match({
+    opponents: 2,
+    carryover,
+    startingPoints,
+  }).roundSetup;
+  const { deck } = game.echo;
+  deck.discardPile.cards.unshift(
+    action('bomb', 'yellow'),
+    action('bomb', 'yellow')
+  );
+  deck.discardPile.cards.unshift(
+    ...stock(
+      178 - deck.discardPile.cards.length - stockCount - hand.length - 10
+    )
+  );
+  game.startingCards = [
+    ...deck.discardPile.cards,
+    ...deck.drawPile.cards,
+    ...game.echo.players.flatMap(p => p.hand.cards),
+  ];
+  return game;
+}
+
+test.each([65, 66])(
+  'a blocked hunt with %i of 178 cards left uses the 37 percent threshold',
+  count => {
+    const game = blockedHunt(count, [], 0);
+    const move = chooseOpponentMove(game, game.activePlayer, 'demolition');
+    expect(Boolean(move.card)).toBe(count === 66);
+    game.roundSetup.publicState.standings[2].eliminated = true;
+    game.echo.players[2].hand.cards = [];
+    expect(
+      chooseOpponentMove(game, game.activePlayer, 'demolition').card
+    ).toBeNull();
+  }
+);
+
+test.each([
+  [1, 100, false, false, true],
+  [2, 17, true, false, false],
+  [3, 16, false, true, false],
+])(
+  'carryover limit %i with %i points changes the plan for two distinct colors',
+  (limit, points, canCarry, preferReset, canFinish) => {
+    const game = blockedHunt(100, ['red', 'blue'], limit, points);
+    expect(bombHunt(game, game.activePlayer)).toMatchObject({
+      canCarry,
+      preferReset,
+      canFinish,
+    });
+  }
+);
+
+test('an imminent loss permits an emergency round win if Bomb penalties alone are lethal', () => {
+  const game = blockedHunt(100, ['red', 'blue', 'green'], 3, 20);
+  expect(bombHunt(game, game.activePlayer).canFinish).toBe(false);
+  game.echo.players[1].hand.cards = [num('red', 1)];
+  expect(bombHunt(game, game.activePlayer).canFinish).toBe(true);
+});
+
+test.each([1, 2, 3])(
+  'under pressure a second color is worth drawing with carryover limit %i only if it can be kept',
+  carryover => {
+    const needed = action('bomb', 'blue');
+    const high = num('red', 9);
+    const game = table(
+      [action('bomb', 'green'), high],
+      [stock(1), stock(5)],
+      num('red', 0),
+      [needed, ...stock(10)]
+    );
+    game.roundSetup = new Match({ opponents: 2, carryover }).roundSetup;
+    const choose = () =>
+      chooseOpponentMove(game, game.activePlayer, 'demolition');
+    expect(choose().card).toBe(carryover === 1 ? high : null);
+    game.roundSetup.publicState.standings[0].points = 16;
+    expect(choose().card).toBe(high);
+  }
+);
+
+test('a missing color in an opposing hand keeps an ordinary finish off the table', () => {
+  const game = blockedHunt(100, [], 0);
+  const { deck, players } = game.echo;
+  const index = deck.discardPile.cards.findIndex(card => card.type === 'bomb');
+  players[1].hand.cards.push(...deck.discardPile.cards.splice(index, 1));
+  expect(bombHunt(game, game.activePlayer).blocked).toBe(false);
+  expect(
+    chooseOpponentMove(game, game.activePlayer, 'demolition').card
+  ).toBeNull();
+});
+
+test('the Expert avoids a championship guaranteed by opponents’ known Bomb penalties', () => {
+  const game = blockedHunt(100, [], 0, 8);
+  game.echo.players[1].hand.cards.push(action('bomb', 'green'));
+  game.echo.players[2].hand.cards.push(action('bomb', 'blue'));
+  expect(bombHunt(game, game.activePlayer).canFinish).toBe(false);
+});
+
+test('Demolition Expert carries distinct colors between rounds', () => {
   const match = new Match();
   const cards = ['red', 'red', 'green'].map((color, id) => ({
     ...action('bomb', color),
@@ -535,7 +843,7 @@ test('Strategist keeps a defensive Shield when it can play a matching number', (
   );
 });
 
-test('Demolition Expert sheds points when every copy of a needed Bomb is discarded', () => {
+test('Demolition Expert favors a reset with three colors and sheds points under pressure', () => {
   const high = num('yellow', 9);
   const low = num('yellow', 2);
   const bombs = ['red', 'blue', 'green'].map(color => action('bomb', color));
@@ -555,10 +863,12 @@ test('Demolition Expert sheds points when every copy of a needed Bomb is discard
 
   deck.drawPile.cards.splice(deck.drawPile.cards.indexOf(needed[1]), 1);
   deck.discardPile.cards.unshift(needed[1]);
+  expect(choose().card).toBeNull();
+  game.echo.players[1].hand.cards = [num('red', 1)];
   expect(choose().card).toBe(high);
 });
 
-test('Bomb counts recognize a refill and keep the exposed discard unavailable', async () => {
+test('Bomb locations follow buried cards through a refill and into a hand', async () => {
   const recycled = action('bomb', 'yellow');
   const top = action('bomb', 'yellow');
   const game = table([num('red', 9)], [stock(5)], top, [
@@ -566,22 +876,36 @@ test('Bomb counts recognize a refill and keep the exposed discard unavailable', 
     ...stock(14),
   ]);
   const { deck } = game.echo;
-  const memory = (game.opponentMemory = new OpponentMemory(game.startingCards));
-  deck.discardPile.cards.unshift(...deck.drawPile.cards);
-  deck.drawPile.cards.length = 0;
-  const outlook = () =>
-    memory.bombOutlook(game.activePlayer.hand.cards, deck.publicDiscards, {
-      stockSize: deck.drawPile.cards.length,
-      opponentSize: 5,
-      recyclable: deck.drawableCount - deck.drawPile.cards.length,
-      top,
-    })('yellow');
-  expect(outlook()).toMatchObject({ stockChance: 1, blocked: false });
+  const hand = game.echo.players[1].hand;
+  hand.cards.push(...deck.drawPile.cards.splice(0));
+  deck.buryHand(hand);
+  expect(locateBombs(game.echo).discard).toEqual([
+    { color: 'yellow', depth: 2 },
+    { color: 'yellow', depth: 1 },
+  ]);
   await deck.refillDrawPile(game.roundController.signal);
-  expect(outlook()).toMatchObject({ stockChance: 1, opponentChance: 0 });
-  deck.drawPile.cards.splice(deck.drawPile.cards.indexOf(recycled), 1);
-  game.activePlayer.hand.cards.push(recycled);
-  expect(outlook()).toMatchObject({ stockChance: 0, blocked: true });
+  expect(locateBombs(game.echo)).toMatchObject({
+    stock: [
+      {
+        color: 'yellow',
+        depth:
+          deck.drawPile.cards.length - deck.drawPile.cards.indexOf(recycled),
+      },
+    ],
+    discard: [{ color: 'yellow', depth: 1 }],
+    hands: [],
+  });
+  await deck.drawCards(
+    hand,
+    deck.drawPile.cards.length,
+    0,
+    game.roundController.signal
+  );
+  expect(locateBombs(game.echo)).toMatchObject({
+    stock: [],
+    discard: [{ color: 'yellow', depth: 1 }],
+    hands: [{ color: 'yellow', seat: 1, index: hand.cards.indexOf(recycled) }],
+  });
 });
 
 test('Demolition Expert unloads penalty points when the current hand could eliminate it', () => {

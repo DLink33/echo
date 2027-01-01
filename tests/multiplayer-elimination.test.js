@@ -121,6 +121,67 @@ test('plays multiple Elimination rounds through rematch with private carryover a
   ).toBe(true);
 });
 
+test.each([
+  { startingPoints: 20, finished: false },
+  { startingPoints: 10, finished: true },
+])(
+  'scores a winning Full Sequence after every opponent draws (starting points: $startingPoints)',
+  async ({ startingPoints, finished }) => {
+    const run = Array.from({ length: 10 }, (_, rank) => 'number:red:' + rank);
+    const game = await arrange(
+      begin({
+        guests: ['Lark', 'Nova'],
+        settings: { ...elimination, startingPoints },
+      }),
+      {
+        hands: [['sequence:red', ...run], [blue], [yellow]],
+        discard: ['number:red:6'],
+        stock: Array.from({ length: 8 }, (_, i) => 'number:green:' + (i + 1)),
+      }
+    );
+    const { table, clock, room, humans } = game;
+    play(game, 0, { companions: run.map((_, i) => i + 1) });
+    for (const seat of [1, 2]) {
+      await clock.advance(0);
+      expect(room.phase).toBe('playing');
+      expect(table.match.lastResult).toBeUndefined();
+      expect(humans[seat].view.room.table.pending).toMatchObject({
+        kind: 'forced-draw',
+        count: 4,
+      });
+      act(game, 'respond', {}, seat);
+    }
+    await clock.advance(0);
+    expect(table.match.lastResult).toMatchObject({
+      winnerSeat: 0,
+      finished,
+      rows: [{ penalty: 0 }, { penalty: 12 }, { penalty: 29 }],
+    });
+    expect(room.phase).toBe(finished ? 'waiting' : 'intermission');
+    if (!finished) expect(humans[1].view.room.table.hand).toHaveLength(5);
+  }
+);
+
+test('a winning Full Sequence skips draw prompts when existing hands already decide the match', async () => {
+  const run = Array.from({ length: 10 }, (_, rank) => 'number:red:' + rank);
+  const game = await arrange(begin({ settings: elimination }), {
+    hands: [
+      ['sequence:red', ...run],
+      ['number:blue:9', blue],
+    ],
+    discard: ['number:red:6'],
+  });
+  const { table, clock, room } = game;
+  play(game, 0, { companions: run.map((_, i) => i + 1) });
+  await clock.advance(0);
+  expect(room.phase).toBe('waiting');
+  expect(table.match.lastResult).toMatchObject({
+    winnerSeat: 0,
+    finished: true,
+    rows: [{ penalty: 0 }, { penalty: 11, cardCount: 2 }],
+  });
+});
+
 test('timed readiness keeps nothing on expiry and rechecks all survivors after a departure', async () => {
   const game = await arrange(
     begin({ guests: ['Lark', 'Nova'], settings: elimination }),

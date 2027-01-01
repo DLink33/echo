@@ -88,7 +88,7 @@ Choose a personality for each computer opponent. Random picks one at the start o
 - **Ethical** favors Bombs and Sequences, saving wilds for later.
 - **Dumb** avoids winning, turns down Shields and keeps expensive cards.
 - **Strategist** tracks passes and discards, weighs counters and plans several plays ahead.
-- **Demolition Expert** tracks Bomb colors, hunts for an Echo Bomb, and sheds penalty points when missing bomb colors are out of reach.
+- **Demolition Expert** knows every Bomb’s location. It may accept a draw penalty to collect a missing color or play a spare Bomb to provoke a counter. In Quick Game and heads-up Elimination it pursues only Echo Bomb victories. With more players it can also win a round when a needed color is stuck in the discard pile.
 - **Bully** spends attacks early to make opponents draw or miss turns.
 - **Collector** saves numbers and Mimics for long Sequences until someone threatens to go out.
 
@@ -394,7 +394,7 @@ For a run, select at least two consecutive ranks going up or down. Mimics fill o
 
 ### fullSequence
 
-A Full Sequence covers all ten ranks. Every other player in the round draws four cards before play continues or the round ends.
+A Full Sequence covers all ten ranks. Every other player in the round draws four cards before play continues or the round ends. If you go out in Elimination and the cards opponents already hold would eliminate all of them, skip the draws.
 
 ### shieldEffect
 

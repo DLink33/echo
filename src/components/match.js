@@ -24,6 +24,10 @@ export function handCardPoints(card, rules = MATCH_RULES) {
   return card.color === 'all' ? rules.wildPoints : rules.actionPoints;
 }
 
+export function handPoints(cards, rules) {
+  return cards.reduce((total, card) => total + handCardPoints(card, rules), 0);
+}
+
 export function clockwiseDealOrder(seat, seats) {
   return Array.from(
     { length: seats },
@@ -125,10 +129,7 @@ export class Match {
       const cards = hands[seat] ?? [];
       const penalty =
         score && !eliminated && seat !== winnerSeat
-          ? cards.reduce(
-              (total, card) => total + handCardPoints(card, this.rules),
-              0
-            )
+          ? handPoints(cards, this.rules)
           : 0;
       if (score && !eliminated) {
         player.points -= penalty;

@@ -9,13 +9,13 @@
 - [ ] Remove the shield or echo shield defuse of the trap on the last turn (when the countdown reaches 1) because it is useless If the card is playable then it will "disarm" automatically. Instead, allow for the shield card to "disarm" the trap at any point in the trap's lifecycle
 - [x] Add the sequence cards back to the list of action cards the echo card can replay from the discard pile. If a player echo's a sequence card back to the top of the discard pile, they should be able to play a sequence from their hand if it is available to them.
 - [x] Let's remove the restriction of exposed sequence cards on top of the discard pile. Instead of the sequence having to be all of the same color, have the behavior be the same as if playing a colored sequence card from the hand. That being, the first number card has to be the same color, but after that, any color card can be played in sequential order either incrementing or decrementing in value.
-- [ ] Ensure that if a player goes out on a full sequence, the remaining players perform the DRAW 4 before the round concludes. This obviously does not matter if it is the final round in an elimination game.
+- [x] Ensure that if a player goes out on a full sequence, the remaining players perform the DRAW 4 before the round concludes. This obviously does not matter if it is the final round in an elimination game.
 
 ### CPU Players
 
 - [x] Make the demolition expert smarter when it comes to tracking bomb cards in the discard pile and in the draw pile/player's hands. If the demolition expert konws all of the types of bombs it needs are in the discard pile then it should try to survive to the nextround.
-- [ ] Just give the demolition expert the locations of all bomb cards at all times (but only the positions of the bomb cards and no other cards). In this manner, it can make better decisions in realtime about whether it wants to extend rounds, draw as many cards as possible, make other players draw cards, end rounds as quick as possible, get rid of its cards, etc. After making changes to its behavior, run another set of game studies that show the difference between the success rate of the demolition expert before and after these changes.
-- [ ] The demolition expert should not block if it is trying to draw cards. this decision will be based on where it knows the bomb cards to be located at.
+- [x] Just give the demolition expert the locations of all bomb cards at all times (but only the positions of the bomb cards and no other cards). In this manner, it can make better decisions in realtime about whether it wants to extend rounds, draw as many cards as possible, make other players draw cards, end rounds as quick as possible, get rid of its cards, etc. After making changes to its behavior, run another set of game studies that show the difference between the success rate of the demolition expert before and after these changes.
+- [x] The demolition expert should not block if it is trying to draw cards. this decision will be based on where it knows the bomb cards to be located at.
 
 ### UI
 
@@ -61,8 +61,12 @@
     - Shield Block
     - Counter Block
     - Echo Bomb Explosion
-    - Round win
-    - Game over
+  - Round win
+  - Game over
+  - Menu
+    - selection (button or enter)
+    - back (esc or button)
+    - toggle
 
 ### Networking / Multiplayer
 

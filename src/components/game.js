@@ -17,8 +17,9 @@ import { DebugHistory } from './debug-history.js';
 import { bindTouch, HAND_SCALE, HAND_TOP } from './touch.js';
 import { EFFECT_DURATION, EffectMessages } from './effect-messages.js';
 import { STANDARD_RULES, canOpenRound, nextSurgeMultiplier } from './game-rules.js';
-import { clockwiseDealOrder, clockwiseSeat } from './match.js';
+import { clockwiseDealOrder, clockwiseSeat, handPoints } from './match.js';
 import { OpponentMemory } from './opponent-memory.js';
+import { declineDemolitionShield } from './bomb-hunt.js';
 import {
   chooseOpponentColor,
   chooseOpponentMove,
@@ -169,8 +170,6 @@ export class Game {
       random,
     });
     this.actors = [];
-    this.echo.deck.onRefill = (cards, count) =>
-      this.opponentMemory.observeRefill(cards, count);
     if (!headless) {
       this.echo.deck.onCardTransferred = (card, before) =>
         this.moveActorInDrawOrder(card, before);
@@ -1076,7 +1075,6 @@ export class Game {
     this.computerActions = 0;
     this.roundSetup = setup;
     this.opponentMemory.weakness.clear();
-    this.opponentMemory.refill = null;
     this.debugHistory?.clear();
     this.dealFinished = null;
     this.wildColor = null;
@@ -1375,7 +1373,11 @@ export class Game {
         case 'skip':
         case 'draw2': {
           const name = openingCard.type === 'skip' ? 'Skip' : 'Draw Two';
-          if (await this.tryShield(firstPlayer, name, signal)) {
+          if (
+            await this.tryShield(firstPlayer, name, signal, {
+              incomingDraw: openingCard.type === 'draw2' ? this.rules.draw2 : 0,
+            })
+          ) {
             if (!firstPlayer.hand.cards.length) {
               this.finishRound(firstPlayer);
               return;
@@ -1911,7 +1913,8 @@ export class Game {
           player,
           shieldBlock.blockedBy,
           signal,
-          shieldBlock.drawCount
+          shieldBlock.drawCount,
+          shieldBlock.incomingDraw
         );
         if (recipient !== player) turnShield = null;
         shieldWinner = winner;
@@ -2162,7 +2165,12 @@ export class Game {
     defender,
     attack,
     signal,
-    { attacker = null, candidates = defender.hand.cards, defer = false } = {}
+    {
+      attacker = null,
+      candidates = defender.hand.cards,
+      defer = false,
+      incomingDraw = 0,
+    } = {}
   ) {
     if (defender.departed) return false;
     const color = this.activeColor;
@@ -2192,6 +2200,11 @@ export class Game {
     if (!shield) return false;
     if (!this.isHuman(defender)) {
       if (defender.difficulty === 'dumb') return false;
+      if (
+        defender.difficulty === 'demolition' &&
+        declineDemolitionShield(this, defender, incomingDraw)
+      )
+        return false;
       if (
         defender.difficulty === 'strategist' &&
         attack === 'Wild Battle' &&
@@ -2292,12 +2305,19 @@ export class Game {
       this.showEffect('REVERSED', { motion: 'reverse' });
     return true;
   }
-  async resolveShieldChain(attacker, defender, signal, drawCount = 1) {
+  async resolveShieldChain(
+    attacker,
+    defender,
+    signal,
+    drawCount = 1,
+    incomingDraw = drawCount
+  ) {
     let recipient = attacker;
     let blocker = defender;
     while (
       await this.tryShield(recipient, SHIELD_COUNTER, signal, {
         attacker: blocker,
+        incomingDraw,
       })
     ) {
       [recipient, blocker] = [blocker, recipient];
@@ -2332,7 +2352,9 @@ export class Game {
       const name = STANDARD_ACTION_NAMES[type];
       const penalty = this.rules[type] * multiplier;
       const drawCount = this.shieldDrawCount(penalty);
-      const blocked = await this.tryShield(target, name, signal);
+      const blocked = await this.tryShield(target, name, signal, {
+        incomingDraw: penalty,
+      });
       if (blocked) return { blockedBy: target, drawCount };
       this.pendingDraw = drawCount;
       const drawnCards = await this.drawToHand(target, penalty, signal, {
@@ -2448,6 +2470,20 @@ export class Game {
     );
     this.turnEffect = `${player.name} played a Full Sequence.`;
     const { currentPlayer, direction, players } = this.echo;
+    const matchState = this.roundSetup?.publicState;
+    if (
+      !player.hand.cards.length &&
+      !player.departed &&
+      matchState?.standings.every(
+        ({ seat, eliminated, points }) =>
+          seat === currentPlayer ||
+          eliminated ||
+          players[seat].departed ||
+          handPoints(players[seat].hand.cards, matchState.rules) >= points
+      )
+    )
+      return;
+
     const opponents = clockwiseDealOrder(currentPlayer, players.length).slice(
       0,
       -1
@@ -2495,7 +2531,9 @@ export class Game {
           const drawCount = this.shieldDrawCount(boostedPenalty);
           const blocked =
             bomber !== player &&
-            (await this.tryShield(bomber, BOMB_DETONATION, signal));
+            (await this.tryShield(bomber, BOMB_DETONATION, signal, {
+              incomingDraw: boostedPenalty,
+            }));
           this.consumePowerSurge();
           if (blocked) return { blockedBy: bomber, drawCount };
           await this.showEffect(
@@ -2525,14 +2563,17 @@ export class Game {
           await this.showEffect('BATTLE', { motion: 'battle' }, signal);
         const own = numberTotal(player.hand.cards);
         const other = numberTotal(opponent.hand.cards);
-        const drawCount = this.shieldDrawCount(
-          own > other
-            ? this.rules.battlePenalty * (this.powerSurge?.multiplier ?? 1)
-            : 0
-        );
-        if (await this.tryShield(opponent, 'Wild Battle', signal)) {
+        const incomingDraw =
+          this.rules.battlePenalty * (this.powerSurge?.multiplier ?? 1);
+        const drawCount = this.shieldDrawCount(own > other ? incomingDraw : 0);
+        // The Shield decision happens before either Battle total is revealed.
+        if (
+          await this.tryShield(opponent, 'Wild Battle', signal, {
+            incomingDraw,
+          })
+        ) {
           this.consumePowerSurge();
-          return { blockedBy: opponent, drawCount };
+          return { blockedBy: opponent, drawCount, incomingDraw };
         }
         const score = `Battle (${player.name} ${own}, ${opponent.name} ${other}).`;
         const loser = own === other ? null : own < other ? player : opponent;
@@ -2610,7 +2651,11 @@ export class Game {
         );
         const penalty = needed * multiplier;
         const drawCount = this.shieldDrawCount(penalty);
-        if (await this.tryShield(opponent, 'Draw to Seven', signal))
+        if (
+          await this.tryShield(opponent, 'Draw to Seven', signal, {
+            incomingDraw: penalty,
+          })
+        )
           return { blockedBy: opponent, drawCount };
         const drawnCards = await draw(opponent, penalty);
         signal.throwIfAborted();
@@ -2790,10 +2835,15 @@ export class Game {
       false
     );
     const shields = drawnCards.filter(card => card.type === 'shield');
+    const alreadyDrawn = exchanged ? 0 : drawnCards.length;
     if (
       shields.length &&
       (await this.tryShield(player, TRAP_ATTACK, signal, {
         candidates: shields,
+        incomingDraw: this.limitDraw(
+          this.rules.trapPenalty * multiplier,
+          alreadyDrawn
+        ),
       }))
     ) {
       this.armedBomb = null;
@@ -2806,7 +2856,7 @@ export class Game {
       this.rules.trapPenalty * multiplier,
       signal,
       {
-        alreadyDrawn: exchanged ? 0 : drawnCards.length,
+        alreadyDrawn,
         reason: 'trap',
       }
     );
