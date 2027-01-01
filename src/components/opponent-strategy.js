@@ -164,22 +164,32 @@ function extraTurnFollowUp(context, hand, effect, color, symbol) {
 
 function evaluate(game, context, card, companions) {
   const { player, next, nextSize, hand, odds, multiplier, dumb } = context;
-  const rest = hand.filter(item => item !== card && !companions.includes(item));
+  const followUp =
+    card === context.echoRun?.card ? context.echoRun.followUp : null;
+  const playedWithLead = followUp ?? companions;
+  const rest = hand.filter(
+    item => item !== card && !playedWithLead.includes(item)
+  );
   const removed = hand.length - rest.length;
   const effect = (card.type === 'echo' && context.echoSource) || card;
   const last =
-    card.type === 'sequence' && companions.length ? companions.at(-1) : effect;
+    effect.type === 'sequence' && playedWithLead.length
+      ? playedWithLead.at(-1)
+      : effect;
   let mimicRank;
   let symbol = last.symbol;
   if (last.type === 'mimic') {
-    const choices = companions.length
-      ? [...sequenceAssignments(companions)].map(ranks => ranks.at(-1))
+    const choices = playedWithLead.length
+      ? [...sequenceAssignments(playedWithLead)].map(ranks => ranks.at(-1))
       : game.mimicChoices(card, context.top);
-    mimicRank = bestChoice(
-      choices,
-      n => rest.filter(c => c.type === 'number' && c.value === n).length,
-      dumb
-    );
+    // A replayed run uses the pending turn's default Mimic assignment.
+    mimicRank = followUp
+      ? choices[0]
+      : bestChoice(
+          choices,
+          n => rest.filter(c => c.type === 'number' && c.value === n).length,
+          dumb
+        );
     symbol = String(mimicRank);
   }
   const color =
@@ -194,13 +204,13 @@ function evaluate(game, context, card, companions) {
   let score =
     removed * 2 -
     (card === context.top ? 0 : value(card)) -
-    companions.reduce((sum, c) => sum + value(c), 0);
+    playedWithLead.reduce((sum, c) => sum + value(c), 0);
   score +=
     sequencePotential(rest) +
     Math.min(4, colorScore(context, rest, color)) * 0.45;
   if (odds) {
     score += extraTurnFollowUp(context, rest, effect, color, symbol);
-    if (companions.length) score += 0.8 * companions.length;
+    score += 0.8 * playedWithLead.length;
     if (card.color === 'all' && last.color === 'all' && nextSize > 2) {
       // Save color control if the Wild leaves us with little to play in that color.
       score -= Math.max(0, 2 - rest.filter(c => c.color === color).length);
@@ -304,7 +314,7 @@ function evaluate(game, context, card, companions) {
     card,
     companions,
     color,
-    mimicRank,
+    mimicRank: followUp ? undefined : mimicRank,
     rest,
     score,
     discard: { color, symbol, card: last },
@@ -605,6 +615,10 @@ function chooseBombHuntMove(game, context, moves) {
       ['skip', 'draw2', 'wild4', 'draw7'].includes(move.effect)
     );
     if (delayFinish) return delayFinish;
+    const shedRun = preserving.find(
+      move => move.card === context.echoRun?.card
+    );
+    if (shedRun) return shedRun;
   }
 
   if (!game.drawnCard && game.echo.deck.drawableCount) {
@@ -619,10 +633,10 @@ function chooseBombHuntMove(game, context, moves) {
   return preserving[0];
 }
 
-function bullyMove(game, hand, playable) {
+function bullyMove(game, hand, playable, echoSource) {
   const targetSize = game.echo.players[game.echo.nextPlayer]?.hand.cards.length;
   const aggression = card => {
-    const type = card.type === 'echo' ? game.getEchoSource()?.type : card.type;
+    const type = card.type === 'echo' ? echoSource?.type : card.type;
     if (type === 'draw7' && targetSize >= game.rules.drawTarget) return 1;
     if (
       type === 'powerSurge' &&
@@ -636,13 +650,18 @@ function bullyMove(game, hand, playable) {
   if (attack && aggression(attack)) return { card: attack };
 }
 
-function collectorMove(game, player, playable, discardRun) {
+function collectorMove(game, player, playable, discardRun, echoRun) {
   const hand = player.hand.cards;
   const run = playable
     .filter(card => card.type === 'sequence')
     .map(card => ({ card, companions: bestCompanions(card, hand) }));
   if (discardRun) run.push(discardRun);
   const longest = bestChoice(run, option => option.companions.length);
+  const replay =
+    echoRun && echoRun.followUp.length > (longest?.companions.length ?? 0);
+  const companionCount = replay
+    ? echoRun.followUp.length
+    : (longest?.companions.length ?? 0);
   const state = game.roundSetup?.publicState;
   const atRisk =
     state &&
@@ -657,13 +676,12 @@ function collectorMove(game, player, playable, discardRun) {
         other.hand.cards.length <= 2
     );
   if (
-    longest?.companions.length >= 2 &&
+    companionCount >= 2 &&
     (pressure ||
-      longest.companions.length >= 3 ||
-      longest.companions.length + Number(longest !== discardRun) ===
-        hand.length)
+      companionCount >= 3 ||
+      companionCount + Number(replay || longest !== discardRun) === hand.length)
   )
-    return longest;
+    return replay ? { card: echoRun.card } : longest;
   if (!pressure && hand.some(card => card.type === 'sequence')) {
     const spare = playable.find(
       card =>
@@ -718,24 +736,37 @@ export function chooseOpponentMove(game, player, personality) {
     return card.color === 'all' ? 3 : 2;
   };
   playable.sort((a, b) => priority(a) - priority(b));
+  const echoCard = playable.find(card => card.type === 'echo');
+  const echoSource = echoCard ? game.getEchoSource() : null;
+  const followUp =
+    echoSource?.type === 'sequence' ? bestCompanions(echoSource, hand) : [];
+  const echoRun = followUp.length ? { card: echoCard, followUp } : null;
+  const usesCardPriority = ['ethical', 'bully', 'collector'].includes(
+    personality
+  );
+  if (usesCardPriority && echoRun && followUp.length + 1 === hand.length)
+    return { card: echoCard };
   if (!game.isBombFinishPending) {
     if (personality === 'bully') {
-      const attack = bullyMove(game, hand, playable);
+      const attack = bullyMove(game, hand, playable, echoSource);
       if (attack) return attack;
     }
     if (personality === 'collector') {
-      const combo = collectorMove(game, player, playable, discardRun);
+      const combo = collectorMove(game, player, playable, discardRun, echoRun);
       if (combo) return combo;
     }
   }
-  if (['ethical', 'bully', 'collector'].includes(personality)) {
-    if (discardRun) {
+  if (usesCardPriority) {
+    if (discardRun || echoRun) {
       const lead = playable[0];
       const handPlaySize =
         lead && game.usesCompanions(player, lead)
           ? 1 + bestCompanions(lead, hand).length
           : 1;
-      if (discardRun.companions.length >= handPlaySize) return discardRun;
+      const discardSize = discardRun?.companions.length ?? 0;
+      if (echoRun && followUp.length + 1 > Math.max(discardSize, handPlaySize))
+        return { card: echoCard };
+      if (discardSize >= handPlaySize) return discardRun;
     }
     return { card: playable[0] };
   }
@@ -765,9 +796,8 @@ export function chooseOpponentMove(game, player, personality) {
     memory: game.opponentMemory,
     meanPoints: odds?.meanPoints ?? game.opponentMemory.averagePoints,
     top: deck.discardPile.cards.at(-1),
-    echoSource: playable.some(card => card.type === 'echo')
-      ? game.getEchoSource()
-      : null,
+    echoSource,
+    echoRun,
     multiplier: game.powerSurge?.multiplier ?? 1,
   };
   const moves = [];

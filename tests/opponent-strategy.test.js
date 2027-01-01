@@ -410,6 +410,98 @@ test('Collector cashes in a short run when another player is about to go out', (
   expect(move()).toEqual({ card: sequence, companions: pair });
 });
 
+test.each(['ethical', 'bully', 'collector', 'strategist'])(
+  '%s takes a winning Echo replay and completes the mixed-color run',
+  async personality => {
+    const echo = action('echo', 'red');
+    const sequence = action('sequence', 'red');
+    const run = [
+      num('red', 4),
+      num('blue', 3),
+      num('yellow', 2),
+      action('mimic', 'green'),
+    ];
+    const game = table([...run, echo]);
+    game.echo.deck.discardPile.cards.unshift(sequence);
+    game.setPlayerDifficulty(0, personality);
+    const bot = game.activePlayer;
+
+    expect(chooseOpponentMove(game, bot, personality).card).toBe(echo);
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(game.activePlayer).toBe(bot);
+    expect(game.echoSequencePending).toBe(true);
+    expect(game.echo.deck.discardPile.cards.slice(-2)).toEqual([
+      echo,
+      sequence,
+    ]);
+    expect(await game.playOpponentTurn()).toBe(true);
+    expect(game.echo.deck.discardPile.cards.slice(-run.length)).toEqual(run);
+    expect(game.echo.winner).toBe(bot);
+  }
+);
+
+test('Collector cashes in a long Echo run while holding another Sequence', () => {
+  const echo = action('echo', 'red');
+  const saved = action('sequence', 'blue');
+  const sequence = action('sequence', 'red');
+  const game = table([
+    saved,
+    num('red', 4),
+    num('blue', 5),
+    num('green', 6),
+    echo,
+  ]);
+  game.echo.deck.discardPile.cards.unshift(sequence);
+
+  expect(chooseOpponentMove(game, game.activePlayer, 'collector')).toEqual({
+    card: echo,
+  });
+});
+
+test('Demolition Expert replays a Sequence under pressure and keeps its Bomb', async () => {
+  const echo = action('echo', 'red');
+  const sequence = action('sequence', 'all');
+  const bomb = action('bomb', 'blue');
+  const run = [num('red', 4), num('green', 5)];
+  const game = table(
+    [...run, echo, bomb],
+    [stock(1), stock(5)],
+    num('red', 0),
+    [
+      ...stock(8),
+      ...['red', 'green', 'yellow'].map(color => action('bomb', color)),
+    ]
+  );
+  game.echo.deck.discardPile.cards.unshift(sequence);
+  game.setPlayerDifficulty(0, 'demolition');
+  const bot = game.activePlayer;
+
+  expect(chooseOpponentMove(game, bot, 'demolition').card).toBe(echo);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echoSequencePending).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(bot.hand.cards).toEqual([bomb]);
+  expect(game.activePlayer).not.toBe(bot);
+});
+
+test('Dumb uses an Echoed Sequence when its run leaves a card in hand', async () => {
+  const echo = action('echo', 'red');
+  const sequence = action('sequence', 'blue');
+  const spare = num('yellow', 9);
+  const run = [num('blue', 3), num('green', 4)];
+  const game = table([...run, echo]);
+  game.echo.deck.discardPile.cards.unshift(sequence);
+  game.setPlayerDifficulty(0, 'dumb');
+  const bot = game.activePlayer;
+
+  expect(chooseOpponentMove(game, bot, 'dumb').card).toBeNull();
+  bot.hand.cards.push(spare);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(game.echoSequencePending).toBe(true);
+  expect(await game.playOpponentTurn()).toBe(true);
+  expect(bot.hand.cards).toEqual([spare]);
+});
+
 test('Demolition Expert draws past a regular win and carries distinct colors', async () => {
   const game = table([num('red', 1)]);
   game.setPlayerDifficulty(0, 'demolition');

@@ -13,9 +13,18 @@
 ### CPU Players
 
 - [x] Make the demolition expert smarter when it comes to tracking bomb cards in the discard pile and in the draw pile/player's hands. If the demolition expert konws all of the types of bombs it needs are in the discard pile then it should try to survive to the nextround.
+- [ ] Just give the demolition expert the locations of all bomb cards at all times (but only the positions of the bomb cards and no other cards). In this manner, it can make better decisions in realtime about whether it wants to extend rounds, draw as many cards as possible, make other players draw cards, end rounds as quick as possible, get rid of its cards, etc. After making changes to its behavior, run another set of game studies that show the difference between the success rate of the demolition expert before and after these changes.
 
 ### UI
 
+- [ ] Create a Settings Menu after clicking the initial "Start". It should go under the Solo and Multiplayer buttons but above the "back" button. The settings should have the following options:
+  - Rules (The how to play screen)
+  - Player Name [Save]
+  - Solo Slow Play Speed [On/Off]
+  - Colorblind Mode [On/Off]
+- [ ] A human-written Help menu.
+  - [ ] Make it easier to edit the help menu text somehow.
+  - [ ] Have a higher-end model audit the human-written text to ensure it is accurate to the game rules and logic
 - [x] Implement Colorblind mode with the requisite assests marked as such. It should be a toggle in the menu during the game.
 - [x] Hand refresh should not reveal the discarded cards to anyone. Just ensure this is the case.
 - [x] Remove the "Keep None" button. It is useless.
