@@ -142,7 +142,7 @@ body {
 .match-hud :is(h2, thead, .match-actions),
 #results-body thead,
 .help-header,
-.help-content :is(h3, h4) {
+.help-content :is(h3, h4, h5) {
   font-family: var(--display-font);
   font-weight: 700;
 }
@@ -249,7 +249,7 @@ body {
 }
 
 .help-header h2,
-.help-content :is(h3, h4) {
+.help-content :is(h3, h4, h5) {
   margin: 0;
   font-size: 1rem;
 }
@@ -276,7 +276,7 @@ body {
   min-height: 44px;
 }
 
-.help-content :is(h3, h4) {
+.help-content :is(h3, h4, h5) {
   color: #f8d47f;
 }
 

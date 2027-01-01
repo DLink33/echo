@@ -239,7 +239,7 @@ async function loadMenu(mode = 'quick') {
   };
   const document = element({
     querySelector: selector => elements[selector],
-    createElement: () => element({ getContext: () => ctx }),
+    createElement: tag => element({ tag, getContext: () => ctx }),
     createTextNode: textContent => ({ textContent }),
   });
   const frames = [];
@@ -736,10 +736,34 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   expect(dialog.showModal).toHaveBeenCalledOnce();
   expect(elements['#help-title'].textContent).toBe('How to play Echo');
   const rules = elements['#help-rules'];
-  expect(rules.textContent).toContain('Playing a round');
-  expect(rules.textContent).toContain('Computer personalities');
+  expect(
+    rules.children
+      .filter(node => /^h[345]$/.test(node.tag))
+      .map(node => [node.tag, node.textContent])
+  ).toEqual([
+    ['h3', 'Modes'],
+    ['h4', 'Elimination'],
+    ['h5', 'Options'],
+    ['h4', 'Quick Game'],
+    ['h3', 'Objective and Game Start'],
+    ['h3', 'A Turn'],
+    ['h3', 'Computer Personalities'],
+    ['h3', 'Card Guide'],
+  ]);
+  expect(
+    rules.children
+      .filter(node => node.tag === 'ol')
+      .map(list => list.children.map(item => item.tag))
+  ).toEqual([
+    ['li', 'li'],
+    ['li', 'li'],
+  ]);
+  expect(rules.children.find(node => node.tag === 'ul').children).toHaveLength(
+    3
+  );
   expect(rules.textContent).not.toContain('Editing Help');
-  expect(rules.textContent).not.toContain('Touch controls');
+  expect(rules.textContent).not.toContain('Touch Controls');
+  expect(rules.textContent).not.toContain('Shared card wording');
   expect(
     rules.children.some(node =>
       node.children.some(child => child.textContent === 'DRAW X')
@@ -837,7 +861,7 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   expect(previews()).toHaveLength(closedCount);
   vi.stubGlobal('navigator', { maxTouchPoints: 1 });
   helpButton.click();
-  expect(rules.textContent).toContain('Touch controls');
+  expect(rules.textContent).toContain('Touch Controls');
   expect(guide.children).toHaveLength(19);
   const [toggle] = elements['#help-colorblind'].children;
   const currentCards = previews().slice(-19);

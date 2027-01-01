@@ -23,10 +23,10 @@ test('every deck face and Echo Bomb have guide, mouse, and touch text', () => {
       { input: 'touch' },
     ]) {
       const text = textFor(card, options);
-      expect(text, 'Card guide / ' + name).toMatch(/\w/);
-      expect(text, 'Card guide / ' + name).not.toMatch(/{{|undefined/);
+      expect(text, 'Card Guide / ' + name).toMatch(/\w/);
+      expect(text, 'Card Guide / ' + name).not.toMatch(/{{|undefined/);
       if (options.genericColor)
-        expect(text, 'Card guide / ' + name).not.toMatch(
+        expect(text, 'Card Guide / ' + name).not.toMatch(
           /\b(red|blue|green|yellow)\b/i
         );
     }
@@ -72,12 +72,43 @@ test('missing headings and invalid substitutions identify the section to fix', (
     markdown.replace('### Echo Shield\n', '### Wrong\n')
   );
   expect(() => textFor(card, {}, missing)).toThrow(
-    'HELP.md: missing heading "Card guide / Echo Shield"'
+    'HELP.md: missing heading "Card Guide / Echo Shield"'
   );
   const badTemplate = createHelp(
     markdown.replace('{{shieldEffect}}', '{{missingShieldEffect}}')
   );
   expect(() => textFor(findCard('shield', 'red'), {}, badTemplate)).toThrow(
-    'invalid substitution "{{missingShieldEffect}}" in "Card guide / Shield"'
+    'invalid substitution "{{missingShieldEffect}}" in "Card Guide / Shield"'
   );
+});
+
+test('new rules appear in document order with nested headings and list formatting', () => {
+  const extra = [
+    '## Practice',
+    '',
+    '### Getting started',
+    '',
+    '3. Choose a card',
+    '   from your hand.',
+    '4. Play the card.',
+    '',
+  ].join('\n');
+  const content = createHelp(
+    markdown.replace('## Card Guide', extra + '\n## Card Guide')
+  );
+  expect(content.ruleSections(false).slice(-3)).toEqual([
+    { tag: 'h3', heading: 'Practice', blocks: [] },
+    {
+      tag: 'h4',
+      heading: 'Getting started',
+      blocks: [
+        {
+          tag: 'ol',
+          start: 3,
+          items: ['Choose a card from your hand.', 'Play the card.'],
+        },
+      ],
+    },
+    { tag: 'h3', heading: 'Card Guide', blocks: [] },
+  ]);
 });

@@ -2,6 +2,8 @@ import markdown from '../../HELP.md?raw';
 import { cardName } from './card-name.js';
 
 const PLACEHOLDER = /{{(\w+)}}/g;
+const LIST_MARKER = /^ {0,3}([-+*]|\d{1,9}[.)])\s+/;
+const CARD_GUIDE = 'Card Guide';
 
 function sectionsFrom(markdown) {
   const sections = new Map();
@@ -34,9 +36,19 @@ function sectionsFrom(markdown) {
 function toBlocks(text) {
   return text.split(/\n[ \t]*\n/).map(paragraph => {
     const lines = paragraph.split('\n');
-    if (lines.every(line => /^[-*+]\s/.test(line)))
-      return { tag: 'ul', items: lines.map(line => line.slice(2).trim()) };
-    return { tag: 'p', text: lines.map(line => line.trim()).join(' ') };
+    const first = LIST_MARKER.exec(lines[0]);
+    if (!first)
+      return { tag: 'p', text: lines.map(line => line.trim()).join(' ') };
+    const start = Number.parseInt(first[1], 10);
+    const items = [];
+    for (const line of lines) {
+      const marker = LIST_MARKER.exec(line);
+      if (marker) items.push(line.slice(marker[0].length).trim());
+      else items[items.length - 1] += ' ' + line.trim();
+    }
+    return Number.isNaN(start)
+      ? { tag: 'ul', items }
+      : { tag: 'ol', start, items };
   });
 }
 
@@ -81,7 +93,7 @@ export function createHelp(markdown) {
   function describeCard(card, { genericColor = false, input = 'mouse' } = {}) {
     const { color, type, symbol } = card;
     const name = cardName(card, genericColor);
-    const path = 'Card guide / ' + cardName(card, true);
+    const path = CARD_GUIDE + ' / ' + cardName(card, true);
     const values = genericColor ? {} : { color, rank: symbol };
     const options = { genericColor, input, values };
     const description = blocks(path, options);
@@ -92,7 +104,32 @@ export function createHelp(markdown) {
     return { name, blocks: description };
   }
 
-  return { blocks, describeCard };
+  function ruleSections(touch) {
+    section(CARD_GUIDE);
+    const rules = [];
+    for (const [path, text] of sections) {
+      if (path === CARD_GUIDE) {
+        rules.push({ tag: 'h3', heading: CARD_GUIDE, blocks: [] });
+        break;
+      }
+      const headings = path.split(' / ');
+      const root = headings[0];
+      if (
+        root === 'title' ||
+        root === 'Editing Help' ||
+        (root === 'Touch Controls' && !touch)
+      )
+        continue;
+      rules.push({
+        tag: 'h' + (headings.length + 2),
+        heading: headings.at(-1),
+        blocks: text ? blocks(path) : [],
+      });
+    }
+    return rules;
+  }
+
+  return { blocks, describeCard, ruleSections };
 }
 
 export const help = createHelp(markdown);
@@ -110,9 +147,10 @@ export function appendHelpText(parent, text) {
 }
 
 export function renderHelpBlocks(blocks) {
-  return blocks.map(({ tag, text, items }) => {
+  return blocks.map(({ tag, text, items, start }) => {
     const node = document.createElement(tag);
-    if (tag === 'ul') {
+    if (items) {
+      if (tag === 'ol' && start !== 1) node.start = start;
       for (const item of items) {
         const li = document.createElement('li');
         appendHelpText(li, item);
@@ -125,8 +163,15 @@ export function renderHelpBlocks(blocks) {
 
 export function plainHelpText(blocks) {
   return blocks
-    .map(({ text, items }) =>
-      items ? items.map(item => '• ' + item).join('\n') : text
+    .map(({ text, items, start }) =>
+      items
+        ? items
+            .map(
+              (item, index) =>
+                (start === undefined ? '•' : start + index + '.') + ' ' + item
+            )
+            .join('\n')
+        : text
     )
     .join('\n\n')
     .replaceAll(/\*\*(.+?)\*\*/g, '$1');

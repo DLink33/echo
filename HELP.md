@@ -2,40 +2,83 @@
 
 ## Editing Help
 
-For example, edit the run instructions under **Color Sequence** to update both the guide and the tooltip. Keep section headings and placeholders such as `{{printedColor}}` intact. Use paragraphs, bullets, and **bold** for player-facing text. Shared card wording is defined at the bottom of this file.
+For example, edit the run instructions under **Color Sequence** to update both the guide and the tooltip. Keep card headings and placeholders such as `{{printedColor}}` intact. Add general rules before **Card Guide**. Use headings, paragraphs, bullets, numbered lists, and **bold** for player-facing text. Shared card wording is defined at the bottom of this file.
 
-## Touch controls
+## Touch Controls
 
-On a touchscreen, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap the same card again to deselect it, or tap another card to change your choice. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Menu lets you restart.
+On a touchscreen, tap the draw pile to deal, draw or pass. Tap a card to select it, then tap the discard pile to play the selected card. Tap the same card again to deselect it, or tap another card to change your selection. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. The Sort button switches between sorting by color and sorting by value. The Menu button launches the menu.
 
 For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.
 
-## Playing a round
+## Modes
 
-Click the draw pile after shuffling to deal. In Quick Game, go out to win. In Elimination, survive across rounds or play an Echo Bomb to win the match.
+There are two modes to play in Echo:
 
-Elimination starts at 100 points by default. After an ordinary round, the winner keeps their points. Other players lose the value of their full hand. Numbers cost face value, colored actions cost 8, and wilds cost 12. Players at zero or below are out.
+1. The first is a point-based Elimination mode with multiple rounds.
+2. The second is a quick game modes based on a single round.
 
-If carryover is enabled, survivors can keep cards after scoring. The dealer tops up hands below seven. Each round win earns one ticket, and the Elimination champion earns five more.
+Either mode in Echo can be played with up to three computer-controlled personalities, or played against others in Echo's online multiplayer.
 
-On your turn, match the active color or the rank or symbol of a colored top discard. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or choose to draw. When the drawn card is playable, you can play it or click the pile again to pass.
+### Elimination
 
-Draw penalties show a **DRAW X** banner. Once it finishes, click the draw pile when prompted, even during another player's turn. Computer players take penalties automatically. Hand Refresh exchanges cards automatically. If a draw trips the Trap, you can block the extra cards with a matching Shield or Echo Shield from that draw.
+The elimination mode is the default mode for Echo. It is a round-based game where players start with a specified number of points, and lose points based on remaining cards in their hand at the end of each round.
+
+The total value of a player's remaning hand is subtracted from their point total at the end of a round. Cards of specific types have certain point values:
+
+- Number cards cost their face value (0 through 9)
+- Colored action cards cost 8
+- Wilds cards cost 12.
+
+If a player loses all of their alotted points at the end of any round, they are eliminated from the game.
+
+The player who wins the round has no points deducted from their total points and will receive a **single ticket** for winning the round. If enabled, a player may select a number of the remaining cards (up to a cap) in their hand at the end of a round to be carried over to start their hand in the next round. The deal in the next round will only hand out as many cards as necessary to fill a player's hand to the initial 7. (e.g. If you carry 3 cards over from the prior round, you will be dealt only 4 cards at the beginning of teh next round.)
+
+The game proceeds with the next round and continues until only one player remains. The final remaining player is the winner of the elimination game and is awarded with **five tickets**.
+
+#### Options
+
+There are several options for an Elimination game that can be configured before game start:
+
+- Number of starting points
+- Number of CPU opponents
+- Whether to allow card carry over
+- Number of cards a player is permitted to carry over to the next round
+
+### Quick Game
+
+The quick game mode is simply a single round from the elimination mode played in isolation. The first player to discard their entire hand wins the game and is awarded a **single ticket**. There is no point system or card carry over.
+
+## Objective and Game Start
+
+The objective of Echo is to be the first player in the game to discard their entire hand into the discards pile. The game starts with the deck of 178 cards being shuffled. The dealer for a round click the draw pile to start dealing. Each player is automatically dealt a hand of **seven** cards. The remaning cards form the draw pile face down. The top card of the discard pile is placed face up next the draw pile to start the discard pile. The game will select a **random** player to go first before proceeding in a **counter-clockwise**, turn-based fashion. If the first card is an action card, the first player must respond to the action.
+
+## A Turn
+
+During your turn in Echo, you may perform one of three actions:
+
+1. Discard one or more cards from your hand into the discard piple based on the card rules.
+2. Draw a card from the draw pile if no discard play is available.
+
+**NOTE:** You are not forced to play cards to the discard pile on your turn. You may elect to pass by drawing a card. Other players do not know you purposefully passed. This may be a viable option for certain strategies of the game.
+
+On your turn, match the active color or the rank or symbol of a colored card on top of the discard pile. To play a card, click the card in your hand you wish to play. If a play requires multiple cards, click the action card first followed by the cards you wish to play with it. Finally, click the discard pile to play them all at once. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or elect to draw. When the drawn card is playable, you can play it or click the pile again to pass. You may also elect to save the card you drew and play different card in your hand if it is playable.
+
+Any draw penalties show a **DRAW X** banner. Once it finishes, click the draw pile when prompted, even during another player's turn. Computer players take penalties automatically. The Hand Refresh card exchanges cards automatically. If another player plays an action card that affects you, or a draw from the draw pile activates a Trap card, you can block the action or forced draw with a matching Shield card or Echo Shield card.
 
 Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.
 
-## Computer personalities
+## Computer Personalities
 
-Choose a personality for each opponent. Random picks one at the start of a match and keeps it across rounds.
+Choose a personality for each computer opponent. Random picks one at the start of a match and keeps it across rounds.
 
 - **Ethical** favors Bombs and Sequences, saving wilds for later.
 - **Dumb** avoids winning, turns down Shields and keeps expensive cards.
 - **Strategist** tracks passes and discards, weighs counters and plans several plays ahead.
-- **Demolition Expert** tracks Bomb colors, hunts for an Echo Bomb, and sheds penalty points when missing colors are out of reach.
+- **Demolition Expert** tracks Bomb colors, hunts for an Echo Bomb, and sheds penalty points when missing bomb colors are out of reach.
 - **Bully** spends attacks early to make opponents draw or miss turns.
 - **Collector** saves numbers and Mimics for long Sequences until someone threatens to go out.
 
-## Card guide
+## Card Guide
 
 ### Number cards (0–9)
 

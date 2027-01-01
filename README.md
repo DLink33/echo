@@ -72,7 +72,7 @@ To publish manually, sign in with write access and open [Actions → Publish Pla
 
 To preview the production build locally, run `npm run build`, then `npx vite preview --base=/echo/` and open the printed URL under `/echo/`.
 
-### Touch controls
+### Touch Controls
 
 On a phone, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap the same card again to deselect it, or tap another card to change your choice. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Menu lets you restart.
 
@@ -80,7 +80,7 @@ For a Bomb or Sequence, select the lead, then tap the fuel cards or build the ru
 
 For an Echo Bomb, tap one Bomb of each color in your hand, or tap the top discard if it’s a Bomb and then tap one Bomb of each other color in your hand. Once all four are selected, tap the discard pile to fuse them, then tap the hovering Echo Bomb to detonate it.
 
-### Playing a round
+### Playing a Round
 
 Select **Start** or press **Enter**, then choose **Solo Play** to open setup. Choose **Elimination** or **Quick Game**, one to three opponents, and a personality for each opponent. Select **Start** again to begin, or press **Esc** to close setup. Click the draw pile after the shuffle. In Quick Game, go out to win the single round. In Elimination, the last player with points wins. Playing an Echo Bomb wins either game immediately.
 
@@ -90,7 +90,7 @@ The results panel shows scores, deductions and tickets. If carryover is enabled,
 
 A round win earns one ticket. The Elimination champion earns five more, including on an Echo Bomb win. Echo saves preferences and the human player's earned tickets in the browser. Match progress lasts until you leave, restart or reload.
 
-Use **Esc** for the pause menu or **R** to request a restart. Press **S** to switch between color-first and value-first sorting. **Help** opens the illustrated card guide. Hold **H** over a face-up card and scroll to read longer tips.
+Use **Esc** for the pause menu or **R** to request a restart. Press **S** to switch between color-first and value-first sorting. **Help** opens the illustrated Card Guide. Hold **H** over a face-up card and scroll to read longer tips.
 
 Turn on **Slow play speed** in **Menu** for more time to follow CPU turns and watch each card in a Sequence reach the discard pile. Draw animations keep their usual speed. Echo saves your choice in the browser.
 
@@ -107,14 +107,14 @@ In the debugger, use **Deal hands** or **Deal full deck** to start and **Reset d
 
 Choose a personality for each opponent or select **Random**. Each Random seat gets an independent pick at the start of the match. Restart keeps the lineup. New Game rolls again. The standings show each opponent’s seat and personality.
 
-| Personality | How it plays |
-| --- | --- |
-| Ethical (default) | Favors Bombs and Sequences, then colored cards, then wilds. |
-| Dumb | Avoids wins, refuses Shields, and keeps costly cards. |
-| Strategist | Tracks public discards and passes, estimates opponents’ replies, and plans two turns ahead. It saves Shields and weighs the penalty for cards left in hand. |
+| Personality       | How it plays                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ethical (default) | Favors Bombs and Sequences, then colored cards, then wilds.                                                                                                                                 |
+| Dumb              | Avoids wins, refuses Shields, and keeps costly cards.                                                                                                                                       |
+| Strategist        | Tracks public discards and passes, estimates opponents’ replies, and plans two turns ahead. It saves Shields and weighs the penalty for cards left in hand.                                 |
 | Demolition Expert | Tracks Bomb colors and chases an Echo Bomb while the missing colors are reachable. Sheds penalty points when the hunt is blocked. Keeps distinct Bomb colors between rounds when permitted. |
-| Bully | Prioritizes draw attacks and Skips, using Power Surge to set up a bigger attack. |
-| Collector | Saves numbers and Mimics for longer runs. Plays shorter runs under elimination pressure or when another player has two cards or fewer. |
+| Bully             | Prioritizes draw attacks and Skips, using Power Surge to set up a bigger attack.                                                                                                            |
+| Collector         | Saves numbers and Mimics for longer runs. Plays shorter runs under elimination pressure or when another player has two cards or fewer.                                                      |
 
 To break long stalemates after 300 computer actions in one round, Dumb starts playing ordinary moves like Ethical and Demolition Expert can exchange a stalled hand with Hand Refresh.
 
@@ -156,14 +156,14 @@ Run `npm run study:personalities` to compare all 15 four-player lineups over 1,0
 
 #### Numbers and turn cards
 
-| Card           | Effect                                                                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Number (0–9)   | Match its color or rank, including the rank shown on a Mimic. Numbers score at face value in Battle, form Sequence runs, and fuel Bombs of their color. |
-| Reverse        | Reverse play direction. With two players or an active Power Surge, take one extra turn. The opponent who is next in the new direction can block the extra turn.                     |
-| Skip           | Skip the next player. A boosted Skip can skip up to every opponent. The first defender to block takes the turn and ends the chain. Earlier skips stand. |
-| Draw Two       | The next player draws two and loses their turn.                                                                                                         |
-| Standard Echo  | Choose the active color. Play passes to the next player.                                                                                                |
-| Echo Draw Four | Choose the active color. The next player draws four and loses their turn.                                                                               |
+| Card           | Effect                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Number (0–9)   | Match its color or rank, including the rank shown on a Mimic. Numbers score at face value in Battle, form Sequence runs, and fuel Bombs of their color.         |
+| Reverse        | Reverse play direction. With two players or an active Power Surge, take one extra turn. The opponent who is next in the new direction can block the extra turn. |
+| Skip           | Skip the next player. A boosted Skip can skip up to every opponent. The first defender to block takes the turn and ends the chain. Earlier skips stand.         |
+| Draw Two       | The next player draws two and loses their turn.                                                                                                                 |
+| Standard Echo  | Choose the active color. Play passes to the next player.                                                                                                        |
+| Echo Draw Four | Choose the active color. The next player draws four and loses their turn.                                                                                       |
 
 #### Sequences
 
@@ -174,7 +174,7 @@ A run covering every rank from 0 to 9 in either direction displays **FULL SEQUEN
 | Where you start           | Color Sequence                                                                                                             | Echo Sequence                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | **From your hand**        | Play on its color or on any exposed Sequence. Only the **first** card of your run must match the Sequence’s printed color. | Play on any discard. The run can mix colors from the start.                         |
-| **From the discard pile** | The **first** number or Mimic must match the Sequence’s printed color. The rest of the run can use any colors. | Use any mix of colors, regardless of the color chosen when the Sequence was played. |
+| **From the discard pile** | The **first** number or Mimic must match the Sequence’s printed color. The rest of the run can use any colors.             | Use any mix of colors, regardless of the color chosen when the Sequence was played. |
 
 From your hand, click the Sequence, select cards in run order, then click the discard pile. To play the Sequence alone, confirm with no companions. A solo Color Sequence sets its printed color and plays immediately if you have no legal run. A solo Echo Sequence lets you choose the color.
 

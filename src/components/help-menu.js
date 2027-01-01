@@ -9,17 +9,8 @@ export function populateHelpRules(title, rules, touch) {
   title.replaceChildren();
   appendHelpText(title, help.blocks('title')[0].text);
   rules.replaceChildren();
-  for (const heading of [
-    ...(touch ? ['Touch controls'] : []),
-    'Playing a round',
-    'Computer personalities',
-  ]) {
-    rules.append(
-      element('h3', heading),
-      ...renderHelpBlocks(help.blocks(heading))
-    );
-  }
-  rules.append(element('h3', 'Card guide'));
+  for (const { tag, heading, blocks } of help.ruleSections(touch))
+    rules.append(element(tag, heading), ...renderHelpBlocks(blocks));
 }
 
 export function populateCardGuide(list) {
