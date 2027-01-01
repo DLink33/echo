@@ -45,6 +45,11 @@
   max-width: 14rem;
 }
 
+#play-options button:disabled {
+  min-height: auto;
+  cursor: default;
+}
+
 .online-screen button,
 .online-modal button {
   padding: 0.35rem 0.65rem;

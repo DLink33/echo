@@ -13,14 +13,18 @@ export function loadColorblindMode() {
   }
 }
 
+export function setColorblindMode(enabled) {
+  colorblindMode = enabled;
+  try {
+    globalThis.localStorage?.setItem(PREFERENCE_KEY, String(enabled));
+  } catch {
+    // Keep the session preference when browser storage is unavailable.
+  }
+}
+
 export function colorblindToggle(onChange) {
   const toggle = button('Colorblind Mode', () => {
-    colorblindMode = !colorblindMode;
-    try {
-      globalThis.localStorage?.setItem(PREFERENCE_KEY, String(colorblindMode));
-    } catch {
-      // Keep the session preference when browser storage is unavailable.
-    }
+    setColorblindMode(!colorblindMode);
     refresh();
     onChange?.();
   });

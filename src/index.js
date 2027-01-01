@@ -18,6 +18,8 @@ import {
   resolvePersonality,
 } from './components/personalities.js';
 import { EchoPreferences } from './components/echo-preferences.js';
+import { setupSettings } from './components/settings-menu.js';
+import { playCardSound } from './components/card-sounds.js';
 import { chooseCarryover } from './components/opponent-strategy.js';
 import { CardHelp } from './components/card-help.js';
 import { cardName } from './components/card-name.js';
@@ -194,7 +196,7 @@ try {
     });
   }
   query('restore-defaults').addEventListener('click', () => {
-    profile.save(DEFAULT_MATCH_SETTINGS);
+    profile.save({ ...profile.preferences, ...DEFAULT_MATCH_SETTINGS });
     displayPreferences();
   });
   displayPreferences();
@@ -437,7 +439,10 @@ try {
     }
     updateHud();
     if (!skipping) {
-      const winner = 'Player ' + (result.winnerSeat + 1);
+      const winner =
+        result.winnerSeat === 0
+          ? result.standings[0].name
+          : 'Player ' + (result.winnerSeat + 1);
       table.announceRoundWinner(winner);
       announce(winner + ' wins the round!');
     }
@@ -603,6 +608,7 @@ try {
     liveMoves.replaceChildren(moveLog.node);
     table.onEvent = event => {
       if (game !== table) return;
+      if (!skipping) playCardSound(event.type);
       if (event.type === 'surge')
         moveLog.setSurge(
           ['started', 'stacked'].includes(event.outcome)
@@ -612,6 +618,10 @@ try {
       if (recordMove(moveHistory, event, match.round))
         moveLog.update(moveHistory);
     };
+    if (profile.preferences.preferredName) {
+      table.echo.players[0].name = profile.preferences.preferredName;
+      match.participants[0].name = profile.preferences.preferredName;
+    }
     for (let seat = 1; seat < table.echo.players.length; seat++) {
       const id = personalities[seat - 1];
       table.setPlayerDifficulty(seat, id);
@@ -649,7 +659,7 @@ try {
     setSetupOpen(false);
     playOptions.hidden = false;
     startButton.hidden = true;
-    announce('Choose Solo Play or Multiplayer.');
+    announce('Choose Solo Play, Multiplayer, or Settings.');
     soloPlay.focus();
   }
 
@@ -799,7 +809,7 @@ try {
     announce('');
     menu.hidden = true;
     updateLifetimeTickets();
-    online.open();
+    online.open(profile.preferences.preferredName);
   }
   if (online?.resume()) openMultiplayer();
   multiplayerPlay.addEventListener('click', openMultiplayer);
@@ -813,7 +823,7 @@ try {
   startButton.addEventListener('click', activateStart);
   newGameButton.addEventListener('click', () => startGame());
   query('exit-game').addEventListener('click', exitGame);
-  helpButton.addEventListener('click', () => {
+  function showHelp() {
     if (helpDialog.open) return;
     const touch = navigator.maxTouchPoints > 0;
     populateHelpRules(query('help-title'), query('help-rules'), touch);
@@ -826,7 +836,9 @@ try {
     previewTimer = setInterval(() => {
       if (!reducedMotion?.matches) cardGuide.advance();
     }, 1400);
-  });
+  }
+  setupSettings(profile, showHelp);
+  helpButton.addEventListener('click', showHelp);
   helpDialog.addEventListener('close', () => {
     clearInterval(previewTimer);
   });

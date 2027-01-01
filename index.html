@@ -31,7 +31,8 @@
           <div id="play-options" class="menu-actions" hidden>
             <button id="solo-play" type="button">Solo Play</button>
             <button id="multiplayer-play" type="button" disabled aria-describedby="multiplayer-availability">Multiplayer</button>
-            <small id="multiplayer-availability">Available when ECHO runs on a local multiplayer server.</small>
+            <small id="multiplayer-availability">Requires a local server.</small>
+            <button id="settings-button" type="button" aria-haspopup="dialog" aria-controls="settings-dialog">Settings</button>
             <button id="play-back" type="button">Back</button>
           </div>
           <div id="win-actions" class="menu-actions" hidden>
@@ -83,6 +84,36 @@
           </div>
         </div>
       </section>
+      <dialog id="settings-dialog" class="match-dialog settings-panel" aria-labelledby="settings-title">
+        <header class="settings-header">
+          <h2 id="settings-title">Settings</h2>
+          <form method="dialog"><button type="submit">Back</button></form>
+        </header>
+        <button id="how-to-play" type="button" aria-haspopup="dialog" aria-controls="help-dialog">How to Play</button>
+        <form id="player-name-form">
+          <label for="preferred-name">Preferred Player Name</label>
+          <div class="name-controls">
+            <input id="preferred-name" type="text" placeholder="Player 1" autocomplete="nickname" maxlength="40" aria-describedby="name-status" />
+            <button type="submit">Save</button>
+          </div>
+          <p id="name-status" role="status"></p>
+        </form>
+        <label class="settings-switch">
+          Sound Effects
+          <input id="sound-effects" type="checkbox" role="switch" />
+          <span class="switch-strip" aria-hidden="true"></span>
+        </label>
+        <label class="settings-switch">
+          Solo Slow Play Speed
+          <input id="solo-slow-play" type="checkbox" role="switch" />
+          <span class="switch-strip" aria-hidden="true"></span>
+        </label>
+        <label class="settings-switch">
+          Colorblind Mode
+          <input id="settings-colorblind" type="checkbox" role="switch" />
+          <span class="switch-strip" aria-hidden="true"></span>
+        </label>
+      </dialog>
       <dialog id="match-results" class="match-dialog" aria-labelledby="results-title">
         <h2 id="results-title"></h2>
         <div id="results-body"></div>

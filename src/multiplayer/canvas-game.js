@@ -1,6 +1,7 @@
 import { Game } from '../components/game.js';
 import { CardHelp } from '../components/card-help.js';
 import { cardName } from '../components/card-name.js';
+import { playCardSound } from '../components/card-sounds.js';
 import { Card } from '../components/card.js';
 import { EchoBombEffect } from '../components/echo-bomb-effect.js';
 import { PERSONALITIES } from '../components/personalities.js';
@@ -347,8 +348,9 @@ export class CanvasGame extends Game {
 
   playEffects(events, live) {
     for (const event of events) {
-      if (live && event.id > this.lastEvent && event.type === 'banner')
-        this.showEffect(event.text, event.style);
+      if (!live || event.id <= this.lastEvent) continue;
+      playCardSound(event.type);
+      if (event.type === 'banner') this.showEffect(event.text, event.style);
     }
     this.lastEvent = events.at(-1)?.id ?? 0;
   }

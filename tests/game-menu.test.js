@@ -178,6 +178,15 @@ async function loadMenu(mode = 'quick') {
   };
   for (const id of [
     'game-mode',
+    'settings-button',
+    'settings-dialog',
+    'how-to-play',
+    'player-name-form',
+    'preferred-name',
+    'name-status',
+    'sound-effects',
+    'solo-slow-play',
+    'settings-colorblind',
     'starting-points',
     'carryover-mode',
     'carryover-limit',
@@ -339,6 +348,76 @@ test.each([
   expect(normalizePreferences({ difficulty }).personalities).toEqual(
     Array(3).fill(personality)
   );
+});
+
+test('Settings connects How to Play, saved switches and the Solo player name', async () => {
+  vi.useFakeTimers();
+  const {
+    button,
+    soloPlay,
+    dialog,
+    elements,
+    storage,
+    window,
+    status,
+    winner,
+    finishReveal,
+  } = await loadMenu();
+  button.click();
+  elements['#settings-button'].click();
+  const settings = elements['#settings-dialog'];
+  expect(settings.open).toBe(true);
+  expect(elements['#sound-effects'].checked).toBe(false);
+  const input = elements['#preferred-name'];
+  const submit = () =>
+    elements['#player-name-form'].dispatchEvent(
+      new Event('submit', { cancelable: true })
+    );
+  input.value = 'CPU';
+  expect(submit()).toBe(false);
+  expect(elements['#name-status'].textContent).toMatch(/reserved/);
+  input.value = '  River   9  ';
+  submit();
+  expect(input.value).toBe('River 9');
+  expect(elements['#name-status'].textContent).toBe('Name saved.');
+  for (const id of [
+    '#sound-effects',
+    '#solo-slow-play',
+    '#settings-colorblind',
+  ]) {
+    const control = elements[id];
+    control.checked = true;
+    control.dispatchEvent(new Event('change'));
+  }
+  expect(storage.get('echo.colorblind')).toBe('true');
+  elements['#how-to-play'].click();
+  expect(dialog.open).toBe(true);
+  elements['#help-colorblind'].children[0].click();
+  dialog.close();
+  expect(settings.open).toBe(true);
+  expect(elements['#settings-colorblind'].checked).toBe(false);
+  input.value = 'Unsaved';
+  settings.close();
+  elements['#settings-button'].click();
+  expect(input.value).toBe('River 9');
+  settings.close();
+  soloPlay.click();
+  button.click();
+  expect(window.game.slowPlay).toBe(true);
+  expect(window.game.echo.players[0].name).toBe('River 9');
+  expect(elements['#match-standings'].children[0].children[0].textContent).toBe(
+    'River 9'
+  );
+  expect(new EchoPreferences(vi.fn()).preferences).toMatchObject({
+    preferredName: 'River 9',
+    soundEffects: true,
+    slowPlay: true,
+  });
+  window.game.win(0);
+  expect(status.textContent).toBe('River 9 wins the round!');
+  expect(window.game.effectMessages.has('RIVER 9 WINS!')).toBe(true);
+  finishReveal();
+  expect(winner.textContent).toBe('RIVER 9 WINS!');
 });
 
 test('positive lifetime tickets appear on the menu and reset only after confirmation', async () => {

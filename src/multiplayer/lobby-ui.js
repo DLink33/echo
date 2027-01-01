@@ -95,6 +95,7 @@ export function setupMultiplayer(root, liveMoves, exit) {
   let priorRoom;
   let leaving = false;
   let name = preference('name');
+  let directoryDefault;
   let settings = validSettings(preference('settings')) ?? DEFAULT_SETTINGS;
   const client = new MultiplayerClient(receive, message, connection);
   const content = element('div');
@@ -119,6 +120,8 @@ export function setupMultiplayer(root, liveMoves, exit) {
   }
 
   function receive(state) {
+    // An existing room owns its roster, including when reconnecting.
+    if (state.room) directoryDefault = '';
     if (state.name) {
       name = state.name;
       preference('name', name);
@@ -221,7 +224,7 @@ export function setupMultiplayer(root, liveMoves, exit) {
 
   function editName(type = 'name', id) {
     const input = element('input');
-    input.value = name ?? '';
+    input.value = directoryDefault || name || '';
     input.required = true;
     input.maxLength = 40;
     input.autocomplete = 'nickname';
@@ -235,6 +238,7 @@ export function setupMultiplayer(root, liveMoves, exit) {
           form.error.textContent = result.error;
           return;
         }
+        directoryDefault = '';
         return send(
           type,
           { name: result.name, ...(type === 'create' ? { settings } : {}) },
@@ -246,8 +250,13 @@ export function setupMultiplayer(root, liveMoves, exit) {
   }
 
   function enterRoom(type, id) {
-    if (name)
-      send(type, { name, ...(type === 'create' ? { settings } : {}) }, id);
+    const displayName = directoryDefault || name;
+    if (displayName)
+      send(
+        type,
+        { name: displayName, ...(type === 'create' ? { settings } : {}) },
+        id
+      );
     else editName(type, id);
   }
 
@@ -437,6 +446,7 @@ export function setupMultiplayer(root, liveMoves, exit) {
   }
 
   function directory() {
+    const displayName = directoryDefault || name;
     const heading = element('h1', 'Multiplayer');
     const actions = element('div', undefined, 'online-actions');
     actions.append(
@@ -489,7 +499,10 @@ export function setupMultiplayer(root, liveMoves, exit) {
     directoryHeading.id = 'lobbies-heading';
     return [
       heading,
-      element('p', name ? 'Playing as ' + name : 'Browsing as a guest'),
+      element(
+        'p',
+        displayName ? 'Playing as ' + displayName : 'Browsing as a guest'
+      ),
       actions,
       directoryHeading,
       rows.length ? table : element('p', 'No lobbies yet.'),
@@ -669,7 +682,8 @@ export function setupMultiplayer(root, liveMoves, exit) {
   return {
     resume: () => rememberedRoom(),
     back,
-    open() {
+    open(preferredName) {
+      directoryDefault = preferredName;
       priorRoom = rememberedRoom();
       if (!priorRoom) packet = null;
       notice = '';

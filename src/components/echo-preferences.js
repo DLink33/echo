@@ -1,5 +1,6 @@
 import { personalityId } from './personalities.js';
 import { DEFAULT_MATCH_SETTINGS } from './match.js';
+import { checkName } from '../multiplayer/settings.js';
 
 const PREFERENCES_KEY = 'echo.preferences';
 const TICKET_PREFIX = 'echo.tickets.';
@@ -39,13 +40,15 @@ export function normalizePreferences(saved = {}) {
         ? saved.sortByValue
         : defaults.sortByValue,
     slowPlay: saved.slowPlay === true,
+    preferredName: checkName(saved.preferredName).name ?? '',
+    soundEffects: saved.soundEffects === true,
   };
 }
 
 export class EchoPreferences {
   constructor(warn) {
     this.warn = warn;
-    this.preferences = { ...DEFAULT_MATCH_SETTINGS };
+    this.preferences = normalizePreferences();
     this.rewards = new Map();
     this.awardedTotals = new Map();
     this.resetBaselines = new Map();
@@ -123,7 +126,7 @@ export class EchoPreferences {
 
   save(preferences) {
     this.preferences = normalizePreferences(preferences);
-    this.set(PREFERENCES_KEY, JSON.stringify(this.preferences));
+    return this.set(PREFERENCES_KEY, JSON.stringify(this.preferences));
   }
 
   award(matchId, tickets) {
@@ -149,8 +152,10 @@ export class EchoPreferences {
     try {
       if (!this.storage) throw new Error('Local storage unavailable');
       this.storage.setItem(key, value);
+      return true;
     } catch {
       this.warn();
+      return false;
     }
   }
 }

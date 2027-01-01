@@ -574,7 +574,7 @@ body .companion-picker {
   cursor: pointer;
 }
 
-.spectator-switch input {
+:is(.spectator-switch, .settings-switch) input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -603,13 +603,13 @@ body .companion-picker {
   box-shadow: 0 0 0 1px #131a24;
 }
 
-.spectator-switch input:checked + .switch-strip {
+input:checked + .switch-strip {
   justify-content: flex-end;
   border-color: #f8d47f;
   background: #f8d47f;
 }
 
-.spectator-switch input:focus-visible + .switch-strip {
+input:focus-visible + .switch-strip {
   outline: 2px solid #eef2f7;
   outline-offset: 3px;
 }
@@ -665,6 +665,114 @@ body .companion-picker {
   font-size: 1.25rem;
 }
 
+#settings-dialog {
+  width: min(25rem, calc(100vw - 24px));
+  padding-block-end: 0.65rem;
+}
+
+.settings-header,
+.settings-switch,
+#how-to-play,
+.name-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  color: #f8d47f;
+}
+
+#settings-dialog button {
+  min-height: 44px;
+  padding-inline: 0.9rem;
+}
+
+#how-to-play {
+  width: 100%;
+  margin-top: 0.85rem;
+}
+
+#how-to-play::after {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid #f8d47f;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+
+#player-name-form {
+  margin-top: 1rem;
+}
+
+.name-controls {
+  margin-top: 0.35rem;
+}
+
+#preferred-name {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #65768d;
+  border-radius: 4px;
+  background: #0d131c;
+  color: inherit;
+  font: 1rem var(--mono-font);
+}
+
+#preferred-name[aria-invalid='true'] {
+  border-color: #ff787c;
+}
+
+#name-status {
+  min-height: 2lh;
+  margin: 0.35rem 0 0.75rem;
+  font: 0.8rem/1.4 var(--mono-font);
+  color: #bfcbd9;
+}
+
+#player-name-form:has([aria-invalid='true']) #name-status {
+  color: #ff9da0;
+}
+
+.settings-switch {
+  position: relative;
+  min-height: 3.15rem;
+  border-top: 1px solid #344153;
+  cursor: pointer;
+}
+
+.settings-switch input {
+  cursor: pointer;
+}
+
+.settings-switch .switch-strip {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: 2rem;
+  pointer-events: none;
+}
+
+.settings-switch .switch-strip::after {
+  content: 'Off';
+  position: absolute;
+  right: calc(100% + 0.6rem);
+  top: 50%;
+  translate: 0 -50%;
+  color: #bfcbd9;
+}
+
+.settings-switch input:checked + .switch-strip::after {
+  content: 'On';
+  color: #f8d47f;
+}
+
 .match-dialog table {
   width: 100%;
   border-collapse: collapse;
@@ -705,7 +813,7 @@ body .companion-picker {
   margin-top: 0.65rem;
 }
 
-:is(.match-actions, .help-header) button {
+:is(.match-actions, .help-header, .settings-panel) button {
   border: 1px solid #65768d;
   border-radius: 4px;
   padding: 0.35rem 0.6rem;
@@ -715,8 +823,8 @@ body .companion-picker {
   cursor: pointer;
 }
 
-:is(.match-actions, .help-header) button:enabled:hover,
-:is(.match-actions, .help-header) button:focus-visible {
+:is(.match-actions, .help-header, .settings-panel) button:enabled:hover,
+:is(.match-actions, .help-header, .settings-panel) button:focus-visible {
   border-color: #c7d9ef;
   background: #304056;
 }
@@ -753,7 +861,7 @@ body .companion-picker {
   color: #fff;
 }
 
-:is(.match-actions, .help-header) button:focus-visible {
+:is(.match-actions, .help-header, .settings-panel) button:focus-visible {
   outline: 2px solid #eef2f7;
   outline-offset: 2px;
 }
