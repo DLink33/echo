@@ -52,7 +52,7 @@ In Quick Game, Player 1 usually goes first. In Elimination, the first dealer is 
 
 Only a number, Skip, Draw Two, Reverse, or Standard Echo can open a round. An opening Skip skips the first player, and an opening Draw Two makes them draw two and lose their turn. Either can be blocked with a matching Shield or Echo Shield. An opening Reverse changes direction and who starts. In Elimination, that gives the dealer the first turn. An opening Standard Echo lets the first player choose the active color.
 
-To see just the game board, click or tap the panels button in the upper-right corner of the board, or press **B**. Do the same again to bring back the round summary and move log. Play continues while they're hidden.
+To see just the game board, click or tap the panels button just outside the board’s bottom-left corner, or press **B**. Do the same again to bring back the round summary and move log. Play continues while they're hidden.
 
 ## A Turn
 

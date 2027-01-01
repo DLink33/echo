@@ -19,8 +19,8 @@
 
 ### UI
 
-- [ ] The number pad for the mimic selection should be centered in the middle of the canvas play area
-- [ ] The play aread should be centered in the middle of the web page document
+- [x] The number pad for the mimic selection should be centered in the middle of the canvas play area
+- [x] The play aread should be centered in the middle of the web page document
 - [x] Create a Settings Menu after clicking the initial "Start". It should go under the Solo and Multiplayer buttons but above the "back" button. The settings should have the following options:
   - How to Play (The how to play screen)
   - Player Prefered Name [Save] (THis should replace "Player 1" in solo play, and be the default name onscreen in multiplayer)

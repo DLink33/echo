@@ -23,7 +23,7 @@ body {
 .game-board {
   position: relative;
   width: var(--board-size);
-  margin: var(--label-space);
+  margin: var(--label-space) var(--label-space) var(--bottom-space);
   container-type: inline-size;
 }
 
@@ -361,9 +361,15 @@ body .companion-picker {
 
 .game-shell {
   --label-space: 0px;
+  --toggle-size: 44px;
+  --bottom-space: 0px;
   --gap: 1rem;
-  --board-limit: min(var(--available-width), var(--available));
-  --board-size: min(508px, var(--board-limit) - 2 * var(--label-space));
+  --board-limit: var(--available-width);
+  --board-size: min(
+    508px,
+    var(--board-limit) - 2 * var(--label-space),
+    var(--available) - 2 * var(--bottom-space)
+  );
   --board-frame: calc(var(--board-size) + 2 * var(--label-space));
   display: grid;
   grid-template-columns: var(--board-frame);
@@ -373,6 +379,7 @@ body .companion-picker {
 
 .game-shell:has(.match-hud:not([hidden])) {
   --label-space: 26px;
+  --bottom-space: var(--toggle-size);
   --table-offset: calc((var(--available) - var(--board-frame)) / 2);
   align-self: start;
   margin-block-start: var(--table-offset);
@@ -381,10 +388,10 @@ body .companion-picker {
 #panel-toggle {
   display: none;
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 44px;
-  height: 44px;
+  top: 100%;
+  left: -11px;
+  width: var(--toggle-size);
+  height: var(--toggle-size);
   place-items: center;
   padding: 0;
   border: none;
@@ -403,6 +410,18 @@ body .companion-picker {
 
 #panel-toggle:is(:hover, :focus-visible) {
   color: #f8d47f;
+}
+
+/* On short, wide screens, use the space beside the board for the button. */
+@media (max-height: 628px) and (min-aspect-ratio: 3/2) {
+  .game-shell:has(.match-hud:not([hidden])) {
+    --bottom-space: var(--label-space);
+    --gap: calc(var(--toggle-size) - var(--label-space));
+  }
+
+  #panel-toggle {
+    inset: auto 100% -13px auto;
+  }
 }
 
 .game-shell:has(#panel-toggle[aria-expanded='false']) {
@@ -465,10 +484,7 @@ body .companion-picker {
 @media (min-width: 56rem), (min-width: 46rem) and (max-height: 30rem) {
   .game-shell:has(.match-hud:not([hidden])):has(#panel-toggle[aria-expanded='true']) {
     /* Reserve equal space for the move log and standings around the table. */
-    --board-limit: min(
-      var(--available-width) - 2 * (12.5rem + var(--gap)),
-      var(--available)
-    );
+    --board-limit: calc(var(--available-width) - 2 * (12.5rem + var(--gap)));
     --hud-top-offset: var(--label-space);
     width: 100%;
     grid-template-columns: minmax(0, 16rem) var(--board-frame) minmax(0, 16rem);
