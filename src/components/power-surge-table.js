@@ -1,19 +1,55 @@
-import { STANDARD_RULES } from './game-rules.js';
+import { BOMB_FUEL_LIMIT, bombDrawPenalty } from './expansion-cards.js';
+import { STANDARD_RULES, nextSurgeMultiplier } from './game-rules.js';
+import {
+  appendHelpText,
+  help,
+  plainHelpText,
+  renderHelpBlocks,
+} from './help-content.js';
 import { element } from './match-ui.js';
 
-const MULTIPLIERS = [2, 4, 8, 16, 32];
+// Show the first five levels of a Surge stack.
+const MULTIPLIERS = [];
+for (let multiplier = 1; MULTIPLIERS.length < 5;) {
+  multiplier = nextSurgeMultiplier(multiplier);
+  MULTIPLIERS.push(multiplier);
+}
+
+function tableText(section, values = {}, paragraph = 0) {
+  const path = 'Power Surge / ' + section;
+  const text = help.blocks(path, { values })[paragraph]?.text;
+  if (!text)
+    throw new Error(`HELP.md: "${path}" needs paragraph ${paragraph + 1}`);
+  return text;
+}
+
+function tableCell(tag, text) {
+  const cell = element(tag);
+  appendHelpText(cell, text);
+  return cell;
+}
 
 export function powerSurgeTable() {
   const rules = STANDARD_RULES;
+  const values = {
+    fullSequencePenalty: rules.fullSequencePenalty,
+    trapPenalty: rules.trapPenalty,
+  };
   const scroll = element('div', undefined, 'surge-table-scroll');
   scroll.tabIndex = 0;
   scroll.setAttribute('role', 'region');
-  scroll.setAttribute('aria-label', 'Power Surge effects by multiplier');
+  scroll.setAttribute(
+    'aria-label',
+    plainHelpText(help.blocks('Power Surge / Scroll label'))
+  );
 
   const table = element('table', undefined, 'surge-table');
   const header = element('tr');
-  for (const label of ['Action', ...MULTIPLIERS.map(n => '×' + n)]) {
-    const cell = element('th', label);
+  for (const label of [
+    tableText('Column label'),
+    ...MULTIPLIERS.map(n => '×' + n),
+  ]) {
+    const cell = tableCell('th', label);
     cell.scope = 'col';
     header.append(cell);
   }
@@ -22,58 +58,51 @@ export function powerSurgeTable() {
   const body = element('tbody');
 
   const rows = [
-    ['Skip (opponents)', n => (n === 2 ? 'Up to 2' : 'All')],
-    ['Reverse', 'Reverse direction and take one extra turn'],
+    ['Skip', n => tableText('Skip', { multiplier: n }, n < 3 ? 1 : 2)],
+    ['Reverse'],
     ['Draw Two', n => rules.draw2 * n],
     ['Echo Draw Four', n => rules.wild4 * n],
-    ['Draw to Seven', n => n + ' × d'],
+    ['Draw to Seven', n => tableText('Draw to Seven', { multiplier: n }, 1)],
     ['Echo Battle', n => rules.battlePenalty * n],
     [
-      'Bomb detonation',
-      n => [1, 2, 3].map(fuel => fuel * rules.bombPerFuel * n).join(' / '),
+      'Bomb',
+      n =>
+        Array.from(
+          { length: BOMB_FUEL_LIMIT },
+          (_, index) => bombDrawPenalty(index + 1, rules.bombPerFuel) * n
+        ).join(' / '),
     ],
-    ['Trap triggers', n => '+' + rules.trapPenalty * n],
-    ['Another Power Surge', n => '×' + n * 2],
-    ['Colored Echo', 'Follows the replayed action'],
-    ['Standard Echo, Mimic, Hand Refresh', 'Usual effect'],
-    [
-      'Color Sequence / Echo Sequence',
-      'Usual effect. Full run draws ' +
-        rules.fullSequencePenalty +
-        ' per opponent.',
-    ],
-    [
-      'Shield / Echo Shield',
-      'Redirects the boosted draw. Blocking Skip or Reverse sends 1 card back.',
-    ],
-    ['Echo Bomb', 'Wins immediately'],
+    ['Trap', n => '+' + rules.trapPenalty * n],
+    ['Power Surge', n => '×' + nextSurgeMultiplier(n)],
+    ['Colored Echo'],
+    ['Other wilds'],
+    ['Sequence'],
+    ['Shield'],
+    ['Echo Bomb'],
   ];
   for (const [action, effect] of rows) {
     const row = element('tr');
-    const label = element('th', action);
+    const label = tableCell(
+      'th',
+      tableText(action, { ...values, multiplier: MULTIPLIERS[0] })
+    );
     label.scope = 'row';
     row.append(label);
-    if (typeof effect === 'function') {
-      row.append(...MULTIPLIERS.map(n => element('td', String(effect(n)))));
+    if (effect) {
+      row.append(...MULTIPLIERS.map(n => tableCell('td', String(effect(n)))));
     } else {
-      const cell = element('td', effect);
+      const cell = tableCell('td', tableText(action, values, 1));
       cell.colSpan = MULTIPLIERS.length;
       row.append(cell);
     }
     body.append(row);
   }
-  table.append(element('caption', 'Power Surge effects'), head, body);
+  table.append(tableCell('caption', tableText('Caption')), head, body);
   scroll.append(table);
 
-  const notes = [
-    'Skip counts each opponent at most once. If everyone is skipped, you take the next turn.',
-    'For Draw to Seven, d is the number of cards the target is short of seven. Draw Two, Echo Draw Four, and Draw to Seven skip one player, even if they draw zero. The Battle loser takes the listed draw.',
-    'Bomb numbers are for 1, 2, or 3 fuel cards on the Bomb being detonated. An unfueled Bomb uses the 1-fuel amount. Arming a Bomb or setting a Trap leaves the boost available.',
-    'Draw amounts depend on the cards available. If the draw that trips a Trap already spent the boost, the Trap adds the usual ' +
-      rules.trapPenalty +
-      ' cards.',
-  ];
   const details = element('div', undefined, 'surge-table-notes');
-  details.append(...notes.map(text => element('p', text)));
+  details.append(
+    ...renderHelpBlocks(help.blocks('Power Surge / Notes', { values }))
+  );
   return [scroll, details];
 }

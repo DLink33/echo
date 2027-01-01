@@ -29,7 +29,6 @@
 }
 
 .card-preview p {
-  white-space: pre-line;
   font: 0.9rem/1.5 var(--mono-font);
 }
 

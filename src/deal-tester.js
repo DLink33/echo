@@ -1,5 +1,6 @@
 import { PERSONALITIES, personalityIds } from './components/personalities.js';
 import { Game } from './components/game.js';
+import { CardHelp } from './components/card-help.js';
 import { echoBombDemoDeck, ECHO_BOMB_DEMO_HAND_SIZE } from './components/echo-bomb-demo.js';
 import { shieldDemoDeck, SHIELD_DEMO_HAND_SIZE } from './components/shield-demo.js';
 import { loadGameArt } from './display.js';
@@ -183,7 +184,7 @@ function useTable(table, demo = false) {
     refreshDebugState();
   };
   window.game = game;
-  game.run();
+  game.run(CardHelp);
   refreshDebugState();
   return game;
 }

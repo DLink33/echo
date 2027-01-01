@@ -19,7 +19,8 @@
 
 - [ ] Create a Settings Menu after clicking the initial "Start". It should go under the Solo and Multiplayer buttons but above the "back" button. The settings should have the following options:
   - Rules (The how to play screen)
-  - Player Name [Save]
+  - Player Prefered Name [Save] (THis should replace "Player 1" in solo play, and be the default name onscreen in multiplayer)
+  - Sound Effects [On/Off]
   - Solo Slow Play Speed [On/Off]
   - Colorblind Mode [On/Off]
 - [ ] A human-written Help menu.
@@ -35,6 +36,26 @@
 - [ ] Make a better indicator for whose turn it is
 - [x] Add a collapsable and scrollable move log below the player summary table that can be referenced for prior moves made in the game
 - [ ] Remove the power surge multiplier from the move log banner
+
+### Sound / Audio
+
+- [ ] Ahhh! Sound effects. Need to review / find royalty-free sound effects boards and sites to download.
+  - Cards being delt, draw, discarded, etc.
+  - Wash shuffle
+  - action card sound effects played with the effect messages:
+    - Skip
+    - Reverse
+    - Mimic
+    - Sequence
+      - decrementing
+      - incrementing
+    - Bomb Armed
+    - Bomb Detonated
+    - Shield Block
+    - Counter Block
+    - Echo Bomb Explosion
+    - Round win
+    - Game over
 
 ### Networking / Multiplayer
 

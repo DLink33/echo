@@ -15,9 +15,8 @@ import { Echo } from './echo.js';
 import { EchoBombEffect, ECHO_BOMB_FACE } from './echo-bomb-effect.js';
 import { DebugHistory } from './debug-history.js';
 import { bindTouch, HAND_SCALE, HAND_TOP } from './touch.js';
-import { CardHelp } from './card-help.js';
 import { EFFECT_DURATION, EffectMessages } from './effect-messages.js';
-import { STANDARD_RULES, canOpenRound } from './game-rules.js';
+import { STANDARD_RULES, canOpenRound, nextSurgeMultiplier } from './game-rules.js';
 import { clockwiseDealOrder, clockwiseSeat } from './match.js';
 import { OpponentMemory } from './opponent-memory.js';
 import {
@@ -341,7 +340,7 @@ export class Game {
     return [];
   }
 
-  run() {
+  run(CardHelp) {
     if (this.isRunning) return;
 
     this.isRunning = true;
@@ -350,7 +349,7 @@ export class Game {
     this.canvas.addEventListener('mouseleave', this.handleMouseLeave);
     this.canvas.addEventListener('click', this.handleBoardClick);
     document.addEventListener('keydown', this.handleKeyDown);
-    this.cardHelp = new CardHelp(this.canvas);
+    if (CardHelp) this.cardHelp = new CardHelp(this.canvas);
     this.unbindTouch = bindTouch(this);
     this.loop();
   }
@@ -2648,10 +2647,7 @@ export class Game {
         break;
       case 'powerSurge': {
         const previous = this.powerSurge;
-        const multiplier = Math.min(
-          (previous?.multiplier ?? 1) * 2,
-          this.rules.maxSurge ?? Infinity
-        );
+        const multiplier = nextSurgeMultiplier(previous?.multiplier, this.rules);
         this.powerSurge = { owner: player, multiplier, turnsRemaining: null };
         this.showEffect(`POWER SURGE ×${multiplier}`, {
           motion: 'pulse',

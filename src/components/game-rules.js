@@ -15,6 +15,10 @@ export const STANDARD_RULES = Object.freeze({
   maxDraw: null,
 });
 
+export function nextSurgeMultiplier(current = 1, rules = STANDARD_RULES) {
+  return Math.min(current * 2, rules.maxSurge ?? Infinity);
+}
+
 export function canOpenRound(card) {
   return (
     card.type !== 'wild4' && !Object.hasOwn(EXPANSION_CARD_NAMES, card.type)

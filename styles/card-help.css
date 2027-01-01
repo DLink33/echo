@@ -18,11 +18,10 @@
   pointer-events: none;
 }
 
-.card-help strong {
+.card-help > strong {
   color: #8ad8bd;
 }
 
 .card-help p {
   margin: 4px 0 0;
-  white-space: pre-line;
 }

@@ -1,5 +1,6 @@
 import { Game } from '../components/game.js';
-import { describeCard } from '../components/card-help.js';
+import { CardHelp } from '../components/card-help.js';
+import { cardName } from '../components/card-name.js';
 import { Card } from '../components/card.js';
 import { EchoBombEffect } from '../components/echo-bomb-effect.js';
 import { PERSONALITIES } from '../components/personalities.js';
@@ -55,7 +56,7 @@ export class CanvasGame extends Game {
   }
 
   run() {
-    super.run();
+    super.run(CardHelp);
     this.canvas.tabIndex = 0;
   }
 
@@ -85,7 +86,7 @@ export class CanvasGame extends Game {
       const next = cards[(index + cards.length) % cards.length];
       this.touchHand?.reveal(next, cards);
       this.setHoveredCard(next);
-      this.onTouchHint?.(describeCard(next).name);
+      this.onTouchHint?.(cardName(next));
     } else if (!event.repeat) {
       if (key === 'h' && card) this.cardHelp.openPreview(card);
       else if (key === 'd' && this.forcedDraw)

@@ -6,7 +6,11 @@ import {
 } from '../components/match-ui.js';
 import { clearCanvas, drawBg, drawCardPreview } from '../display.js';
 import { currentTurnMessage, effectMessages } from '../turn-message.js';
-import { describeCard } from '../components/card-help.js';
+import {
+  help,
+  plainHelpText,
+  renderHelpBlocks,
+} from '../components/help-content.js';
 import { showSeatLabels } from '../components/seat-labels.js';
 import { CanvasGame, seatName } from './canvas-game.js';
 import { createMoveLog } from '../components/move-log.js';
@@ -92,37 +96,38 @@ export function createTableUI({
   }
 
   function cardButton(card, run, { selected: raised, unavailable }) {
-    const help = describeCard(card);
-    const node = button(help.name, run);
+    const { name, blocks } = help.describeCard(card);
+    const node = button(name, run);
     node.className = 'online-card';
     if (raised) node.classList.add('online-selected');
     if (unavailable) node.classList.add('online-unavailable');
     node.setAttribute('aria-label', node.textContent);
     node.dataset.focusKey = card.id;
-    if (help) {
-      node.title = help.name + '\n' + help.description;
-      const stop = () => clearTimeout(showHelpTimer);
-      node.addEventListener('pointerdown', event => {
-        if (event.pointerType === 'touch')
-          showHelpTimer = setTimeout(() => {
-            if (!node.isConnected) return;
-            open(help.name, [], '', null, help.description);
-          }, 500);
-      });
-      for (const event of ['pointerup', 'pointercancel', 'pointerleave'])
-        node.addEventListener(event, stop);
-      node.addEventListener('contextmenu', event => {
+    node.title = name + '\n' + plainHelpText(blocks);
+    const showHelp = input => {
+      const { blocks } = help.describeCard(card, { input });
+      open(name, renderHelpBlocks(blocks), '', null);
+    };
+    const stop = () => clearTimeout(showHelpTimer);
+    node.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch')
+        showHelpTimer = setTimeout(() => {
+          if (node.isConnected) showHelp('touch');
+        }, 500);
+    });
+    for (const event of ['pointerup', 'pointercancel', 'pointerleave'])
+      node.addEventListener(event, stop);
+    node.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      stop();
+      showHelp(event.pointerType === 'touch' ? 'touch' : 'mouse');
+    });
+    node.addEventListener('keydown', event => {
+      if (event.key === 'F1' || event.key.toLowerCase() === 'h') {
         event.preventDefault();
-        stop();
-        open(help.name, [], '', null, help.description);
-      });
-      node.addEventListener('keydown', event => {
-        if (event.key === 'F1' || event.key.toLowerCase() === 'h') {
-          event.preventDefault();
-          open(help.name, [], '', null, help.description);
-        }
-      });
-    }
+        showHelp('mouse');
+      }
+    });
     const canvas = element('canvas');
     canvas.width = 72;
     canvas.height = 100;

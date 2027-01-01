@@ -95,33 +95,11 @@
       </dialog>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <header class="help-header">
-          <h2 id="help-title">How to play Echo</h2>
+          <h2 id="help-title"></h2>
           <form method="dialog"><button class="action-danger" type="submit">Close</button></form>
         </header>
         <div class="help-content">
-          <section id="touch-controls-help" hidden>
-            <h3>Touch controls</h3>
-            <p>On a touchscreen, tap the draw pile to deal, draw or pass. Tap a card to raise it, then tap the discard pile to play. Tap the same card again to deselect it, or tap another card to change your choice. With a selection, the first tap on the draw pile cancels it. Hold a face-up card for details. Swipe across a crowded hand to browse it. Sort switches between color and value. Menu lets you restart.</p>
-            <p>For a Bomb or Sequence, select the lead, then tap the fuel cards or build the run in order. Tap a selected fuel or run card again to remove just that card. Fill any gap before playing a Sequence. Tap the discard pile to confirm, or tap elsewhere outside your hand to cancel. For an Echo Bomb, select all four Bomb colors, tap the discard pile, then tap the hovering Bomb. For Shields, tap ✓ to block, × to decline, or ↔ to switch.</p>
-          </section>
-          <h3>Playing a round</h3>
-          <p>Click the draw pile after shuffling to deal. In Quick Game, go out to win. In Elimination, survive across rounds or play an Echo Bomb to win the match.</p>
-          <p>Elimination starts at 100 points by default. After an ordinary round, the winner keeps their points. Other players lose the value of their full hand. Numbers cost face value, colored actions cost 8, and wilds cost 12. Players at zero or below are out.</p>
-          <p>If carryover is enabled, survivors can keep cards after scoring. The dealer tops up hands below seven. Each round win earns one ticket, and the Elimination champion earns five more.</p>
-          <p>On your turn, match the active color or the rank or symbol of a colored top discard. Wild cards can be played on any color. Click the draw pile to draw if you cannot play or choose to draw. When the drawn card is playable, you can play it or click the pile again to pass.</p>
-          <p>Draw penalties show a <strong>DRAW X</strong> banner. Once it finishes, click the draw pile when prompted, even during another player's turn. Computer players take penalties automatically. Hand Refresh exchanges cards automatically. If a draw trips the Trap, you can block the extra cards with a matching Shield or Echo Shield from that draw.</p>
-          <p>Most legal final cards win without their effects. A final Bomb counter resolves the detonation, any Shield and all draws before victory is checked.</p>
-          <h3>Computer personalities</h3>
-          <p>Choose a personality for each opponent. Random picks one at the start of a match and keeps it across rounds.</p>
-          <ul>
-            <li><strong>Ethical</strong> favors Bombs and Sequences, saving wilds for later.</li>
-            <li><strong>Dumb</strong> avoids winning, turns down Shields and keeps expensive cards.</li>
-            <li><strong>Strategist</strong> tracks passes and discards, weighs counters and plans several plays ahead.</li>
-            <li><strong>Demolition Expert</strong> tracks Bomb colors, hunts for an Echo Bomb, and sheds penalty points when missing colors are out of reach.</li>
-            <li><strong>Bully</strong> spends attacks early to make opponents draw or miss turns.</li>
-            <li><strong>Collector</strong> saves numbers and Mimics for long Sequences until someone threatens to go out.</li>
-          </ul>
-          <h3>Card guide</h3>
+          <div id="help-rules"></div>
           <ul id="help-cards"></ul>
           <footer class="help-footer">
             <div id="help-colorblind"></div>

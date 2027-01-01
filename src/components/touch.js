@@ -131,6 +131,7 @@ export function bindTouch(game) {
         offset: hand.offset,
         inHand: (event.offsetY * 500) / canvas.clientHeight >= HAND_TOP,
         timer: setTimeout(() => {
+          if (!game.cardHelp) return;
           cancel();
           game.cardHelp.inspect(event);
         }, 480),

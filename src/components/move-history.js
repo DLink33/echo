@@ -1,4 +1,4 @@
-import { describeCard } from './card-help.js';
+import { cardName } from './card-name.js';
 
 const MOVE_LIMIT = 200;
 const DRAW_CAUSES = {
@@ -27,7 +27,7 @@ export function recordMove(history, event, round, player = event.player?.name) {
         : event.fromDiscard
           ? 'Built a run on'
           : 'Played';
-      if (echoSource) detail = 'Copied ' + describeCard(echoSource).name;
+      if (echoSource) detail = 'Copied ' + cardName(echoSource);
       else if (card.type === 'sequence' && companions.length)
         detail = companions
           .map(card => (card.type === 'number' ? card.value : 'Mimic'))
@@ -71,7 +71,7 @@ export function recordMove(history, event, round, player = event.player?.name) {
   }
   const move = { id: (history.at(-1)?.id ?? 0) + 1, round, player, action };
   if (card) {
-    move.card = describeCard(card).name;
+    move.card = cardName(card);
     move.color = card.color;
     if (card.type === 'echoBomb') move.special = true;
   } else if (type === 'echoBomb') {

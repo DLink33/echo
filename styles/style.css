@@ -286,7 +286,7 @@ body {
   list-style: none;
 }
 
-#help-cards li {
+#help-cards > li {
   display: grid;
   grid-template-columns: clamp(28px, 10vmin, 48px) minmax(0, 1fr);
   gap: 0.65rem;

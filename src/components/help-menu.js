@@ -1,8 +1,26 @@
 import { drawCardPreview } from '../display.js';
-import { describeCard } from './card-help.js';
 import { Deck } from './deck.js';
 import { ECHO_BOMB_FACE } from './echo-bomb-effect.js';
+import { appendHelpText, help, renderHelpBlocks } from './help-content.js';
+import { element } from './match-ui.js';
 import { powerSurgeTable } from './power-surge-table.js';
+
+export function populateHelpRules(title, rules, touch) {
+  title.replaceChildren();
+  appendHelpText(title, help.blocks('title')[0].text);
+  rules.replaceChildren();
+  for (const heading of [
+    ...(touch ? ['Touch controls'] : []),
+    'Playing a round',
+    'Computer personalities',
+  ]) {
+    rules.append(
+      element('h3', heading),
+      ...renderHelpBlocks(help.blocks(heading))
+    );
+  }
+  rules.append(element('h3', 'Card guide'));
+}
 
 export function populateCardGuide(list) {
   const examples = new Map();
@@ -25,10 +43,7 @@ export function populateCardGuide(list) {
   for (const variants of groups) {
     const [card] = variants;
     const showSurgeTable = card.type === 'powerSurge';
-    const { name, description } = describeCard(card, {
-      genericColor: true,
-      showSurgeTable,
-    });
+    const { name, blocks } = help.describeCard(card, { genericColor: true });
     const row = document.createElement('li');
     const image = document.createElement('canvas');
     image.width = 72;
@@ -40,14 +55,7 @@ export function populateCardGuide(list) {
     drawCardPreview(ctx, variants[index]);
 
     const text = document.createElement('div');
-    const heading = document.createElement('h4');
-    heading.textContent = name;
-    text.append(heading);
-    for (const paragraph of description.split('\n\n')) {
-      const rules = document.createElement('p');
-      rules.textContent = paragraph;
-      text.append(rules);
-    }
+    text.append(element('h4', name), ...renderHelpBlocks(blocks));
     if (showSurgeTable) text.append(...powerSurgeTable());
     row.append(image, text);
     list.append(row);

@@ -85,6 +85,7 @@ afterEach(() => {
 });
 
 function element(properties = {}) {
+  let ownText = '';
   const node = Object.assign(new EventTarget(), {
     children: [],
     append(...nodes) {
@@ -94,14 +95,24 @@ function element(properties = {}) {
     focus: vi.fn(),
     reportValidity: () => true,
     replaceChildren(...nodes) {
+      ownText = '';
       this.children = nodes;
     },
     setAttribute() {},
     click() {
       this.dispatchEvent(new Event('click'));
     },
-    ...properties,
   });
+  Object.defineProperty(node, 'textContent', {
+    get() {
+      return ownText + this.children.map(node => node.textContent).join('');
+    },
+    set(text) {
+      this.children = [];
+      ownText = text;
+    },
+  });
+  Object.assign(node, properties);
   Object.defineProperty(node, 'childElementCount', {
     get: () => node.children.length,
   });
@@ -159,6 +170,8 @@ async function loadMenu(mode = 'quick') {
     '#opponent-count': opponents,
     '#help-button': helpButton,
     '#help-dialog': dialog,
+    '#help-rules': element(),
+    '#help-title': element(),
     '#help-cards': guide,
     '#game-status-text': status,
     '#wild-color-status': {},
@@ -196,7 +209,6 @@ async function loadMenu(mode = 'quick') {
     'results-actions',
     'pause-button',
     'sort-button',
-    'touch-controls-help',
     'play-back',
     'solo-back',
     'multiplayer-availability',
@@ -228,6 +240,7 @@ async function loadMenu(mode = 'quick') {
   const document = element({
     querySelector: selector => elements[selector],
     createElement: () => element({ getContext: () => ctx }),
+    createTextNode: textContent => ({ textContent }),
   });
   const frames = [];
   const window = {};
@@ -721,6 +734,17 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   soloPlay.click();
   helpButton.click();
   expect(dialog.showModal).toHaveBeenCalledOnce();
+  expect(elements['#help-title'].textContent).toBe('How to play Echo');
+  const rules = elements['#help-rules'];
+  expect(rules.textContent).toContain('Playing a round');
+  expect(rules.textContent).toContain('Computer personalities');
+  expect(rules.textContent).not.toContain('Editing Help');
+  expect(rules.textContent).not.toContain('Touch controls');
+  expect(
+    rules.children.some(node =>
+      node.children.some(child => child.textContent === 'DRAW X')
+    )
+  ).toBe(true);
   const names = guide.children.map(
     row => row.children[1].children[0].textContent
   );
@@ -811,7 +835,9 @@ test('Help uses color-neutral rules and cycles each colored card preview while o
   const closedCount = previews().length;
   vi.advanceTimersByTime(2800);
   expect(previews()).toHaveLength(closedCount);
+  vi.stubGlobal('navigator', { maxTouchPoints: 1 });
   helpButton.click();
+  expect(rules.textContent).toContain('Touch controls');
   expect(guide.children).toHaveLength(19);
   const [toggle] = elements['#help-colorblind'].children;
   const currentCards = previews().slice(-19);

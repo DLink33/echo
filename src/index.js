@@ -19,8 +19,9 @@ import {
 } from './components/personalities.js';
 import { EchoPreferences } from './components/echo-preferences.js';
 import { chooseCarryover } from './components/opponent-strategy.js';
-import { describeCard } from './components/card-help.js';
-import { populateCardGuide } from './components/help-menu.js';
+import { CardHelp } from './components/card-help.js';
+import { cardName } from './components/card-name.js';
+import { populateCardGuide, populateHelpRules } from './components/help-menu.js';
 import {
   cardContainsPoint,
   clearCanvas,
@@ -373,7 +374,7 @@ try {
           item.className = 'carryover-card';
           item.setAttribute(
             'aria-label',
-            describeCard(card).name + ', ' + label
+            cardName(card) + ', ' + label
           );
           const preview = element('canvas');
           preview.width = 72;
@@ -640,7 +641,7 @@ try {
     menu.hidden = true;
     showSeatLabels(table.echo.players.slice(1));
     updateHud();
-    table.run();
+    table.run(CardHelp);
     prepareRound(table);
   }
 
@@ -814,7 +815,8 @@ try {
   query('exit-game').addEventListener('click', exitGame);
   helpButton.addEventListener('click', () => {
     if (helpDialog.open) return;
-    query('touch-controls-help').hidden = !(navigator.maxTouchPoints > 0);
+    const touch = navigator.maxTouchPoints > 0;
+    populateHelpRules(query('help-title'), query('help-rules'), touch);
     if (cardGuide) cardGuide.redraw();
     else cardGuide = populateCardGuide(query('help-cards'));
     query('help-colorblind').replaceChildren(

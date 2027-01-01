@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Card } from '../src/components/card.js';
+import { CardHelp } from '../src/components/card-help.js';
 import { Deck } from '../src/components/deck.js';
 import { EchoBombEffect } from '../src/components/echo-bomb-effect.js';
 import { Game } from '../src/components/game.js';
@@ -37,12 +38,22 @@ test('holding H shows help for the top visible card and releases it on keyup', a
     append(...children) {
       this.children.push(...children);
     },
+    replaceChildren(...children) {
+      this.children = children;
+    },
+    get textContent() {
+      return this.children.map(node => node.textContent).join('');
+    },
+    set textContent(textContent) {
+      this.replaceChildren({ textContent });
+    },
     remove: vi.fn(),
   });
   const body = createElement();
   const document = Object.assign(new EventTarget(), {
     body,
     createElement,
+    createTextNode: textContent => ({ textContent }),
     getElementById: () => canvas,
     querySelector: () => null,
   });
@@ -66,7 +77,7 @@ test('holding H shows help for the top visible card and releases it on keyup', a
 
   const game = new Game(false, { showFaces: false });
   vi.spyOn(game, 'loop').mockImplementation(() => {});
-  game.run();
+  game.run(CardHelp);
   const [tooltip] = body.children;
   const [name, description] = tooltip.children;
   const discard = game.startingCards.find(card => card.type === 'trap');
