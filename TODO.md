@@ -22,14 +22,15 @@
 - [ ] The number pad for the mimic selection should be centered in the middle of the canvas play area
 - [ ] The play aread should be centered in the middle of the web page document
 - [ ] Create a Settings Menu after clicking the initial "Start". It should go under the Solo and Multiplayer buttons but above the "back" button. The settings should have the following options:
-  - Rules (The how to play screen)
+  - How to Play (The how to play screen)
   - Player Prefered Name [Save] (THis should replace "Player 1" in solo play, and be the default name onscreen in multiplayer)
   - Sound Effects [On/Off]
   - Solo Slow Play Speed [On/Off]
   - Colorblind Mode [On/Off]
 - [ ] A human-written Help menu.
-  - [ ] Make it easier to edit the help menu text somehow.
-  - [ ] Have a higher-end model audit the human-written text to ensure it is accurate to the game rules and logic
+  - [x] Make it easier to edit the help menu text somehow.
+  - [x] Have a higher-end model audit the human-written text to ensure it is accurate to the game rules and logic
+  - [ ] Move the "Touch Controls" section to a better spot within the How to Play screen. I don't like how it starts with Touch Controls on a touch screen.
 - [x] Implement Colorblind mode with the requisite assests marked as such. It should be a toggle in the menu during the game.
 - [x] Hand refresh should not reveal the discarded cards to anyone. Just ensure this is the case.
 - [x] Remove the "Keep None" button. It is useless.

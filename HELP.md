@@ -35,7 +35,7 @@ If a player's point total reaches zero or less at the end of a round, they are e
 
 The player who wins the round keeps their points and earns **one ticket**. If carryover is enabled, surviving players may keep some or all of their remaining cards, depending on the setting. The next deal tops up hands below seven cards. If you carry over three cards, you are dealt four. If you carry over seven or more, you receive no new cards.
 
-The game continues until only one player remains or someone detonates an Echo Bomb. An Echo Bomb wins the match immediately and everyone keeps their current points. The Elimination winner earns **five additional tickets**, for a total of **six tickets** when they also win the deciding round. In multiplayer, a win by forfeit earns the five match tickets.
+The game continues until only one player remains or someone detonates an Echo Bomb. An Echo Bomb wins the match immediately. The Elimination winner earns **five additional tickets**, for a total of **six tickets** when they also win the deciding round. In multiplayer, a win by forfeit earns only the five match tickets.
 
 #### Options
 
